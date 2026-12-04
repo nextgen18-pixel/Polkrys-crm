@@ -1,0 +1,87 @@
+PANEL CENTRALNY – INSTRUKCJA WDROŻENIA
+=====================================
+
+Panel to osobna aplikacja na tym samym serwerze co oba CRM-y (178.250.46.95).
+Ma własną subdomenę (np. panel.polkrys-crm.pl). CRM-y zostają na swoich domenach.
+Panel rozmawia z CRM-ami wewnątrz serwera, po sieci Dockera. Wspólny tajny
+klucz (HUB_KEY) przyjmowany jest tylko z wnętrza serwera, nie z internetu.
+
+Struktura na serwerze:
+  /opt/polkrys-crm      Polkrys CRM (od wersji v6.84)
+  /opt/rtm-crm          RTM CRM (od wersji v1.01)
+  /opt/panel-centralny  Panel centralny  <- NOWE
+  /opt/proxy            wspólna brama HTTPS (Caddy) – dochodzi blok panelu
+
+KOLEJNOŚĆ (raz, przy pierwszym wdrożeniu)
+-----------------------------------------
+
+0. DNS (u rejestratora domeny polkrys-crm.pl):
+   rekord A:  panel  ->  178.250.46.95
+   Poczekaj, aż zacznie działać (zwykle 5–30 minut). Sprawdzenie w PowerShellu:
+     nslookup panel.polkrys-crm.pl
+
+1. Najpierw wgraj nowe wersje CRM-ów (Polkrys v6.84 i RTM v1.01) jak zwykle.
+
+2. Na serwerze wygeneruj dwa klucze (każdy ma 48 znaków):
+     openssl rand -hex 24
+     openssl rand -hex 24
+   Pierwszy jest dla Polkrysa, drugi dla RTM. Skopiuj je do notatnika.
+
+3. Dopisz klucz do każdego CRM-a i uruchom CRM-y ponownie:
+     nano /opt/polkrys-crm/.env        -> na końcu:  HUB_KEY=<klucz 1>
+     cd /opt/polkrys-crm && docker compose up -d --force-recreate crm
+     nano /opt/rtm-crm/.env            -> na końcu:  HUB_KEY=<klucz 2>
+     cd /opt/rtm-crm && docker compose up -d --force-recreate crm
+
+4. Wgraj panel:
+     cd /tmp && rm -rf panel-centralny && unzip -oq panel-centralny-v1-00.zip
+     mkdir -p /opt/panel-centralny && \cp -rf /tmp/panel-centralny/. /opt/panel-centralny/
+     cd /opt/panel-centralny && cp .env.example .env && nano .env
+   W .env uzupełnij:
+     DIRECTOR_NAME   imię i nazwisko (tak podpisane są zadania i ogłoszenia w CRM-ach)
+     POLKRYS_KEY     klucz 1 (ten sam co HUB_KEY Polkrysa)
+     RTM_KEY         klucz 2 (ten sam co HUB_KEY RTM)
+     POLKRYS_URL     zostaw http://polkrys-crm-crm-1:3000, chyba że kontener Polkrysa
+                     nazywa się inaczej (sprawdź: docker ps --format '{{.Names}}')
+     POLKRYS_PUBLIC / RTM_PUBLIC  publiczne adresy CRM-ów (do przycisków „Otwórz w CRM”)
+   Uruchom:
+     docker compose up -d --build
+     docker logs --tail 20 panel-centralny     (powinno być: „Panel centralny działa na porcie 3000”)
+
+5. Brama HTTPS – dodaj panel:
+     \cp -f /opt/rtm-crm/proxy/Caddyfile /opt/proxy/Caddyfile
+     echo "PANEL_DOMAIN=panel.polkrys-crm.pl" >> /opt/proxy/.env
+     cd /opt/proxy && docker compose up -d --force-recreate
+   Certyfikat HTTPS dla subdomeny tworzy się sam w ciągu około minuty.
+
+6. Otwórz https://panel.polkrys-crm.pl
+   Za pierwszym razem panel prosi o założenie konta dyrektora (login + hasło, min. 8 znaków).
+   To jedyne konto panelu. W CRM-ach panel działa jako użytkownik „dyrektor”, którego
+   tworzy sam (zadania, prośby o termin, ogłoszenia, czat).
+   Na pasku po lewej musi być zielony status obu firm. Jeśli któraś jest czerwona:
+     docker logs --tail 50 panel-centralny
+   Najczęstsze przyczyny: różne klucze w .env, zła nazwa kontenera Polkrysa w POLKRYS_URL
+   albo panel nie jest w sieci Polkrysa (POLKRYS_NETWORK, domyślnie polkrys-crm_default).
+
+7. Telefon: otwórz adres panelu w Chrome (Android) lub Safari (iPhone) i wybierz
+   „Dodaj do ekranu głównego”. Panel otwiera się wtedy jak aplikacja.
+
+AKTUALIZACJA PANELU (kolejne wersje)
+------------------------------------
+  cd /tmp && rm -rf panel-centralny && unzip -oq panel-centralny-v1-XX.zip && \cp -rf /tmp/panel-centralny/. /opt/panel-centralny/
+  cd /opt/panel-centralny && docker compose up -d --build --force-recreate
+Plik .env i folder data/ zostają bez zmian.
+
+KOPIE ZAPASOWE
+--------------
+Wszystkie dane panelu są w /opt/panel-centralny/data:
+  panel.db   prywatne notatki, „Moi klienci”, projekty, cele, ogłoszenia, ustawienia
+  uploads/   pliki z zakładki Pliki
+Dane handlowców (klienci, notatki, kalendarze) są dalej w CRM-ach – panel ich nie kopiuje.
+
+BEZPIECZEŃSTWO
+--------------
+- Kluczy HUB_KEY nie wysyłaj mailem ani komunikatorem. Wpisuj je tylko w plikach .env na serwerze.
+- Po zmianie klucza zmień go w obu miejscach (CRM i panel) i uruchom oba kontenery ponownie.
+- Logowanie do panelu: 10 błędnych prób blokuje logowanie na 15 minut.
+- Zmiana hasła: kliknij swoje imię na dole paska bocznego, potem „Konto”.

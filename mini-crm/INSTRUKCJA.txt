@@ -1,0 +1,109 @@
+POLKRYS CRM – INSTRUKCJA WGRANIA NA SERWER
+==========================================
+
+WAŻNE: to jest aplikacja, a nie zwykła strona HTML. Do działania potrzebuje
+serwera z Node.js. Nie zadziała na zwykłym hostingu „tylko FTP / PHP / WordPress”.
+
+Pasuje:
+  * serwer VPS (np. Hetzner, OVH, Mikr.us, DigitalOcean) – WARIANT A lub C,
+  * hosting z obsługą aplikacji Node.js (w panelu jest opcja „Node.js”,
+    np. MyDevil, cyber_Folks, Hostinger VPS) – WARIANT B.
+
+Przed startem: w panelu domeny ustaw rekord A (np. polkrys-crm.pl)
+na adres IP serwera. HTTPS jest konieczny do powiadomień push.
+
+
+WARIANT A – VPS + Docker (najprostszy, HTTPS ustawia się sam)
+-------------------------------------------------------------
+1. Zaloguj się na serwer i zainstaluj Dockera:
+     curl -fsSL https://get.docker.com | sh
+   AlmaLinux (np. „AlmaLinux 10 + Docker” w cyber_Folks) – otwórz porty WWW:
+     firewall-cmd --permanent --add-service=http --add-service=https
+     firewall-cmd --reload
+   Sprawdź, czy Docker działa:  docker compose version
+2. Wgraj i rozpakuj paczkę (np. do /opt/polkrys-crm), potem:
+     cd /opt/polkrys-crm
+     cp .env.example .env
+     nano .env            <- wpisz DOMAIN i PUBLIC_URL (Twoja domena)
+     docker compose up -d --build
+3. Otwórz https://twoja-domena i załóż konto administratora.
+
+Aktualizacja: wgraj nowe pliki (bez folderu data) i ponownie:
+     docker compose up -d --build
+
+
+WARIANT B – hosting z obsługą Node.js
+-------------------------------------
+1. W panelu hostingu utwórz aplikację Node.js (wersja 20 lub nowsza)
+   podpiętą pod Twoją domenę/subdomenę i włącz dla niej SSL (Let's Encrypt).
+2. Wgraj pliki z paczki do folderu aplikacji (FTP/menedżer plików).
+3. Skopiuj .env.example jako .env i uzupełnij (PUBLIC_URL, VAPID_SUBJECT).
+4. W panelu (lub przez SSH w folderze aplikacji) uruchom:
+     npm install --omit=dev
+5. Jako plik startowy aplikacji wskaż:  server.js   i uruchom/zrestartuj aplikację.
+   Jeśli panel nadaje własny port, aplikacja sama użyje zmiennej PORT.
+
+
+WARIANT C – VPS bez Dockera (Node.js + nginx)
+---------------------------------------------
+     apt install -y nodejs npm nginx certbot python3-certbot-nginx   (Node 20+)
+     cd /opt/polkrys-crm && npm install --omit=dev && cp .env.example .env
+     npm install -g pm2 && pm2 start server.js --name polkrys-crm && pm2 save && pm2 startup
+Konfiguracja nginx (/etc/nginx/sites-available/crm):
+     server {
+       server_name polkrys-crm.pl;
+       client_max_body_size 30M;
+       location / {
+         proxy_pass http://127.0.0.1:3000;
+         proxy_set_header Host $host;
+         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+         proxy_set_header X-Forwarded-Proto $scheme;
+         proxy_buffering off;            # potrzebne dla czatu na żywo
+         proxy_read_timeout 1h;
+       }
+     }
+Potem:  ln -s /etc/nginx/sites-available/crm /etc/nginx/sites-enabled/ && certbot --nginx
+
+
+PO URUCHOMIENIU
+---------------
+* Pierwsze wejście = założenie konta administratora (login + hasło).
+* Menu ☰ → Użytkownicy: konta dla innych osób.
+* Menu ☰ → Udostępnij mój CRM: podgląd lub edycja dla wybranych osób.
+* Przycisk 💬 w nagłówku: czat z innymi użytkownikami, zielona kropka = online.
+* Menu ☰ → Powiadomienia push: włącz na każdym telefonie/komputerze.
+* Telefon: Android – menu ⋮ → „Zainstaluj aplikację”;
+  iPhone – Safari → Udostępnij → „Do ekranu początkowego” (iOS 16.4+).
+* Kalendarz Google – opis konfiguracji w README.md.
+
+KOPIE ZAPASOWE: cały stan CRM (baza, załączniki, klucze powiadomień) jest
+w folderze  data/  – kopiuj go regularnie. Nie usuwaj data/vapid.json.
+
+
+ZABEZPIECZENIE SERWERA (AlmaLinux) – jednorazowo, po zalogowaniu przez ssh
+--------------------------------------------------------------------------
+1) Blokowanie ataków na hasło SSH (fail2ban – banuje IP po 5 błędnych próbach):
+     dnf install -y epel-release
+     dnf install -y fail2ban fail2ban-firewalld
+     printf '[sshd]\nenabled = true\nmaxretry = 5\nbantime = 1h\nfindtime = 10m\n' > /etc/fail2ban/jail.local
+     systemctl enable --now fail2ban
+   Sprawdzenie:  fail2ban-client status sshd
+
+2) Automatyczne poprawki bezpieczeństwa systemu:
+     dnf install -y dnf-automatic
+     sed -i 's/^upgrade_type.*/upgrade_type = security/; s/^apply_updates.*/apply_updates = yes/' /etc/dnf/automatic.conf
+     systemctl enable --now dnf-automatic.timer
+
+3) Silne hasło roota (min. 16 znaków, nigdzie indziej nieużywane) – panel SOLUS → Root/Admin Password.
+
+
+AWARYJNE NARZĘDZIE ADMINISTRATORA (gdy ktoś zgubi telefon z 2FA albo hasło)
+---------------------------------------------------------------------------
+Na serwerze, w folderze /opt/polkrys-crm:
+     docker compose exec crm node admin-tool.js list
+     docker compose exec crm node admin-tool.js reset-2fa LOGIN
+     docker compose exec crm node admin-tool.js unlock LOGIN
+     docker compose exec crm node admin-tool.js set-password LOGIN NoweHaslo123
+     docker compose exec crm node admin-tool.js logout-all LOGIN
+
+KOPIE BAZY: CRM sam robi codzienną kopię bazy do data/backups (ostatnie 14 dni).

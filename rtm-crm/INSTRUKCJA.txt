@@ -1,0 +1,122 @@
+RTM CRM – INSTRUKCJA WGRANIA NA SERWER
+======================================
+
+RTM CRM to kopia Polkrys CRM dla RTM Opakowania (hurtownia) – bez modułu ofert
+(oferty PDF, kalkulator kartonów, kalkulator lita, wizualizacja 3D, siatki NG).
+
+Działa na tym samym serwerze VPS co Polkrys CRM (cyber_Folks, 178.250.46.95),
+w osobnym folderze, z osobną bazą i osobną domeną. Oba CRM-y obsługuje jedna
+wspólna „brama” HTTPS (Caddy w /opt/proxy), bo porty 80/443 może mieć tylko
+jeden program na serwerze.
+
+  internet ──► /opt/proxy (Caddy, 80/443)
+                 ├─ polkrys-crm.pl   ──► /opt/polkrys-crm  (bez zmian)
+                 └─ nowa domena RTM  ──► /opt/rtm-crm
+
+
+KROK 0 – DOMENA (zrób najpierw, DNS potrzebuje do kilku godzin)
+-------------------------------------------------------------
+W panelu domeny RTM dodaj rekord A, np.  rtm-crm.pl  ->  178.250.46.95
+Sprawdzenie (PowerShell):  nslookup rtm-crm.pl
+Dopiero gdy pokazuje 178.250.46.95, przejdź dalej.
+
+
+KROK 1 – WGRANIE RTM CRM (Windows, PowerShell)
+----------------------------------------------
+  cd $HOME\Downloads
+  scp rtm-crm-v1-00.zip root@178.250.46.95:/tmp/
+  ssh root@178.250.46.95
+
+Na serwerze:
+  cd /tmp && rm -rf rtm-crm && unzip -oq rtm-crm-v1-00.zip
+  mkdir -p /opt/rtm-crm && \cp -rf /tmp/rtm-crm/. /opt/rtm-crm/
+  cd /opt/rtm-crm && cp .env.example .env && nano .env
+      -> DOMAIN, PUBLIC_URL (Twoja domena RTM), VAPID_SUBJECT
+  docker network create web
+  docker compose up -d --build
+  docker ps --format '{{.Names}}  {{.Status}}'        (powinien być rtm-crm  Up …)
+
+
+KROK 2 – WSPÓLNA BRAMA HTTPS (jednorazowo)
+------------------------------------------
+1) Sprawdź nazwy Polkrysa (zwykle: polkrys-crm-crm-1 i polkrys-crm_default):
+     docker ps --format '{{.Names}}'
+     docker network ls
+2) Przygotuj bramę:
+     mkdir -p /opt/proxy && \cp -rf /opt/rtm-crm/proxy/. /opt/proxy/
+     cd /opt/proxy && cp .env.example .env && nano .env
+       -> POLKRYS_DOMAIN=polkrys-crm.pl
+          POLKRYS_UPSTREAM=polkrys-crm-crm-1:3000   (nazwa z punktu 1 + :3000)
+          POLKRYS_NETWORK=polkrys-crm_default       (nazwa z punktu 1)
+          RTM_DOMAIN=rtm-crm.pl          (Twoja domena RTM)
+3) Przełączenie (Polkrys CRM będzie niedostępny ok. 10–30 sekund):
+     cd /opt/polkrys-crm && docker compose stop caddy && docker compose rm -f caddy
+     cd /opt/proxy && docker compose up -d
+4) Sprawdzenie:
+     curl -s https://polkrys-crm.pl/sw.js | grep -o "polkrys-crm-v[0-9]*"
+     curl -s https://rtm-crm.pl/sw.js | grep -o "rtm-crm-v[0-9]*"
+   Logi bramy (np. problem z certyfikatem):  docker logs proxy-caddy --tail 50
+
+Gdyby coś poszło nie tak – powrót do stanu sprzed zmian (Polkrys z własnym Caddy):
+     cd /opt/proxy && docker compose down
+     cd /opt/polkrys-crm && docker compose up -d caddy
+
+5) Otwórz https://twoja-domena-rtm i załóż konto administratora (pierwsze wejście).
+
+
+WAŻNE PO ZMIANIE (dla Polkrys CRM)
+----------------------------------
+* Aktualizacje Polkrysa robisz jak dotąd:
+     cd /opt/polkrys-crm && docker compose up -d --build --force-recreate crm
+  (z „crm” na końcu – wtedy stary Caddy Polkrysa się nie uruchamia).
+* NIE uruchamiaj w /opt/polkrys-crm samego „docker compose up -d” (bez „crm”) –
+  stary Caddy spróbuje zająć porty 80/443. Nic się nie zepsuje (dostanie błąd
+  portu), ale wtedy usuń go:  docker compose rm -sf caddy
+* Nowa domena / kolejny CRM = nowy blok w /opt/proxy/Caddyfile, potem
+     cd /opt/proxy && docker compose up -d --force-recreate
+
+
+AKTUALIZACJA RTM CRM (kolejne wersje)
+-------------------------------------
+  cd $HOME\Downloads
+  scp rtm-crm-v1-XX.zip root@178.250.46.95:/tmp/
+  ssh root@178.250.46.95
+  cd /tmp && rm -rf rtm-crm && unzip -oq rtm-crm-v1-XX.zip && \cp -rf /tmp/rtm-crm/. /opt/rtm-crm/
+  cd /opt/rtm-crm && docker compose up -d --build --force-recreate crm
+  curl -s https://rtm-crm.pl/sw.js | grep -o "rtm-crm-v[0-9]*"
+  exit   (potem Ctrl+F5 w przeglądarce)
+
+
+WARIANT: OSOBNY SERWER DLA RTM
+------------------------------
+Na nowym VPS (Docker zainstalowany, porty 80/443 otwarte):
+  cd /opt/rtm-crm && cp .env.example .env && nano .env
+  docker network create web
+  docker compose --profile osobny-serwer up -d --build
+Folder proxy/ nie jest wtedy potrzebny.
+
+
+PO URUCHOMIENIU
+---------------
+* Pierwsze wejście = założenie konta administratora (login + hasło).
+* Menu ☰ → Użytkownicy: konta dla innych osób.
+* Przycisk 💬 w nagłówku: czat z innymi użytkownikami, zielona kropka = online.
+* Menu ☰ → Powiadomienia push: włącz na każdym telefonie/komputerze.
+* Telefon: Android – menu ⋮ → „Zainstaluj aplikację”;
+  iPhone – Safari → Udostępnij → „Do ekranu początkowego” (iOS 16.4+).
+* Kalendarz Google – opis konfiguracji w README.md (osobny projekt/klient OAuth
+  albo dopisanie adresu https://domena-rtm/api/google/callback do istniejącego).
+
+KOPIE ZAPASOWE: cały stan RTM CRM (baza, załączniki, klucze powiadomień) jest
+w /opt/rtm-crm/data – kopiuj go regularnie. Nie usuwaj data/vapid.json.
+CRM sam robi codzienną kopię bazy do data/backups (ostatnie 14 dni).
+
+
+AWARYJNE NARZĘDZIE ADMINISTRATORA (gdy ktoś zgubi telefon z 2FA albo hasło)
+---------------------------------------------------------------------------
+W folderze /opt/rtm-crm:
+     docker compose exec crm node admin-tool.js list
+     docker compose exec crm node admin-tool.js reset-2fa LOGIN
+     docker compose exec crm node admin-tool.js unlock LOGIN
+     docker compose exec crm node admin-tool.js set-password LOGIN NoweHaslo123
+     docker compose exec crm node admin-tool.js logout-all LOGIN

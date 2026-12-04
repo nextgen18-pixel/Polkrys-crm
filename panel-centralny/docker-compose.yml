@@ -1,0 +1,21 @@
+# Panel centralny dyrektora sprzedaży. Instalacja w /opt/panel-centralny (szczegóły: INSTRUKCJA.txt).
+#   cp .env.example .env && nano .env
+#   docker compose up -d --build
+# Panel łączy się z CRM-ami wewnątrz serwera (sieci Dockera), a z internetu jest dostępny przez wspólną bramę /opt/proxy.
+services:
+  panel:
+    build: .
+    container_name: panel-centralny
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - TZ=Europe/Warsaw
+    volumes:
+      - ./data:/data:z          # baza panelu i pliki – RÓB KOPIE ZAPASOWE
+    networks: [web, polkrys]
+networks:
+  web:
+    external: true              # tu jest RTM CRM (kontener rtm-crm) i brama Caddy
+  polkrys:
+    external: true
+    name: ${POLKRYS_NETWORK:-polkrys-crm_default}   # sieć, w której działa Polkrys CRM

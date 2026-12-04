@@ -1,0 +1,26 @@
+# Wspólna brama HTTPS (Caddy) dla wszystkich CRM-ów na tym serwerze: Polkrys CRM + RTM CRM.
+# Instalacja raz, w /opt/proxy (szczegóły: INSTRUKCJA.txt, część „WSPÓLNY SERWER”).
+#   cp .env.example .env && nano .env
+#   docker compose up -d
+# Po zmianie Caddyfile lub .env:  docker compose up -d --force-recreate
+services:
+  caddy:
+    image: caddy:2
+    container_name: proxy-caddy
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    env_file: .env
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro,z
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [web, polkrys]
+networks:
+  web:
+    external: true              # tu jest RTM CRM (kontener rtm-crm)
+  polkrys:
+    external: true
+    name: ${POLKRYS_NETWORK:-polkrys-crm_default}   # sieć, w której działa Polkrys CRM
+volumes:
+  caddy_data:
+  caddy_config:

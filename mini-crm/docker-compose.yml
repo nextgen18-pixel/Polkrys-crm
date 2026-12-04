@@ -1,0 +1,23 @@
+# Uruchomienie:  docker compose up -d --build
+# Wymaga pliku .env (skopiuj .env.example) i domeny wskazującej na serwer.
+services:
+  crm:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - TZ=Europe/Warsaw
+    volumes:
+      - ./data:/data:z          # baza, załączniki, klucze push – RÓB KOPIE ZAPASOWE
+  caddy:                        # automatyczny certyfikat HTTPS (Let's Encrypt)
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      - DOMAIN=${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro,z
+      - caddy_data:/data
+    depends_on: [crm]
+volumes:
+  caddy_data:

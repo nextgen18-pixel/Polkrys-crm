@@ -1,0 +1,22 @@
+# Każda domena = osobny CRM. Certyfikaty HTTPS (Let's Encrypt) tworzą się same.
+{$POLKRYS_DOMAIN} {
+	request_body {
+		max_size 30MB
+	}
+	reverse_proxy {$POLKRYS_UPSTREAM}
+}
+
+{$RTM_DOMAIN} {
+	request_body {
+		max_size 30MB
+	}
+	reverse_proxy rtm-crm:3000
+}
+
+# Panel centralny (dyrektor) – subdomena, np. panel.polkrys-crm.pl
+{$PANEL_DOMAIN} {
+	request_body {
+		max_size 60MB
+	}
+	reverse_proxy panel-centralny:3000
+}

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Polkrys CRM</title>
+  <meta name="theme-color" content="#002776">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Polkrys CRM">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/intro.css">
+  <link rel="stylesheet" href="/themes.css">
+  <script src="/js/theme.js"></script>
+</head>
+<body>
+  <!-- Animacja startowa: odlatujący gołąbek origami Polkrys -->
+  <div id="intro" aria-hidden="true">
+    <img class="i-trail" src="/brand/key-visual-03.svg" alt="">
+    <svg class="i-bird" viewBox="0 0 32.14 30.71" xmlns="http://www.w3.org/2000/svg">
+      <g class="i-wing-up">
+        <path fill="#009cdf" d="M0,2.62c0,.21,14.9,2.83,14.9,2.83l-2.81,9.7L0,2.62Z"/>
+        <path fill="#77beed" d="M1.57,0c-.01.21,13.34,5.45,13.34,5.45l-2.81,9.7L1.57,0Z"/>
+        <path fill="#009cdf" d="M24.28,18.38c-.01.21-9.38-12.93-9.38-12.93l-2.81,9.7,12.19,3.23Z"/>
+      </g>
+      <g class="i-body">
+        <path fill="#96cbf2" d="M32.14,16.35c0,.21-.7-2.93-.7-2.93l-7.06-1.97,7.76,4.9Z"/>
+        <path fill="#69b8eb" d="M23.06,15.43c0,.21,8.38-2.01,8.38-2.01l-2.97-3.23-5.41,5.24Z"/>
+        <path fill="#4baee7" d="M24.28,18.38c-.01.21-8.21-8.85-8.21-8.85l12.41.65-4.2,8.19Z"/>
+        <path fill="#4baee7" d="M24.28,18.38c-.01.21-11.26,3.74-11.26,3.74l-.94-6.97,12.19,3.23Z"/>
+      </g>
+      <g class="i-wing-down">
+        <path fill="#90c8f1" d="M8.46,26.99c0,.21-7.11,3.72-7.11,3.72l10.74-15.56-3.63,11.84Z"/>
+        <path fill="#009cdf" d="M8.46,26.99c0,.21,5.09-2.67,5.09-2.67l-1.46-9.17-3.63,11.84Z"/>
+      </g>
+    </svg>
+    <div class="i-logo"><img src="/brand/logo.svg" alt="Polkrys"><span>CRM</span></div>
+  </div>
+  <div id="app"><div class="splash"></div></div>
+  <div id="fs-root"></div>
+  <div id="modal-root"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="/js/intro.js"></script>
+  <script src="/js/base.js"></script>
+  <script src="/js/clients.js"></script>
+  <script src="/js/work.js"></script>
+  <script src="/js/boards.js"></script>
+  <script src="/js/team.js"></script>
+  <script src="/js/routes.js"></script>
+  <script src="/js/offers.js"></script>
+  <script src="/js/calcparse.js"></script>
+  <script src="/js/calc.js"></script>
+  <script src="/js/lita.js"></script>
+  <script src="/js/viz3d.js"></script>
+  <script src="/js/ngpdf.js"></script>
+  <script src="/js/emoji.js"></script>
+  <script src="/js/more.js"></script>
+  <script src="/js/hub.js"></script>
+</body>
+</html>

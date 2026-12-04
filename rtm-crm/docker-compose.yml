@@ -1,0 +1,35 @@
+# RTM CRM
+# Tryb 1 – wspólny serwer z Polkrys CRM (zalecany): HTTPS daje wspólna brama z folderu proxy/
+#   docker network create web     (raz, jeśli jeszcze nie ma)
+#   docker compose up -d --build
+# Tryb 2 – osobny serwer: RTM ma własnego Caddy na portach 80/443
+#   docker network create web     (raz)
+#   docker compose --profile osobny-serwer up -d --build
+# Wymaga pliku .env (skopiuj .env.example) i domeny wskazującej na serwer.
+services:
+  crm:
+    build: .
+    container_name: rtm-crm
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - TZ=Europe/Warsaw
+    volumes:
+      - ./data:/data:z          # baza, załączniki, klucze push – RÓB KOPIE ZAPASOWE
+    networks: [default, web]
+  caddy:                        # tylko na osobnym serwerze (automatyczny certyfikat HTTPS)
+    profiles: ["osobny-serwer"]
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      - DOMAIN=${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro,z
+      - caddy_data:/data
+    depends_on: [crm]
+networks:
+  web:
+    external: true              # wspólna sieć z bramą HTTPS (proxy/)
+volumes:
+  caddy_data:
