@@ -5,11 +5,11 @@ description: Panel centralny dyrektora sprzedaży (Polkrys + RTM) – budowa int
 
 # Panel centralny
 
-**Stan na 4.12.2026:** wersja v1.02 (asystent AI + wyszukiwanie w mediach społecznościowych `social_search`). Osobna aplikacja Node/Express/better-sqlite3 w `/opt/panel-centralny`, subdomena np. panel.polkrys-crm.pl. Łączy się z Polkrys CRM (od v6.84) i RTM CRM (od v1.01) przez `/api/hub/*` (nagłówek `X-Hub-Key`, sieć Dockera).
+**Stan na 4.12.2026:** wersja v1.03 (asystent AI + media społecznościowe `social_search` + nowi potencjalni klienci: KRS, CEIDG, przetargi BZP/TED, Google Maps – `leads.js`). Osobna aplikacja Node/Express/better-sqlite3 w `/opt/panel-centralny`, subdomena np. panel.polkrys-crm.pl. Łączy się z Polkrys CRM (od v6.84) i RTM CRM (od v1.01) przez `/api/hub/*` (nagłówek `X-Hub-Key`, sieć Dockera).
 
 ## Struktura
 - `server.js` – całe API: logowanie (jedno konto dyrektora, cookie `panel_sid`), `/api/data` (migawki obu CRM-ów + `store` + powiadomienia), zadania, ogłoszenia, spotkania, przeniesienie „moich klientów”, pliki, pośrednik `/api/crm/(pk|rtm)/…` z listą `ALLOW`. Odświeżanie migawek co 2 min w tle, powiadomienia z porównania migawek (`diff`), synchronizacja celów (`syncGoals`).
-- `agent.js` – asystent AI (Claude API z narzędziami, propozycje akcji do zatwierdzenia, historia rozmów, dziennik, raport tygodniowy). Opis w AGENT.md, sekcja 9. Front: `public/agent.js` + `public/agent.css` (doklejane w `build.py`). Test bez klucza: atrapa API przez `ANTHROPIC_BASE_URL` (serwer SSE odgrywający bloki `tool_use`).
+- `agent.js` – asystent AI (Claude API z narzędziami, propozycje akcji do zatwierdzenia, historia rozmów, dziennik, raport tygodniowy). Opis w AGENT.md, sekcja 9. `leads.js` – narzędzia do szukania nowych klientów (KRS, CEIDG, BZP, TED, Google Maps) i akcja `add_leads`; synchronizacja KRS/BZP w tle do tabel `lead_*`. Front: `public/agent.js` + `public/agent.css` (doklejane w `build.py`). Test bez klucza: atrapa API przez `ANTHROPIC_BASE_URL` (serwer SSE odgrywający bloki `tool_use`).
 - `preview.js` – podgląd PDF/DOCX/XLSX (kopia z CRM).
 - `public/index.html` – **generowany, nie edytuj ręcznie.** Źródła w `src/`:
   - `makieta.html` – zatwierdzona makieta (wygląd, widoki, CSS),

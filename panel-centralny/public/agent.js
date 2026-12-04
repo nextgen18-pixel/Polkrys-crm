@@ -7,8 +7,9 @@
   const SUG = [
     'Kto z handlowców nie miał w tym tygodniu żadnej wizyty?',
     'Pokaż klientów RTM z Mazowsza bez kontaktu od 45 dni.',
-    'Porównaj aktywność handlowców Polkrys i RTM w tym miesiącu.',
     'Jakie reklamacje są otwarte i od kiedy?',
+    'Nowe restauracje i pizzerie zarejestrowane w tym tygodniu w kujawsko-pomorskim i wielkopolskim.',
+    'Jakie są otwarte przetargi na opakowania, worki i jednorazówki?',
     'Sprawdź na LinkedIn i Facebooku, co ostatnio publikuje Pizzeria Roma (nowe lokale, inwestycje).',
     'Przygotuj zadanie dla handlowca: zadzwonić do 5 największych klientów przed świętami.',
   ];
