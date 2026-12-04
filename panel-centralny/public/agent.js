@@ -9,6 +9,7 @@
     'Pokaż klientów RTM z Mazowsza bez kontaktu od 45 dni.',
     'Porównaj aktywność handlowców Polkrys i RTM w tym miesiącu.',
     'Jakie reklamacje są otwarte i od kiedy?',
+    'Sprawdź na LinkedIn i Facebooku, co ostatnio publikuje Pizzeria Roma (nowe lokale, inwestycje).',
     'Przygotuj zadanie dla handlowca: zadzwonić do 5 największych klientów przed świętami.',
   ];
 

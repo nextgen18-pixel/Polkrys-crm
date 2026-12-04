@@ -69,7 +69,8 @@ KOLEJNOŚĆ (raz, przy pierwszym wdrożeniu)
 ASYSTENT AI (od panelu v1.01, Polkrys CRM v6.85, RTM CRM v1.02)
 -------------------------------------------------------------------
 Jeden asystent AI dla obu CRM-ów i panelu. Widzi wszystko (pełny odczyt baz obu CRM-ów, dane panelu,
-pliki, internet). Każdą zmianę (zadanie, ogłoszenie, prośba o termin, spotkanie, wiadomość, notatka,
+pliki, internet, publiczne treści w mediach społecznościowych – LinkedIn, Facebook, Instagram, X,
+YouTube, TikTok, Reddit, Wykop; bez logowania na konta). Każdą zmianę (zadanie, ogłoszenie, prośba o termin, spotkanie, wiadomość, notatka,
 e-mail do innej osoby) najpierw pokazuje do zatwierdzenia: przycisk „Wykonaj” albo odpowiedź „tak”.
 Hasła, sesje i tokeny w CRM-ach są dla asystenta niedostępne, a zapis do baz CRM jest zablokowany.
 
