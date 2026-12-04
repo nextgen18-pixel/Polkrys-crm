@@ -9,7 +9,7 @@
     'Pokaż klientów RTM z Mazowsza bez kontaktu od 45 dni.',
     'Jakie reklamacje są otwarte i od kiedy?',
     'Nowe restauracje i pizzerie zarejestrowane w tym tygodniu w kujawsko-pomorskim i wielkopolskim.',
-    'Jakie są otwarte przetargi na opakowania, worki i jednorazówki?',
+    'Jakie są otwarte przetargi na opakowania, jednorazówki i chemię w całej Polsce?',
     'Sprawdź na LinkedIn i Facebooku, co ostatnio publikuje Pizzeria Roma (nowe lokale, inwestycje).',
     'Przygotuj zadanie dla handlowca: zadzwonić do 5 największych klientów przed świętami.',
   ];

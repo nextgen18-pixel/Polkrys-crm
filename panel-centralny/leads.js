@@ -51,10 +51,21 @@ const INDUSTRY = {
 };
 
 /* przetargi: domyślne kody CPV i słowa kluczowe dla opakowań */
-const CPV_PACK = ['44617', '44619', '18930', '392221', '19520'];
-const TED_CPV = ['44617000', '44619000', '18930000', '39222100', '19520000'];
-const KW_NOT = /odpad|leczni|farmac|lek[uió]w?\b|medyczn|laborator|budow|architektur/i;
-const KW_PACK = /opakowa|karton|pudeł|pudł|tektur|torb[yek]* (papier|foliow|reklam|na zakupy)|work(i|ów) (foliow|papier|na odpady|na śmieci)|reklamówk|foli[iaę] (stretch|spożywcz|opakow)|(naczy[nń]|artykuł[óy]w?|sztućc[eóy]w?|kubk[ióy]w?|talerz[yy]?) jednoraz|jednorazow\S* (naczy|sztuć|kubk|talerz|opakow|pojemnik|tack)|pojemnik(i|ów)? (jednoraz|spożywcz|na żywność)|papier(u)? pakow/i;
+const TENDER_CAT = {
+  opakowania: { label: 'opakowania: kartony, pudełka, pojemniki, worki i torby, folie',
+    cpv: ['44617', '44618', '44619', '18930', '19520', '19640'], ted: ['44617000', '44618000', '44619000', '18930000', '19520000', '19640000'],
+    kw: /opakowa|karton|pudeł|pudł|tektur|torb[yek]* (papier|foliow|reklam|na zakupy)|work(i|ów) (foliow|papier|na odpady|na śmieci)|reklamówk|foli[iaę] (stretch|spożywcz|opakow)|papier(u)? pakow/i },
+  jednorazowe: { label: 'jednorazowe artykuły gastronomiczne: naczynia, kubki, sztućce, tacki, pojemniki na żywność',
+    cpv: ['392221'], ted: ['39222100'],
+    kw: /(naczy[nń]|artykuł[óy]w?|sztućc[eóy]w?|kubk[ióy]w?|talerz[yy]?) jednoraz|jednorazow\S* (naczy|sztuć|kubk|talerz|opakow|pojemnik|tack)|pojemnik(i|ów)? (jednoraz|spożywcz|na żywność)/i },
+  chemia: { label: 'chemia: środki czystości, detergenty, środki dezynfekcyjne',
+    cpv: ['3983', '39811', '39812', '24455', '336316'], ted: ['39830000', '39811000', '39812000', '24455000', '33631600'],
+    kw: /środk\S* (czystości|czyszcz|myj|dezynf|piorąc)|chemi\S* (gospodarcz|profesjonaln|do sprzątania)|detergent|płyn\S* do (mycia|naczyń|podłóg|szyb|zmywar)|preparat\S* (myj|czyszcz|dezynf|do mycia)|artykuł\S* (czystości|chemiczn)/i },
+  higiena: { label: 'higiena: papier toaletowy, ręczniki papierowe, czyściwo, serwetki, rękawice jednorazowe, mydło',
+    cpv: ['33760', '33770', '18424', '33711'], ted: ['33760000', '33770000', '18424000', '33711900'],
+    kw: /papier\S* toaletow|ręcznik\S* (papierow|jednoraz)|czyściw|serwet|chusteczk|artykuł\S* (higieniczn|sanitarn)|rękawic\S* (jednoraz|nitryl|foliow)|mydł/i },
+};
+const KW_NOT = /odpad|leczni|farmac|lek[uió]w?\b|laborator|budow|architektur/i;
 
 module.exports = function leads({ db, now, str, HttpError, fmt, getStore, setStore, getSnap }) {
   db.exec(`
@@ -155,19 +166,21 @@ module.exports = function leads({ db, now, str, HttpError, fmt, getStore, setSto
   /* ======================= synchronizacja w tle ======================= */
   const KRS_ON = process.env.LEADS_KRS !== '0';
   const BZP_ON = process.env.LEADS_BZP !== '0';
-  const BACK = Math.min(60, Math.max(1, Number(process.env.LEADS_DAYS) || 14));
+  const BACK = Math.min(60, Math.max(1, Number(process.env.LEADS_DAYS) || 14));          // KRS
+  const BZP_BACK = Math.min(60, Math.max(1, Number(process.env.LEADS_BZP_DAYS) || 45)); // BZP – tyle, żeby objąć przetargi z otwartym terminem
+  const backOf = (src) => (src === 'bzp' ? BZP_BACK : BACK);
   const sync = { running: null, last: null, err: null };
   async function syncAll(maxMs = 15 * 60e3) {
     if (sync.running) return sync.running;
     sync.running = (async () => {
       const deadline = Date.now() + maxMs; const t = today();
       try {
-        for (let i = BACK; i >= 0 && Date.now() < deadline; i--) {
+        for (let i = 0; i <= Math.max(BACK, BZP_BACK) && Date.now() < deadline; i++) { // od najnowszych dni
           const d = addDays(t, -i);
-          if (KRS_ON && !dayRow('krs', d)?.done) await syncKrsDay(d, deadline).catch((e) => { sync.err = `KRS ${d}: ${e.message}`; });
-          if (BZP_ON && !dayRow('bzp', d)?.done && Date.now() < deadline) await syncBzpDay(d, deadline).catch((e) => { sync.err = `BZP ${d}: ${e.message}`; });
+          if (KRS_ON && i <= BACK && !dayRow('krs', d)?.done) await syncKrsDay(d, deadline).catch((e) => { sync.err = `KRS ${d}: ${e.message}`; });
+          if (BZP_ON && i <= BZP_BACK && !dayRow('bzp', d)?.done && Date.now() < deadline) await syncBzpDay(d, deadline).catch((e) => { sync.err = `BZP ${d}: ${e.message}`; });
         }
-        const old = addDays(t, -Math.max(BACK, 60));
+        const old = addDays(t, -Math.max(BZP_BACK, 60));
         db.prepare('DELETE FROM lead_bzp WHERE day<?').run(old);
         db.prepare('DELETE FROM lead_krs WHERE day<?').run(addDays(t, -365));
         sync.last = now();
@@ -181,7 +194,7 @@ module.exports = function leads({ db, now, str, HttpError, fmt, getStore, setSto
   }
   const coverage = (src) => {
     const r = db.prepare('SELECT MIN(day) a, MAX(day) b, SUM(n) n FROM lead_days WHERE src=? AND n>0').get(src);
-    const missing = []; for (let i = BACK; i >= 1; i--) { const d = addDays(today(), -i); if (!dayRow(src, d)?.done) missing.push(d); }
+    const missing = []; for (let i = backOf(src); i >= 1; i--) { const d = addDays(today(), -i); if (!dayRow(src, d)?.done) missing.push(d); }
     return { od: r.a, do: r.b, rekordow: r.n || 0, brakujaceDni: missing, synchronizacjaTrwa: !!sync.running, ostatniaSynchronizacja: sync.last ? fmt(sync.last) : null, blad: sync.err };
   };
   /** czeka maks. ~maxMs na dociągnięcie brakujących dni z zakresu (przy pierwszym użyciu tabela jest jeszcze pusta) */
@@ -281,16 +294,20 @@ module.exports = function leads({ db, now, str, HttpError, fmt, getStore, setSto
     },
 
     async find_tenders(i) {
-      const { from, to } = range(i, 14);
+      const { from, to } = range(i, i.include_closed ? 14 : BZP_BACK);
       const vv = voivs(i.voivodeship);
-      const cpv = (Array.isArray(i.cpv) && i.cpv.length ? i.cpv : CPV_PACK).map((c) => String(c).replace(/\D/g, '')).filter(Boolean);
+      const cats = (Array.isArray(i.category) && i.category.length ? i.category : ['opakowania', 'jednorazowe']).filter((c) => TENDER_CAT[c]);
+      if (!cats.length) throw new HttpError(400, `category: ${Object.keys(TENDER_CAT).join(', ')}`);
+      const CPV_DEF = cats.flatMap((c) => TENDER_CAT[c].cpv); const TED_DEF = cats.flatMap((c) => TENDER_CAT[c].ted);
+      const KW_DEF = cats.map((c) => TENDER_CAT[c].kw);
+      const cpv = (Array.isArray(i.cpv) && i.cpv.length ? i.cpv : CPV_DEF).map((c) => String(c).replace(/\D/g, '')).filter(Boolean);
       const kw = kwRe(i.keywords);
       const userCpv = Array.isArray(i.cpv) && i.cpv.length > 0;
       const useDefaultKw = !userCpv && !kw;
       const open = !i.include_closed; const nowIso = new Date(now()).toISOString();
       const limit = Math.min(200, Math.max(1, Number(i.limit) || 60));
       const src = ['bzp', 'ted', 'all'].includes(i.source) ? i.source : 'all';
-      const res = { kryteria: { od: from, do: to, cpv, slowa: i.keywords || (useDefaultKw ? 'domyślne: opakowania, kartony, torby, worki, folie, jednorazowe' : []), wojewodztwa: vv.map((v) => VOIV_PL[v]), tylkoOtwarte: open } };
+      const res = { kryteria: { od: from, do: to, cpv, kategorie: userCpv || kw ? null : cats.map((c) => TENDER_CAT[c].label), slowa: i.keywords || [], wojewodztwa: vv.map((v) => VOIV_PL[v]), tylkoOtwarte: open } };
 
       if (src !== 'ted') {
         if (!BZP_ON) res.bzp = { uwaga: 'Synchronizacja BZP wyłączona (LEADS_BZP=0).' };
@@ -299,7 +316,7 @@ module.exports = function leads({ db, now, str, HttpError, fmt, getStore, setSto
           const rows = db.prepare('SELECT * FROM lead_bzp WHERE day BETWEEN ? AND ? ORDER BY day DESC').all(from, to).filter((r) => {
             const codes = (r.cpv.match(/\d{8}-\d/g) || []).map((c) => c.slice(0, 8));
             let ok;
-            if (useDefaultKw) ok = codes.slice(0, 1).some((c) => CPV_PACK.some((p) => c.startsWith(p))) || (KW_PACK.test(r.title) && !KW_NOT.test(r.title)); // domyślnie: główny CPV lub słowa w tytule
+            if (useDefaultKw) ok = codes.slice(0, 1).some((c) => CPV_DEF.some((p) => c.startsWith(p))) || (KW_DEF.some((re) => re.test(r.title)) && !KW_NOT.test(r.title)); // domyślnie: główny CPV lub słowa w tytule
             else ok = (userCpv && codes.some((c) => cpv.some((p) => c.startsWith(p)))) || (!!kw && kw.test(plain(r.title)));
             return ok && (!vv.length || vv.map((v) => VOIV[v]).includes(r.province)) && (!open || !r.deadline || r.deadline >= nowIso);
           });
@@ -311,7 +328,7 @@ module.exports = function leads({ db, now, str, HttpError, fmt, getStore, setSto
       }
       if (src !== 'bzp') {
         try {
-          const tc = (Array.isArray(i.cpv) && i.cpv.length ? cpv.map((c) => c.padEnd(8, '0')) : TED_CPV);
+          const tc = (Array.isArray(i.cpv) && i.cpv.length ? cpv.map((c) => c.padEnd(8, '0')) : TED_DEF);
           const ymd = (d) => d.replace(/-/g, '');
           const body = { query: `main-classification-proc IN (${tc.join(' ')}) AND place-of-performance IN (POL) AND publication-date>=${ymd(from)} AND publication-date<=${ymd(to)}${open ? ' AND notice-type IN (cn-standard cn-social cn-desg pin-cfc-standard pin-cfc-social)' : ''}`,
             fields: ['publication-number', 'title-proc', 'buyer-name', 'buyer-city', 'publication-date', 'deadline-receipt-tender-date-lot', 'estimated-value-proc', 'notice-type'], limit: Math.min(100, limit), scope: 'ALL' };
@@ -410,8 +427,8 @@ module.exports = function leads({ db, now, str, HttpError, fmt, getStore, setSto
         voivodeship: voivS, city: { type: 'string' }, keywords: { type: 'array', items: { type: 'string' }, description: 'słowa w nazwie/opisie, np. "pizz"' }, ...days,
         source: { type: 'string', enum: ['all', 'krs', 'ceidg'] }, include_secondary_pkd: { type: 'boolean', description: 'KRS: dopasuj też PKD pozostałej działalności (więcej wyników)' },
         details: { type: 'boolean', description: 'CEIDG: dociągnij telefon/e-mail/www/PKD (do 25 firm)' }, limit: { type: 'integer' } }) },
-    { name: 'find_tenders', description: 'Przetargi publiczne na opakowania i artykuły jednorazowe: BZP / e-Zamówienia (krajowe, synchronizacja codzienna) i TED (unijne). Domyślnie kody CPV opakowań (pudła, kartony, pojemniki, worki i torby, jednorazowe artykuły gastronomiczne, folie) i słowa kluczowe; tylko z otwartym terminem składania ofert. Zwraca przedmiot, zamawiającego, termin ofert i link.',
-      input_schema: S({ cpv: { type: 'array', items: { type: 'string' }, description: 'własne kody/prefiksy CPV zamiast domyślnych, np. "44617", "18930000"' },
+    { name: 'find_tenders', description: `Przetargi publiczne w całej Polsce (albo w wybranych województwach): BZP / e-Zamówienia (krajowe, ogłoszenia z ostatnich ${BZP_BACK} dni, synchronizacja co 3 h) i TED (unijne). Kategorie z gotowymi kodami CPV i słowami: ${Object.entries(TENDER_CAT).map(([k, v]) => `${k} = ${v.label}`).join('; ')}. Domyślnie opakowania + jednorazowe i tylko przetargi z otwartym terminem składania ofert. Inne produkty: własne cpv lub keywords. Zwraca przedmiot, zamawiającego, województwo, termin ofert i link.`,
+      input_schema: S({ category: { type: 'array', items: { type: 'string', enum: Object.keys(TENDER_CAT) }, description: 'domyślnie ["opakowania","jednorazowe"]' }, cpv: { type: 'array', items: { type: 'string' }, description: 'własne kody/prefiksy CPV zamiast domyślnych, np. "44617", "18930000"' },
         keywords: { type: 'array', items: { type: 'string' }, description: 'słowa w przedmiocie zamówienia, np. "pizza", "karton"' }, voivodeship: voivS, ...days,
         source: { type: 'string', enum: ['all', 'bzp', 'ted'] }, include_closed: { type: 'boolean', description: 'także po terminie składania ofert' }, limit: { type: 'integer' } }) },
     { name: 'google_places', description: 'Google Maps: wyszukiwanie lokali i firm (np. „pizzeria Toruń”, „cukiernia Bydgoszcz”). Zaznacza miejsca, których panel wcześniej nie widział (nowe otwarcia). PŁATNE API (z darmowym limitem miesięcznym, panel pilnuje limitu) – używaj oszczędnie: jedno precyzyjne zapytanie na miasto i branżę. with_contacts=true dodaje telefon, www i liczbę opinii (droższe).',
@@ -423,7 +440,7 @@ module.exports = function leads({ db, now, str, HttpError, fmt, getStore, setSto
         next_contact: { type: 'string', description: 'RRRR-MM-DD – kiedy się odezwać (opcjonalnie)' } }, ['leads']) },
   ];
   const LABELS = { find_new_companies: '🏢 Szukam nowych firm (KRS/CEIDG)', find_tenders: '📑 Szukam przetargów', google_places: '📍 Szukam w Google Maps' };
-  const SYSTEM = `- Nowi potencjalni klienci: find_new_companies (nowe spółki z KRS i – jeśli jest token – jednoosobowe działalności z CEIDG, filtr po branży/PKD i województwie), find_tenders (przetargi na opakowania z BZP i TED), google_places (lokale z Google Maps – płatne, oszczędnie). Przy leadach podawaj źródło, datę i dane identyfikacyjne (NIP/KRS). Wybrane firmy proponujesz dodać do Moich klientów akcją add_leads.`;
+  const SYSTEM = `- Nowi potencjalni klienci: find_new_companies (nowe spółki z KRS i – jeśli jest token – jednoosobowe działalności z CEIDG, filtr po branży/PKD i województwie), find_tenders (przetargi w całej Polsce z BZP i TED – kategorie opakowania, jednorazowe, chemia, higiena albo własne CPV/słowa), google_places (lokale z Google Maps – płatne, oszczędnie). Przy leadach podawaj źródło, datę i dane identyfikacyjne (NIP/KRS). Wybrane firmy proponujesz dodać do Moich klientów akcją add_leads.`;
 
   return { READ, ACT, TOOLS, LABELS, SYSTEM, syncAll, coverage };
 };

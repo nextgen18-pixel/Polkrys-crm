@@ -92,7 +92,9 @@ NOWI POTENCJALNI KLIENCI (od panelu v1.03) – pytaj asystenta np. „nowe pizze
 z tego tygodnia” albo „otwarte przetargi na opakowania”:
   - nowe spółki z KRS – działa od razu, bez klucza (panel sam pobiera dane co 3 godziny;
     pierwsze pobranie ostatnich 14 dni trwa kilka minut po uruchomieniu),
-  - przetargi z e-Zamówień (BZP) i z UE (TED) – działa od razu, bez klucza,
+  - przetargi z całej Polski z e-Zamówień (BZP) i z UE (TED) – działa od razu, bez klucza;
+    gotowe kategorie: opakowania, jednorazowe, chemia (środki czystości, dezynfekcja), higiena
+    (papier toaletowy, ręczniki, czyściwo, rękawice, mydło); inne produkty – wystarczy napisać jakie,
   - jednoosobowe firmy z CEIDG (większość pizzerii, piekarni, cukierni) – potrzebny bezpłatny
     token: biznes.gov.pl → Hurtownia danych CEIDG → wniosek o dostęp do API. Token wpisz w .env:
       CEIDG_TOKEN=...
