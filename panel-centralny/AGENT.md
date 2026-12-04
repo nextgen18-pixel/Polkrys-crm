@@ -2,7 +2,7 @@
 
 Plik dla przyszłego asystenta AI („agenta”) i dla osoby, która go zbuduje.
 Opisuje, skąd agent bierze dane, co może zrobić i czego nie może robić bez zgody dyrektora.
-Agenta jeszcze nie ma. Zostanie zbudowany w osobnej rozmowie, na podstawie tego pliku.
+**Stan: agent zbudowany w v1.01 panelu** (Polkrys CRM v6.85, RTM CRM v1.02). Szczegóły budowy: sekcja 9.
 
 ## 1. Kto korzysta i po co
 
@@ -182,3 +182,20 @@ Firma pracuje na enova365.
 - `panel-centralny/public/index.html`: interfejs (zbudowany z makiety). Nie edytuje się go ręcznie, patrz SKILL.md panelu.
 - `mini-crm/hub.js`, `rtm-crm/hub.js`: API dla panelu w CRM-ach.
 - `INSTRUKCJA.txt`: wdrożenie panelu na serwerze.
+
+## 9. Jak jest zbudowany (v1.01)
+
+- **Panel – `agent.js`** (moduł serwera, ładowany w `server.js`):
+  - pętla narzędzi Claude API (`@anthropic-ai/sdk`, `client.beta.messages.stream`), model `AGENT_MODEL` (domyślnie `claude-opus-5-5`), myślenie adaptacyjne, `AGENT_EFFORT`, cache promptu, serwerowy fallback przy odmowie (`server-side-fallback-2026-07-01`, `fallbacks: "default"`);
+  - narzędzia odczytu: `get_snapshot`, `crm_schema`, `crm_query`, `get_client`, `search`, `panel_data`, `list_files`, `read_file` (PDF i zdjęcia trafiają do modelu jako dokument/obraz, xlsx/docx jako tekst) + `web_search` i `web_fetch` (serwerowe);
+  - narzędzia-akcje: `create_task`, `post_board`, `request_meeting`, `schedule_visit`, `send_chat`, `add_client_note`, `send_email`. Każda tworzy wiersz w `agent_actions` (status `pending`) i kartę w oknie czatu. Wykonanie: `POST /api/agent/actions/:id/run` (przycisk „Wykonaj”) albo wiadomość „tak / ok / wykonaj” (wykonuje oczekujące propozycje tej rozmowy przed wywołaniem modelu). E-mail tylko na `DIRECTOR_EMAIL` idzie od razu;
+  - akcje używają tych samych funkcji co przyciski panelu (`createTask`, `saveBoard`, `createVisit` w `server.js`) albo zwykłych endpointów CRM;
+  - każda wiadomość dyrektora dostaje na początku blok `[Kontekst systemowy]` (data, świeżość danych CRM, wyniki zatwierdzonych/odrzuconych akcji). Historia rozmowy nie jest przycinana (wymóg zachowanego myślenia modelu) – po ok. 1,5 MB rozmowa prosi o nową;
+  - tabele: `agent_conv`, `agent_msg` (pełne bloki API), `agent_actions`, `agent_log`;
+  - raport tygodniowy: `AGENT_WEEKLY_REPORT=1` (poniedziałek, `AGENT_REPORT_TIME`), tylko narzędzia odczytu, wynik e-mailem na `DIRECTOR_EMAIL` i jako rozmowa w panelu; ręcznie: `POST /api/agent/report`.
+- **Panel – interfejs:** `public/agent.js` + `public/agent.css` (niezależne od makiety; `build.py` dokleja je przed `</body>`). Przycisk „✨ Asystent”, Ctrl+K, strumień SSE, markdown, karty akcji, historia rozmów, dziennik, mikrofon (Web Speech API `pl-PL`), czytanie na głos.
+- **CRM-y – `hub-agent.js`** (identyczny w Polkrys i RTM, ładowany z `hub.js`, tylko z `X-Hub-Key`):
+  - `GET /api/hub/agent/schema`, `POST /api/hub/agent/query` (tylko SELECT, osobne połączenie readonly + `query_only`, sprawdzenie `stmt.readonly`, max 500 wierszy),
+  - `GET /api/hub/agent/client/:id` (pełna karta), `GET /api/hub/agent/search?q=`;
+  - niedostępne: tabele `sessions`, `push_subscriptions`, `google_accounts`, kolumny haseł, 2FA i tokenów.
+

@@ -66,6 +66,30 @@ KOLEJNOŚĆ (raz, przy pierwszym wdrożeniu)
 7. Telefon: otwórz adres panelu w Chrome (Android) lub Safari (iPhone) i wybierz
    „Dodaj do ekranu głównego”. Panel otwiera się wtedy jak aplikacja.
 
+ASYSTENT AI (od panelu v1.01, Polkrys CRM v6.85, RTM CRM v1.02)
+-------------------------------------------------------------------
+Jeden asystent AI dla obu CRM-ów i panelu. Widzi wszystko (pełny odczyt baz obu CRM-ów, dane panelu,
+pliki, internet). Każdą zmianę (zadanie, ogłoszenie, prośba o termin, spotkanie, wiadomość, notatka,
+e-mail do innej osoby) najpierw pokazuje do zatwierdzenia: przycisk „Wykonaj” albo odpowiedź „tak”.
+Hasła, sesje i tokeny w CRM-ach są dla asystenta niedostępne, a zapis do baz CRM jest zablokowany.
+
+1. Wgraj nowe wersje OBU CRM-ów (Polkrys v6.85, RTM v1.02) – dochodzi w nich plik hub-agent.js.
+   Bez tego asystent widzi tylko skrót danych, a pełny odczyt zwraca błąd 404.
+2. Klucz API: wejdź na https://console.anthropic.com → Settings → API Keys → Create Key.
+   Ustaw tam też miesięczny limit wydatków (Settings → Limits), np. 50 USD.
+3. Na serwerze:
+     nano /opt/panel-centralny/.env
+   dopisz (wzór w .env.example):
+     ANTHROPIC_API_KEY=sk-ant-...
+   opcjonalnie e-mail: SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM, DIRECTOR_EMAIL
+   opcjonalnie raport w poniedziałek rano: AGENT_WEEKLY_REPORT=1
+4. cd /opt/panel-centralny && docker compose up -d --build --force-recreate
+5. W panelu kliknij „✨ Asystent” (prawy dolny róg) albo Ctrl+K. Na telefonie działa mikrofon 🎤.
+   Historia rozmów: ☰ w oknie asystenta. Dziennik wykonanych akcji: ☰ → „Dziennik wykonanych akcji”.
+
+Koszt: płatność za użycie w konsoli Anthropic – przy codziennej pracy jednej osoby zwykle
+kilka–kilkadziesiąt USD miesięcznie (zależy od długości rozmów i AGENT_EFFORT).
+
 AKTUALIZACJA PANELU (kolejne wersje)
 ------------------------------------
   cd /tmp && rm -rf panel-centralny && unzip -oq panel-centralny-v1-XX.zip && \cp -rf /tmp/panel-centralny/. /opt/panel-centralny/
@@ -75,13 +99,14 @@ Plik .env i folder data/ zostają bez zmian.
 KOPIE ZAPASOWE
 --------------
 Wszystkie dane panelu są w /opt/panel-centralny/data:
-  panel.db   prywatne notatki, „Moi klienci”, projekty, cele, ogłoszenia, ustawienia
+  panel.db   prywatne notatki, „Moi klienci”, projekty, cele, ogłoszenia, ustawienia,
+             rozmowy z asystentem AI i dziennik jego akcji
   uploads/   pliki z zakładki Pliki
 Dane handlowców (klienci, notatki, kalendarze) są dalej w CRM-ach – panel ich nie kopiuje.
 
 BEZPIECZEŃSTWO
 --------------
-- Kluczy HUB_KEY nie wysyłaj mailem ani komunikatorem. Wpisuj je tylko w plikach .env na serwerze.
+- Kluczy HUB_KEY ani ANTHROPIC_API_KEY nie wysyłaj mailem ani komunikatorem. Wpisuj je tylko w plikach .env na serwerze.
 - Po zmianie klucza zmień go w obu miejscach (CRM i panel) i uruchom oba kontenery ponownie.
 - Logowanie do panelu: 10 błędnych prób blokuje logowanie na 15 minut.
 - Zmiana hasła: kliknij swoje imię na dole paska bocznego, potem „Konto”.

@@ -284,8 +284,7 @@ app.put('/api/store/:key', auth, wrap((req, res) => {
 app.post('/api/notif/read', auth, (req, res) => { db.prepare('UPDATE notif SET read=1 WHERE read=0').run(); res.json({ ok: true }); });
 
 /* ---------- zadania dla handlowców (lista z checklistą w CRM-ie każdej osoby) ---------- */
-app.post('/api/tasks', auth, wrap(async (req, res) => {
-  const b = req.body || {};
+async function createTask(b) {
   const who = (Array.isArray(b.who) ? b.who : []).map(Number).filter(Boolean);
   const title = str(b.title, 200).trim();
   if (!title) throw new HttpError(400, 'Podaj tytuł zadania');
@@ -304,8 +303,9 @@ app.post('/api/tasks', auth, wrap(async (req, res) => {
   const t = { id: nextId(tasks), title, body, who: who.filter((r) => map[r]), due, client, hi: b.hi ? 1 : 0, created: new Date().toISOString(), items, not: b.not === 'end' ? 'end' : 'each', map };
   tasks.unshift(t); setStore('tasks', tasks);
   invalidate();
-  res.json({ task: t, errors: errs });
-}));
+  return { task: t, errors: errs };
+}
+app.post('/api/tasks', auth, wrap(async (req, res) => res.json(await createTask(req.body || {}))));
 app.delete('/api/tasks/:id', auth, wrap(async (req, res) => {
   const tasks = getStore('tasks');
   const t = tasks.find((x) => x.id === Number(req.params.id));
@@ -320,8 +320,7 @@ app.delete('/api/tasks/:id', auth, wrap(async (req, res) => {
 const COLORS = ['yellow', 'blue', 'green', 'pink', 'orange', 'purple'];
 const tagCos = (tag) => (tag === 'both' ? ['pk', 'rtm'] : tag === 'rtm' ? ['rtm'] : ['pk']);
 const boardBody = (n) => [n.body, n.who && n.who !== 'Wszyscy' ? `Dla: ${n.who}` : ''].filter(Boolean).join('\n');
-app.post('/api/board', auth, wrap(async (req, res) => {
-  const b = req.body || {};
+async function saveBoard(b) {
   const list = getStore('board');
   const old = b.id ? list.find((x) => x.id === Number(b.id)) : null;
   const n = old || { id: nextId(list), ids: {}, done: 0, created: new Date().toISOString() };
@@ -340,8 +339,9 @@ app.post('/api/board', auth, wrap(async (req, res) => {
   if (!old) list.unshift(n);
   setStore('board', list);
   invalidate();
-  res.json({ note: n });
-}));
+  return { note: n };
+}
+app.post('/api/board', auth, wrap(async (req, res) => res.json(await saveBoard(req.body || {}))));
 const boardOr404 = (id) => { const list = getStore('board'); const n = list.find((x) => x.id === Number(id)); if (!n) throw new HttpError(404, 'Nie znaleziono karteczki'); return { list, n }; };
 app.post('/api/board/:id/done', auth, wrap(async (req, res) => {
   const { list, n } = boardOr404(req.params.id);
@@ -378,8 +378,7 @@ const localMs = (day, time) => {
   }
   return ms;
 };
-app.post('/api/visits', auth, wrap(async (req, res) => {
-  const b = req.body || {};
+async function createVisit(b) {
   const day = str(b.day, 10); const time = /^\d\d:\d\d$/.test(str(b.time, 5)) ? b.time : '10:00';
   if (!/^\d{4}-\d\d-\d\d$/.test(day)) throw new HttpError(400, 'Wybierz dzień');
   const tag = (Array.isArray(b.tag) ? b.tag : []).map(Number).filter(Boolean);
@@ -393,8 +392,9 @@ app.post('/api/visits', auth, wrap(async (req, res) => {
   }
   const list = getStore('my');
   v.id = nextId(list); list.push(v); setStore('my', list); invalidate();
-  res.json({ visit: v });
-}));
+  return { visit: v };
+}
+app.post('/api/visits', auth, wrap(async (req, res) => res.json(await createVisit(req.body || {}))));
 app.delete('/api/visits/:id', auth, wrap(async (req, res) => {
   const list = getStore('my');
   const v = list.find((x) => x.id === Number(req.params.id));
@@ -489,6 +489,10 @@ app.delete('/api/files/:id', auth, wrap((req, res) => {
   fs.rm(path.join(UPLOAD_DIR, f.stored_name), { force: true }, () => {});
   res.json({ ok: true });
 }));
+
+/* ======================= Asystent AI (agent.js) ======================= */
+require('./agent')({ app, db, auth, wrap, HttpError, now, str, crm, getSnap, getStore, setStore, invalidate, CO, local, repId, RTM_OFF, UPLOAD_DIR, DIRECTOR_NAME,
+  actions: { createTask, saveBoard, createVisit } });
 
 /* ======================= strona ======================= */
 app.get('/api/health', (req, res) => res.json({ ok: true }));

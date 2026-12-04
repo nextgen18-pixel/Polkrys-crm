@@ -7,7 +7,7 @@ description: Praca nad RTM CRM (CRM hurtowni RTM Opakowania; Node/Express + SQLi
 
 Wieloużytkownikowy CRM firmy **RTM Opakowania Sp. z o.o.** (hurtownia opakowań, Ośno 1B, 87-700 Aleksandrów Kujawski; firma powiązana z Polkrys). Powstał jako kopia **Polkrys CRM v6.83** – bez modułu ofert. Interfejs i komunikacja z użytkownikiem **po polsku**.
 
-**Stan na 4.12.2026:** wersja v1.01, cache `rtm-crm-v3` w `public/sw.js`. Kolejne wydanie: v1.02.
+**Stan na 4.12.2026:** wersja v1.02 (hub-agent.js dla asystenta AI), cache `rtm-crm-v3` w `public/sw.js`. Kolejne wydanie: v1.03.
 
 ## Czym różni się od Polkrys CRM
 
@@ -83,3 +83,4 @@ pkill -f "node server.js"; mkdir -p /tmp/crm-test; (DATA_DIR=/tmp/crm-test PORT=
 - Prośby o termin: rodzaje `REQ_KINDS` = client, trip, office, call (stare joint/meeting/other mapowane).
 - Front: `public/js/hub.js` (nieobecności, prośby, zadania z checklistą, cele, ogłoszenia z potwierdzeniem). Notatki klienta pokazują datę dodania.
 - **Mapa (trasy) dla 400–500 klientów:** kropki 12 px w kolorze opiekuna, grupowanie (`clusterClients` – siatka w pikselach, od 40 punktów i poniżej zoomu 13; kółko z liczbą i kolorami opiekunów; klik przybliża, a klienci w jednym miejscu otwierają listę), filtr „Pokaż” (klienci / potencjalni / bez kontaktu 45+ dni – `lastNote` z `/api/map/clients`), mapa ok. 75% szerokości, zwijany panel tras (`S.rt.side`, localStorage `rt_side`), „⛶ Pełny ekran” (`requestFullscreen`, zapasowo `.rt-max`).
+- **Asystent AI panelu (`hub-agent.js`, od Polkrys v6.85 / RTM v1.02):** pełny odczyt bazy dla agenta panelu, tylko z `X-Hub-Key`: `GET /api/hub/agent/schema`, `POST /api/hub/agent/query` (SELECT, readonly), `GET /api/hub/agent/client/:id`, `GET /api/hub/agent/search?q=`. Ukryte: `sessions`, `push_subscriptions`, `google_accounts`, kolumny haseł/2FA/tokenów (`HIDDEN_TABLES`, `SECRET_COL`). Nowa tabela z hasłami lub tokenami → dopisz ją tam. Plik jest identyczny w obu CRM-ach.

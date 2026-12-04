@@ -438,6 +438,9 @@ module.exports = function hub({ app, db, auth, wrap, HttpError, now, notifyUser,
     res.json({ ok: true });
   }));
 
+  /* ======================= Asystent AI panelu: pełny odczyt (hub-agent.js) ======================= */
+  require('./hub-agent')({ app, db, wrap, HttpError, needHub });
+
   return { boardExtra, absentOn, checkFree, dayOf };
 };
 module.exports.early = early;

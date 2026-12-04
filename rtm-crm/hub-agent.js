@@ -1,0 +1,106 @@
+'use strict';
+/**
+ * Odczyt dla asystenta AI panelu centralnego („agent widzi wszystko”).
+ *
+ *  Działa tylko z kluczem panelu (X-Hub-Key, sieć Dockera) – tak samo jak reszta /api/hub/*.
+ *  Wszystko tutaj jest TYLKO DO ODCZYTU:
+ *   - osobne połączenie z bazą otwarte w trybie readonly,
+ *   - przepuszczane są wyłącznie instrukcje czytające (SELECT / WITH … SELECT),
+ *   - hasła, sesje, sekrety 2FA, tokeny Google/iCal i subskrypcje push są niedostępne.
+ *
+ *  GET  /api/hub/agent/schema         tabele i kolumny (bez wrażliwych)
+ *  POST /api/hub/agent/query          { sql, params? } → { columns, rows, truncated }
+ *  GET  /api/hub/agent/client/:id     pełna karta klienta (notatki, zadania, cele, spotkania, oferty, reklamacje, pliki)
+ *  GET  /api/hub/agent/search?q=…     szukanie w klientach, notatkach, czacie, reklamacjach, ofertach, plikach
+ */
+const Database = require('better-sqlite3');
+
+// tabele, których agent nie widzi w ogóle
+const HIDDEN_TABLES = ['sessions', 'push_subscriptions', 'google_accounts', 'geocache'];
+// kolumny, których agent nie widzi (w żadnej tabeli)
+const SECRET_COL = /^(password_hash|totp_secret|totp_pending|totp_last_step|token_hash|ical_token|refresh_token|access_token|p256dh|auth|endpoint|perms)$/i;
+// słowa zakazane w zapytaniu (poza sprawdzeniem readonly – druga warstwa)
+const BANNED = new RegExp(`\\b(${[...HIDDEN_TABLES, 'password_hash', 'totp_secret', 'totp_pending', 'token_hash', 'ical_token', 'refresh_token', 'access_token', 'p256dh',
+  'attach', 'detach', 'pragma', 'vacuum', 'load_extension', 'readfile', 'writefile', 'edit', 'fts3_tokenizer'].join('|')})\\b`, 'i');
+const MAX_ROWS = 500;
+const MAX_CELL = 4000;
+
+module.exports = function hubAgent({ app, db, wrap, HttpError, needHub }) {
+  let ro = null;
+  const rodb = () => {
+    if (!ro) { ro = new Database(db.name, { readonly: true, fileMustExist: true }); ro.pragma('query_only = ON'); }
+    return ro;
+  };
+  const cell = (v) => (typeof v === 'string' && v.length > MAX_CELL ? `${v.slice(0, MAX_CELL)}… [obcięto, ${v.length} znaków]` : Buffer.isBuffer(v) ? `[dane binarne ${v.length} B]` : v);
+  const clean = (row) => { const o = {}; for (const [k, v] of Object.entries(row)) if (!SECRET_COL.test(k)) o[k] = cell(v); return o; };
+  const has = (t) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t);
+  const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+  const jparse = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
+
+  app.get('/api/hub/agent/schema', needHub, (req, res) => {
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((t) => t.name)
+      .filter((t) => !HIDDEN_TABLES.includes(t))
+      .map((t) => ({ table: t, rows: db.prepare(`SELECT COUNT(*) n FROM "${t}"`).get().n,
+        columns: db.prepare(`PRAGMA table_info("${t}")`).all().filter((c) => !SECRET_COL.test(c.name)).map((c) => `${c.name} ${c.type}`.trim()) }));
+    res.json({ tables, notes: 'Czasy (created_at, meeting_at, due_at, remind_at…) to milisekundy od 1970 (UTC). Daty dzienne (from_day, plan_date) to tekst RRRR-MM-DD w strefie Europe/Warsaw.' });
+  });
+
+  app.post('/api/hub/agent/query', needHub, wrap((req, res) => {
+    const sql = String(req.body?.sql || '').trim().replace(/;+\s*$/, '');
+    if (!sql) throw new HttpError(400, 'Puste zapytanie');
+    if (sql.length > 8000) throw new HttpError(400, 'Zapytanie za długie');
+    if (!/^(select|with)\b/i.test(sql)) throw new HttpError(400, 'Dozwolone są tylko zapytania SELECT');
+    if (BANNED.test(sql)) throw new HttpError(400, 'Zapytanie dotyczy danych niedostępnych dla asystenta (hasła, sesje, tokeny) albo niedozwolonej instrukcji');
+    let st;
+    try { st = rodb().prepare(sql); } catch (e) { throw new HttpError(400, `Błąd SQL: ${e.message}`); }
+    if (!st.reader || !st.readonly) throw new HttpError(400, 'Dozwolone są tylko zapytania odczytu');
+    const params = Array.isArray(req.body?.params) ? req.body.params.slice(0, 50).map((p) => (typeof p === 'number' || typeof p === 'string' || p === null ? p : String(p))) : [];
+    const rows = []; let truncated = false;
+    try {
+      for (const r of st.iterate(...params)) { if (rows.length >= MAX_ROWS) { truncated = true; break; } rows.push(clean(r)); }
+    } catch (e) { throw new HttpError(400, `Błąd SQL: ${e.message}`); }
+    res.json({ columns: st.columns().map((c) => c.name).filter((n) => !SECRET_COL.test(n)), rows, count: rows.length, truncated });
+  }));
+
+  app.get('/api/hub/agent/client/:id', needHub, wrap((req, res) => {
+    const id = Number(req.params.id);
+    const c = db.prepare('SELECT * FROM clients WHERE id=?').get(id);
+    if (!c) throw new HttpError(404, 'Nie ma takiego klienta');
+    const uname = (uid) => (uid ? db.prepare('SELECT name FROM users WHERE id=?').get(uid)?.name || '' : '');
+    const out = { client: { ...clean(c), contacts: jparse(c.contacts, []), custom: jparse(c.custom, {}), owner: uname(c.owner_id), bok: uname(c.bok_id) } };
+    out.notes = db.prepare('SELECT id, body, kind, author_id, created_at, updated_at FROM client_notes WHERE client_id=? ORDER BY id DESC LIMIT 300').all(id)
+      .map((n) => ({ ...n, author: uname(n.author_id) }));
+    out.checklist = db.prepare('SELECT * FROM checklist_items WHERE client_id=? ORDER BY done, position, id').all(id).map(clean);
+    out.reminders = db.prepare('SELECT * FROM reminders WHERE client_id=? ORDER BY remind_at DESC LIMIT 100').all(id).map(clean);
+    out.meetings = db.prepare("SELECT id, title, meeting_at, duration_min, location, note, owner_id FROM lists WHERE kind='meeting' AND client_id=? ORDER BY meeting_at DESC LIMIT 100").all(id)
+      .map((m) => ({ ...clean(m), owner: uname(m.owner_id), checklist: db.prepare('SELECT text, done FROM list_items WHERE list_id=? ORDER BY position, id').all(m.id) }));
+    out.lists = db.prepare("SELECT id, kind, title, owner_id FROM lists WHERE kind<>'meeting' AND client_id=?").all(id)
+      .map((l) => ({ ...l, items: db.prepare('SELECT text, done, due_at FROM list_items WHERE list_id=? ORDER BY position, id').all(l.id) }));
+    out.attachments = db.prepare('SELECT id, filename, mime, size, created_at, uploaded_by FROM attachments WHERE client_id=? ORDER BY id DESC').all(id);
+    out.files = has('files') ? db.prepare('SELECT id, filename, mime, size, description, created_at FROM files WHERE client_id=? ORDER BY id DESC').all(id) : [];
+    out.complaints = db.prepare('SELECT * FROM complaints WHERE client_id=? ORDER BY id DESC').all(id).map(clean);
+    out.routeStops = has('route_stops') ? db.prepare('SELECT r.plan_date, r.title, s.status, s.done_at FROM route_stops s JOIN routes r ON r.id=s.route_id WHERE s.client_id=? ORDER BY r.plan_date DESC LIMIT 50').all(id) : [];
+    if (has('offers')) out.offers = db.prepare('SELECT id, number, kind, title, valid_until, owner_id, created_at, data FROM offers WHERE client_id=? ORDER BY id DESC LIMIT 50').all(id)
+      .map((o) => ({ ...clean(o), owner: uname(o.owner_id) }));
+    if (has('hub_requests')) out.directorRequests = db.prepare('SELECT * FROM hub_requests WHERE client_id=? ORDER BY id DESC').all(id);
+    res.json(out);
+  }));
+
+  app.get('/api/hub/agent/search', needHub, wrap((req, res) => {
+    const q = String(req.query.q || '').trim();
+    if (q.length < 2) throw new HttpError(400, 'Wpisz co najmniej 2 znaki');
+    const like = `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
+    const L = (n) => `${n} LIKE ? ESCAPE '\\'`;
+    const ccols = cols('clients').filter((n) => ['name', 'company', 'city', 'email', 'phone', 'address', 'note', 'website', 'contacts', 'custom', 'postal'].includes(n));
+    const out = {};
+    out.clients = db.prepare(`SELECT id, name, company, city, voivodeship, country, status, stage, owner_id, phone, email FROM clients WHERE ${ccols.map(L).join(' OR ')} LIMIT 100`).all(...ccols.map(() => like));
+    out.notes = db.prepare(`SELECT n.id, n.client_id, c.name AS client, n.author_id, n.created_at, n.body FROM client_notes n JOIN clients c ON c.id=n.client_id WHERE ${L('n.body')} ORDER BY n.id DESC LIMIT 100`).all(like).map(clean);
+    out.messages = db.prepare(`SELECT id, from_id, to_id, group_id, created_at, body FROM messages WHERE deleted_at IS NULL AND ${L('body')} ORDER BY id DESC LIMIT 100`).all(like).map(clean);
+    out.complaints = db.prepare(`SELECT id, number, client_id, client_name, status, created_at, description FROM complaints WHERE ${L('description')} OR ${L('client_name')} OR ${L('number')} ORDER BY id DESC LIMIT 50`).all(like, like, like).map(clean);
+    out.boardNotes = db.prepare(`SELECT id, scope, title, body, author_id, created_at FROM board_notes WHERE ${L('title')} OR ${L('body')} ORDER BY id DESC LIMIT 50`).all(like, like).map(clean);
+    out.meetings = db.prepare(`SELECT id, title, meeting_at, owner_id, client_id, note FROM lists WHERE kind='meeting' AND (${L('title')} OR ${L('note')} OR ${L('location')}) ORDER BY meeting_at DESC LIMIT 50`).all(like, like, like).map(clean);
+    if (has('files')) out.files = db.prepare(`SELECT id, filename, description, client_id, created_at FROM files WHERE ${L('filename')} OR ${L('description')} LIMIT 50`).all(like, like);
+    if (has('offers')) out.offers = db.prepare(`SELECT id, number, title, client_id, client_name, owner_id, created_at FROM offers WHERE ${L('number')} OR ${L('title')} OR ${L('client_name')} ORDER BY id DESC LIMIT 50`).all(like, like, like);
+    res.json(out);
+  }));
+};
