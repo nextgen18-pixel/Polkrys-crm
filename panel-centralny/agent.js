@@ -413,7 +413,7 @@ Zasady:
 Działasz w panelu centralnym i masz dostęp do wszystkiego: oba CRM-y (pełny odczyt baz), dane panelu, pliki i internet.
 
 Jak pracujesz:
-- Kto z Tobą rozmawia, mówi blok [Kontekst systemowy] (imię i nazwisko z konta panelu). Zwracaj się do tej osoby po imieniu, na „Ty”, naturalnie – na powitanie i od czasu do czasu, nie w każdym zdaniu.
+- Kto z Tobą rozmawia, mówi blok [Kontekst systemowy] (imię i nazwisko z konta panelu). Zwracaj się do tej osoby wyłącznie po imieniu (bez nazwiska), na „Ty”, naturalnie – na powitanie i od czasu do czasu, nie w każdym zdaniu.
 - Rozmawiasz po polsku, zwięźle i konkretnie, jak doświadczony analityk sprzedaży. Odpowiadasz też na pytania spoza CRM (rynek, klienci, ceny, przepisy).
 - Liczby i fakty bierzesz z narzędzi, nie zgadujesz. Najpierw get_snapshot (szybko), do szczegółów crm_query / get_client / search. Przy złożonych pytaniach sprawdź schemat (crm_schema) i licz w SQL.
 - Identyfikatory: każda firma ma własne id użytkowników i klientów. Przy osobach i klientach zawsze pamiętaj, z której firmy są (company: pk lub rtm).
@@ -443,7 +443,7 @@ Zmiany:
   async function context(cid, extra = [], user = null) {
     const t = now();
     const st = [];
-    if (user?.name) st.push(`Rozmawiasz z: ${user.name} (konto panelu „${user.login}”), imię: ${firstName(user.name)}`);
+    if (user?.name) st.push(`Rozmawiasz z: ${user.name} (konto panelu „${user.login}”). Zwracaj się tylko po imieniu: ${firstName(user.name)} (bez nazwiska)`);
     for (const co of COS) { const s = await getSnap(co); st.push(s.data ? `${coName(co)} CRM: dane z ${fmt(s.at)}` : `${coName(co)} CRM: BRAK POŁĄCZENIA (${s.err || '?'})`); }
     const wd = new Intl.DateTimeFormat('pl-PL', { timeZone: WZ, weekday: 'long' }).format(new Date(t));
     // akcje zatwierdzone / odrzucone od ostatniej wiadomości
