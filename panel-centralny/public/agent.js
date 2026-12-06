@@ -65,11 +65,11 @@
     if ($('#ag')) return;
     document.head.insertAdjacentHTML('beforeend', '<meta name="ag" content="1">');
     document.body.insertAdjacentHTML('beforeend', `
-<button class="ag-fab" id="agFab" title="Asystent AI (Ctrl+K)"><span>✨</span><span class="ag-lbl">Asystent</span><i class="ag-dot"></i></button>
+<button class="ag-fab" id="agFab" title="${esc(st.status?.name || 'Asystent AI')} (Ctrl+K)"><span>✨</span><span class="ag-lbl" id="agFabLbl">${esc(st.status?.name || 'Asystent')}</span><i class="ag-dot"></i></button>
 <aside class="ag" id="ag" aria-label="Asystent AI">
   <div class="ag-hd">
     <button class="ag-ib" data-ag="list" title="Rozmowy">☰</button>
-    <b><span id="agTitle">Asystent AI</span><small id="agSub">Polkrys · RTM · panel · internet</small></b>
+    <b><span id="agTitle">${esc(st.status?.name || 'Asystent AI')}</span><small id="agSub">Polkrys · RTM · panel · internet</small></b>
     <button class="ag-ib" data-ag="new" title="Nowa rozmowa">＋</button>
     <button class="ag-ib" data-ag="speak" title="Czytaj odpowiedzi na głos">🔈</button>
     <button class="ag-ib" data-ag="wide" title="Szerzej / węziej">⇔</button>
@@ -96,17 +96,24 @@
   const grow = () => { const t = $('#agIn'); t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 180)}px`; };
   function toggle(on) {
     document.body.classList.toggle('ag-open', on);
-    if (on) { if (!st.loaded) { st.loaded = true; hello(); } setTimeout(() => $('#agIn').focus(), 200); }
+    if (on) { if (!st.loaded) { st.loaded = true; hello(); if (st.speak) say(greeting()); } setTimeout(() => $('#agIn').focus(), 200); }
   }
   const body = () => $('#agBody');
   const scroll = () => { const b = body(); b.scrollTop = b.scrollHeight; };
-  const setTitle = (t) => { $('#agTitle').textContent = t || 'Asystent AI'; };
+  const aname = () => st.status?.name || 'Asystent AI';
+  const setTitle = (t) => { $('#agTitle').textContent = t || aname(); };
 
+  /** powitanie po imieniu z konta panelu, zależne od pory dnia */
+  function greeting() {
+    const h = new Date().getHours(); const first = st.status?.user?.first;
+    const hi = h >= 5 && h < 10 ? 'Dzień dobry' : h >= 18 || h < 5 ? 'Dobry wieczór' : 'Cześć';
+    return first ? `${hi}, ${first}! W czym mogę Ci dzisiaj pomóc?` : `${hi}! W czym mogę pomóc?`;
+  }
   function hello() {
-    st.conv = null; st.view = 'chat'; setTitle('Asystent AI'); $('.ag-list')?.remove();
+    st.conv = null; st.view = 'chat'; setTitle(); $('.ag-list')?.remove();
     const s = st.status;
-    body().innerHTML = `<div class="ag-hello"><h3>Cześć! W czym pomóc?</h3>
-      Widzę oba CRM-y (Polkrys i RTM), dane panelu, pliki i internet. Zmiany (zadania, ogłoszenia, terminy, wiadomości, e-maile) najpierw pokazuję do zatwierdzenia.
+    body().innerHTML = `<div class="ag-hello"><h3>${esc(greeting())}</h3>
+      ${s?.name ? `Jestem ${esc(s.name)}. ` : ''}Widzę oba CRM-y (Polkrys i RTM), dane panelu, pliki i internet. Zmiany (zadania, ogłoszenia, terminy, wiadomości, e-maile) najpierw pokazuję do zatwierdzenia.
       ${s && !s.enabled ? '<div class="ag-err" style="margin-top:10px">Asystent nie jest jeszcze skonfigurowany: brak <b>ANTHROPIC_API_KEY</b> w pliku .env panelu (instrukcja w INSTRUKCJA.txt).</div>' : ''}
       <div class="ag-sug">${SUG.map((x) => `<button data-sug="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>`;
   }

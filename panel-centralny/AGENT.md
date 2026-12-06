@@ -2,7 +2,7 @@
 
 Plik dla przyszłego asystenta AI („agenta”) i dla osoby, która go zbuduje.
 Opisuje, skąd agent bierze dane, co może zrobić i czego nie może robić bez zgody dyrektora.
-**Stan: agent zbudowany w v1.01 panelu** (Polkrys CRM v6.85, RTM CRM v1.02); v1.02 – media społecznościowe, v1.03 – nowi potencjalni klienci (KRS, CEIDG, przetargi, Google Maps), v1.04 – przetargi w kategoriach (opakowania, jednorazowe, chemia, higiena), okno BZP 45 dni. Szczegóły budowy: sekcja 9.
+**Stan: agent zbudowany w v1.01 panelu** (Polkrys CRM v6.85, RTM CRM v1.02); v1.02 – media społecznościowe, v1.03 – nowi potencjalni klienci (KRS, CEIDG, przetargi, Google Maps), v1.04 – przetargi w kategoriach (opakowania, jednorazowe, chemia, higiena), okno BZP 45 dni, imię asystenta (`AGENT_NAME`, domyślnie Kris), powitanie i zwracanie się po imieniu z konta panelu, rozmowy przypisane do konta. Szczegóły budowy: sekcja 9.
 
 ## 1. Kto korzysta i po co
 

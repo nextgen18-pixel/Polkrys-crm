@@ -84,6 +84,8 @@ Hasła, sesje i tokeny w CRM-ach są dla asystenta niedostępne, a zapis do baz 
      ANTHROPIC_API_KEY=sk-ant-...
    opcjonalnie e-mail: SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM, DIRECTOR_EMAIL
    opcjonalnie raport w poniedziałek rano: AGENT_WEEKLY_REPORT=1
+   opcjonalnie imię asystenta: AGENT_NAME=Kris (wita każdego po imieniu z jego konta panelu;
+   imię zmienisz w panelu: Moje konto). Każde konto widzi tylko swoje rozmowy z asystentem.
 4. cd /opt/panel-centralny && docker compose up -d --build --force-recreate
 5. W panelu kliknij „✨ Asystent” (prawy dolny róg) albo Ctrl+K. Na telefonie działa mikrofon 🎤.
    Historia rozmów: ☰ w oknie asystenta. Dziennik wykonanych akcji: ☰ → „Dziennik wykonanych akcji”.

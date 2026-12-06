@@ -31,6 +31,8 @@ const MAX_RESULT = 60000;          // maks. znaków wyniku jednego narzędzia
 const MAX_CONV_BYTES = 1.5e6;      // dłuższa rozmowa → agent prosi o nową (historii się nie przycina)
 const MAX_DOC_BYTES = 20 * 1024 * 1024;
 const WZ = 'Europe/Warsaw';
+const AGENT_NAME = (process.env.AGENT_NAME || 'Kris').trim();
+const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 const CONFIRM_RE = /^\s*(tak|ok|okej|okay|wykonaj|potwierdzam|zgoda|dawaj|zrób to|wyślij)\b[\s!.]*$/i;
 
 module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm, getSnap, getStore, setStore, invalidate, CO, repId, RTM_OFF, UPLOAD_DIR, DIRECTOR_NAME, actions }) {
@@ -43,6 +45,8 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm,
     CREATE TABLE IF NOT EXISTS agent_log (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, prompt TEXT NOT NULL DEFAULT '', action TEXT NOT NULL, result TEXT NOT NULL DEFAULT '');
   `);
   db.pragma('foreign_keys = ON');
+  // rozmowy przypisane do konta panelu (każdy widzi swoje; NULL = wspólne, np. raport tygodniowy)
+  if (!db.prepare('PRAGMA table_info(agent_conv)').all().some((c) => c.name === 'user_id')) db.exec('ALTER TABLE agent_conv ADD COLUMN user_id INTEGER');
 
   const hasKey = () => !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
   let client = null;
@@ -405,10 +409,11 @@ Zasady:
   const WEB = [{ type: 'web_search_20260318', name: 'web_search', max_uses: 8, user_location: { type: 'approximate', country: 'PL', timezone: WZ } }, { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: 8 }];
   const READ_ONLY_TOOLS = TOOLS.filter((t) => READ[t.name]);
 
-  const SYSTEM = `Jesteś asystentem AI dyrektora sprzedaży grupy dwóch firm: Polkrys (opakowania: kartony na pizzę, tektura falista i lita) i RTM Opakowania (hurtownia opakowań).${DIRECTOR_NAME ? ` Dyrektor: ${DIRECTOR_NAME}.` : ''}
+  const SYSTEM = `Masz na imię ${AGENT_NAME}. Jesteś asystentem AI kierownictwa sprzedaży grupy dwóch firm: Polkrys (opakowania: kartony na pizzę, tektura falista i lita) i RTM Opakowania (hurtownia opakowań).${DIRECTOR_NAME ? ` Dyrektor: ${DIRECTOR_NAME}.` : ''}
 Działasz w panelu centralnym i masz dostęp do wszystkiego: oba CRM-y (pełny odczyt baz), dane panelu, pliki i internet.
 
 Jak pracujesz:
+- Kto z Tobą rozmawia, mówi blok [Kontekst systemowy] (imię i nazwisko z konta panelu). Zwracaj się do tej osoby po imieniu, na „Ty”, naturalnie – na powitanie i od czasu do czasu, nie w każdym zdaniu.
 - Rozmawiasz po polsku, zwięźle i konkretnie, jak doświadczony analityk sprzedaży. Odpowiadasz też na pytania spoza CRM (rynek, klienci, ceny, przepisy).
 - Liczby i fakty bierzesz z narzędzi, nie zgadujesz. Najpierw get_snapshot (szybko), do szczegółów crm_query / get_client / search. Przy złożonych pytaniach sprawdź schemat (crm_schema) i licz w SQL.
 - Identyfikatory: każda firma ma własne id użytkowników i klientów. Przy osobach i klientach zawsze pamiętaj, z której firmy są (company: pk lub rtm).
@@ -426,7 +431,7 @@ Zmiany:
 - Nigdy nie usuwasz klientów ani notatek, nie zmieniasz haseł ani kluczy, nie wysyłasz danych klientów do zewnętrznych usług (poza e-mailem zatwierdzonym przez dyrektora) i nie zapisujesz niczego do enova365.`;
 
   /* ======================= rozmowy ======================= */
-  const convOr404 = (id) => { const c = db.prepare('SELECT * FROM agent_conv WHERE id=?').get(Number(id)); if (!c) throw new HttpError(404, 'Nie znaleziono rozmowy'); return c; };
+  const convOr404 = (id, user) => { const c = db.prepare('SELECT * FROM agent_conv WHERE id=?').get(Number(id)); if (!c || (user && c.user_id != null && c.user_id !== user.id)) throw new HttpError(404, 'Nie znaleziono rozmowy'); return c; };
   const loadMsgs = (cid) => db.prepare('SELECT role, content FROM agent_msg WHERE conv_id=? ORDER BY id').all(cid).map((m) => ({ role: m.role, content: JSON.parse(m.content) }));
   function saveMsg(cid, role, content) {
     const j = JSON.stringify(content);
@@ -435,9 +440,10 @@ Zmiany:
   }
   const actShape = (a) => ({ id: a.id, toolUseId: a.tool_use_id, tool: a.tool, icon: ACT[a.tool]?.icon || '⚙️', label: ACT[a.tool]?.label || a.tool, summary: a.summary, status: a.status, result: a.result, createdAt: a.created_at, doneAt: a.done_at });
 
-  async function context(cid, extra = []) {
+  async function context(cid, extra = [], user = null) {
     const t = now();
     const st = [];
+    if (user?.name) st.push(`Rozmawiasz z: ${user.name} (konto panelu „${user.login}”), imię: ${firstName(user.name)}`);
     for (const co of COS) { const s = await getSnap(co); st.push(s.data ? `${coName(co)} CRM: dane z ${fmt(s.at)}` : `${coName(co)} CRM: BRAK POŁĄCZENIA (${s.err || '?'})`); }
     const wd = new Intl.DateTimeFormat('pl-PL', { timeZone: WZ, weekday: 'long' }).format(new Date(t));
     // akcje zatwierdzone / odrzucone od ostatniej wiadomości
@@ -529,10 +535,10 @@ Zmiany:
   }
 
   /* ======================= API ======================= */
-  app.get('/api/agent/status', auth, (req, res) => res.json({ enabled: hasKey(), model: MODEL, email: smtpOn(), directorEmail: DIRECTOR_EMAIL ? DIRECTOR_EMAIL.replace(/^(.).*(@.*)$/, '$1…$2') : '' }));
-  app.get('/api/agent/convs', auth, (req, res) => res.json(db.prepare('SELECT id, title, kind, created_at AS createdAt, updated_at AS updatedAt FROM agent_conv ORDER BY updated_at DESC LIMIT 200').all()));
+  app.get('/api/agent/status', auth, (req, res) => res.json({ enabled: hasKey(), model: MODEL, name: AGENT_NAME, user: { name: req.user.name, first: firstName(req.user.name) }, email: smtpOn(), directorEmail: DIRECTOR_EMAIL ? DIRECTOR_EMAIL.replace(/^(.).*(@.*)$/, '$1…$2') : '' }));
+  app.get('/api/agent/convs', auth, (req, res) => res.json(db.prepare('SELECT id, title, kind, created_at AS createdAt, updated_at AS updatedAt FROM agent_conv WHERE user_id IS NULL OR user_id=? ORDER BY updated_at DESC LIMIT 200').all(req.user.id)));
   app.get('/api/agent/convs/:id', auth, wrap((req, res) => {
-    const c = convOr404(req.params.id);
+    const c = convOr404(req.params.id, req.user);
     const acts = new Map(db.prepare('SELECT * FROM agent_actions WHERE conv_id=?').all(c.id).map((a) => [a.tool_use_id, actShape(a)]));
     const items = [];
     for (const m of loadMsgs(c.id)) {
@@ -555,15 +561,18 @@ Zmiany:
     res.json({ conv: { id: c.id, title: c.title, full: c.bytes > MAX_CONV_BYTES }, items: items.filter((x) => x.role !== 'assistant' || x.text.trim() || x.tools.length) });
   }));
   app.delete('/api/agent/convs/:id', auth, wrap((req, res) => {
-    const c = convOr404(req.params.id);
+    const c = convOr404(req.params.id, req.user);
     db.prepare('DELETE FROM agent_msg WHERE conv_id=?').run(c.id);
     db.prepare("UPDATE agent_actions SET status='cancelled' WHERE conv_id=? AND status='pending'").run(c.id);
     db.prepare('DELETE FROM agent_conv WHERE id=?').run(c.id);
     res.json({ ok: true });
   }));
   app.get('/api/agent/log', auth, (req, res) => res.json(db.prepare('SELECT * FROM agent_log ORDER BY id DESC LIMIT 300').all()));
-  app.post('/api/agent/actions/:id/run', auth, wrap(async (req, res) => res.json(actShape(await execAction(Number(req.params.id), '(przycisk Wykonaj)')))));
+  /** akcja tylko z własnej (albo wspólnej) rozmowy */
+  const ownAct = (req) => { const a = db.prepare('SELECT conv_id FROM agent_actions WHERE id=?').get(Number(req.params.id)); if (!a) throw new HttpError(404, 'Nie znaleziono akcji'); if (a.conv_id) convOr404(a.conv_id, req.user); };
+  app.post('/api/agent/actions/:id/run', auth, wrap(async (req, res) => { ownAct(req); res.json(actShape(await execAction(Number(req.params.id), '(przycisk Wykonaj)'))); }));
   app.post('/api/agent/actions/:id/cancel', auth, wrap((req, res) => {
+    ownAct(req);
     db.prepare("UPDATE agent_actions SET status='cancelled', done_at=? WHERE id=? AND status='pending'").run(now(), Number(req.params.id));
     res.json(actShape(db.prepare('SELECT * FROM agent_actions WHERE id=?').get(Number(req.params.id))));
   }));
@@ -572,10 +581,10 @@ Zmiany:
     if (!hasKey()) throw new HttpError(503, 'Asystent nie jest skonfigurowany: brak ANTHROPIC_API_KEY w pliku .env panelu.');
     const text = str(req.body?.text, 20000).trim();
     if (!text) throw new HttpError(400, 'Napisz pytanie');
-    let c = req.body?.conv ? convOr404(req.body.conv) : null;
+    let c = req.body?.conv ? convOr404(req.body.conv, req.user) : null;
     if (c && c.bytes > MAX_CONV_BYTES) throw new HttpError(400, 'Ta rozmowa jest już bardzo długa – zacznij nową (przycisk „＋ Nowa”).');
     if (!c) {
-      const r = db.prepare('INSERT INTO agent_conv (title,created_at,updated_at) VALUES (?,?,?)').run(text.replace(/\s+/g, ' ').slice(0, 70), now(), now());
+      const r = db.prepare('INSERT INTO agent_conv (title,created_at,updated_at,user_id) VALUES (?,?,?,?)').run(text.replace(/\s+/g, ' ').slice(0, 70), now(), now(), req.user.id);
       c = convOr404(r.lastInsertRowid);
     }
     if (busy.has(c.id)) throw new HttpError(409, 'Asystent jeszcze odpowiada w tej rozmowie');
@@ -590,7 +599,7 @@ Zmiany:
       if (CONFIRM_RE.test(text)) {
         for (const a of db.prepare("SELECT id FROM agent_actions WHERE conv_id=? AND status='pending'").all(c.id)) emit('action', actShape(await execAction(a.id, text)));
       }
-      saveMsg(c.id, 'user', [{ type: 'text', text: await context(c.id) }, { type: 'text', text }]);
+      saveMsg(c.id, 'user', [{ type: 'text', text: await context(c.id, [], req.user) }, { type: 'text', text }]);
       await runAgent(c.id, emit, { prompt: text });
       emit('done', {});
     } catch (e) {
