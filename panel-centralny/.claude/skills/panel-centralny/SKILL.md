@@ -17,6 +17,7 @@ description: Panel centralny dyrektora sprzedaży (Polkrys + RTM) – budowa int
   - `boot.js` – logowanie, zapisy przez API (przechwytywanie kliknięć/formularzy w fazie capture, `MOCKSEL`), czat, Pliki, konto,
   - `build.py` – składa całość; po każdej zmianie: `python3 src/build.py`, potem wyciągnij ostatni `<script>` do pliku i `node --check`.
 - `public/manifest.webmanifest`, `public/sw.js`, `public/icons/` – instalacja jako aplikacja (PWA).
+- Plan rozbudowy asystenta „Kris” (role, enova, poczta, WhatsApp, aplikacja osobista, etapy, checklista): skill `kris-agent` (`.claude/skills/kris-agent/SKILL.md`).
 - `AGENT.md` – plan asystenta AI (źródła danych, zasady potwierdzania, e-mail, enova365 tylko odczyt).
 - `INSTRUKCJA.txt` – wdrożenie na serwerze.
 

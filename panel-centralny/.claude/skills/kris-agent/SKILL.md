@@ -1,0 +1,110 @@
+---
+name: kris-agent
+description: Plan budowy asystenta AI „Kris” dla Grupy Polkrys (Panel centralny + Polkrys CRM + RTM CRM) – ustalenia z klientem, architektura, role, moduły (enova365, poczta, WhatsApp, Kalendarz Google, przeglądarka, aplikacja osobista w stylu Muse), etapy wdrożenia, checklista funkcji i koszty. Czytaj przed każdą pracą nad asystentem.
+---
+
+# Kris – asystent AI Grupy Polkrys
+
+**Stan na 9.12.2026:** działa Kris w Panelu centralnym (v1.04, `agent.js` + `leads.js`). Wszystko poniżej „Etap 1” to uzgodniony plan – **nie wdrożone**. Klient (Dawid, dyrektor sprzedaży) decyduje punktami z checklisty; nic nie zaczynamy bez jego „tak”. Rozmowa z klientem: zawsze po polsku, prosto, bez żargonu.
+
+## Zasady nadrzędne (z AGENT.md – nie łamać)
+- Każda zmiana w CRM/panelu tylko jako **propozycja do zatwierdzenia** („Wykonaj” albo „tak”).
+- Nigdy: usuwanie klientów lub notatek, zmiana haseł/kluczy, zapis do enova365.
+- Dane klientów nie wychodzą do zewnętrznych usług poza modelem AI i mailem zatwierdzonym przez człowieka.
+- Klucze (ANTHROPIC_API_KEY, HUB_KEY, CEIDG_TOKEN, GOOGLE_MAPS_API_KEY, przyszłe: enova, poczta, WhatsApp, Google OAuth) tylko w `.env` na serwerze.
+- Wszystko, co wychodzi na zewnątrz (mail do obcego adresu, wiadomość, eksport), zatwierdza człowiek – to główna ochrona przed prompt injection z maili, stron i WhatsAppa.
+
+## Co już jest (v1.04)
+- Okno czatu w panelu (Ctrl+K), głos (mikrofon po kliknięciu, czytanie odpowiedzi), powitanie po imieniu (tylko imię, `firstName`), imię asystenta `AGENT_NAME` (domyślnie Kris), rozmowy przypisane do użytkownika (`agent_conv.user_id`).
+- Odczyt obu CRM-ów przez `/api/hub/*` (`hub-agent.js`, SELECT tylko do odczytu), panel, pliki (PDF/XLSX/DOCX), internet (`web_search`/`web_fetch`), media społecznościowe (`social_search`).
+- Leady: KRS (Biuletyn), CEIDG, przetargi BZP (45 dni) i TED w kategoriach opakowania/jednorazowe/chemia/higiena, Google Maps (limity miesięczne), akcja `add_leads`.
+- Akcje do zatwierdzenia (`agent_actions`), raport tygodniowy, e-mail (SMTP).
+- Model: `claude-opus-5-5`, adaptive thinking, effort medium.
+
+## Architektura docelowa – JEDEN agent
+- **Jeden Kris** (jeden backend w panelu centralnym), nie kilku agentów. CRM-y i aplikacja telefonu łączą się z backendem panelu (przez hub, z tożsamością i rolą użytkownika).
+- Model to tylko parametr zapytania: ta sama pamięć, narzędzia, uprawnienia.
+- „Uczenie się” = trwała pamięć w bazie (oceny, uwagi, wytyczne do zatwierdzenia), nie trenowanie modelu ani długie okno rozmowy.
+- Duże dane (poczta z lat, enova, raporty Excel) → baza + indeks/zestawienia liczone SQL-em; AI dostaje tylko wynik. Liczby liczy baza, nie AI.
+- Wszystkie moduły budujemy od razu, **wyłączone przełącznikami** w „Ustawieniach Krisa” – klient włącza je później bez nowej wersji (konfiguracja, nie kod).
+
+## Role (etap 1)
+| | Brak | Handlowiec (podstawowy) | Kierownik | Zarząd – „Kris osobisty” |
+|---|---|---|---|---|
+| Gdzie | – | tylko w CRM | CRM + panel | CRM, panel, aplikacja Kris na telefon, WhatsApp |
+| Dane CRM | – | swoi klienci (jak w CRM) | swój zespół | wszystko |
+| Internet, leady, przetargi | – | – | ✓ | ✓ |
+| Rozmowy poza CRM | – | odmawia (instrukcja) | ✓ | ✓ |
+| Kalendarz Google, WhatsApp, przeglądarka, pamięć osobista, cele | – | – | częściowo | ✓ |
+| enova / poczta | – | swoje | zespół | wszystko, marże tylko tu |
+- Poziom podstawowy: narzędzia internetowe **odcięte na serwerze** (nie tylko w prompcie).
+- Domyślnie nowe konto = Brak. Rolę ustawia administrator, osobno w każdym CRM i w panelu.
+- Każdy użytkownik może nadać asystentowi własne imię (pole „Imię asystenta”), admin może to wyłączyć; w dziennikach i widokach wspólnych – nazwa domyślna.
+
+## Modele i koszty
+- Ceny (USD/MTok, wejście/wyjście): Opus 5.5 4/20 (cache 0,20), Sonnet 5.5 2/10 (cache 0,10), Haiku 5.5 0,10/0,50. Web search 10 USD / 1000. Batch –50%.
+- **Decyzja klienta (pkt 36):** proste rzeczy → Sonnet, reszta → Opus. Kris wybiera sam per zapytanie, może eskalować do Opusa; przycisk „Dokładniej” wymusza Opus; zadania automatyczne mają model na stałe. Haiku na razie nie (ewentualnie później do czytania maili).
+- Szacunek na handlowca (15 zapytań CRM + 5 enova dziennie, 35 maili odebranych, 5–10 wysłanych, raport tygodniowy, 10 leadów/tydz.): **~210 zł/mies.** (160–260); 7 osób ≈ 1 500 zł. Tylko Opus ~320 zł, z Haiku ~105–160 zł.
+- Rozliczenie: jedno firmowe konto Anthropic, **dwie przestrzenie robocze** (Workspaces) „Kris CRM” i „Kris Zarząd” z osobnymi kluczami i limitami; Kris wybiera klucz wg roli/zadania. Licznik kosztów w panelu per osoba i kategoria (CRM, osobiste, przeglądarka, poczta, automaty) + limity.
+
+## Moduły – ustalenia techniczne
+**enova365** (serwer zdalny klienta, „stara chmura”, pulpit zdalny):
+- Rekomendacja: **łącznik** (mały program/usługa na serwerze z enovą) czyta tylko do odczytu (konto SQL na widokach albo API enova) i **wysyła zmiany na zewnątrz** HTTPS do serwera CRM (bez otwierania portów na serwerze enovy). Alternatywy: VPN, oficjalne API (jedyna droga przy oficjalnej chmurze enova365), eksport CSV/Excel na start.
+- Kopia w bazie panelu: kontrahenci, towary/cenniki, sprzedaż, zamówienia odbiorców, rozrachunki/płatności, windykacja, magazyn, opcjonalnie zakupy (marża). **Nigdy kadry/płace.**
+- Łączenie: klient po NIP, handlowiec (opiekun ↔ konto CRM), produkt po kodzie (+ słownik produktów).
+- Odświeżanie: stany i otwarte zamówienia co 5–15 min, płatności co godzinę, reszta co godzinę + pełne w nocy; przycisk „Odśwież teraz”, znacznik „stan z HH:MM”. Płatność widać dopiero po zaksięgowaniu w enovie.
+- Widoki w CRM **bez AI** (pkt 37): kolumna stanów przy produktach, zakładka „enova” w karcie klienta, ostrzeżenie w kalkulatorze oferty.
+- Mapowanie zapytań do konkretnej enovy = plik konfiguracyjny ustawiany przy podłączeniu (testy na danych próbnych).
+- Pytania do IT/dostawcy serwera: własny serwer czy oficjalna chmura; czy można zainstalować usługę; dostęp do internetu wychodzący; konto tylko do odczytu; wersja enovy.
+- PDF dla klienta: „Kris + enova365 – co asystent mógłby widzieć w enovie” (10 stron, przykłady fikcyjne).
+
+**Poczta:** IMAP/SMTP + Microsoft 365 (OAuth). Import archiwum do bazy (bez cytatów/stopek), przypisanie do klienta po adresie/domenie (bez AI), profil mailowy klienta (AI raz, potem przyrostowo co noc), narzędzia: szukaj w poczcie, profil, wątek. Wysyłka zawsze z zatwierdzeniem. Wykluczenia skrzynek/folderów, RODO – poinformować pracowników. Pytania: dostawca poczty, ile skrzynek i lat, czyje skrzynki.
+
+**WhatsApp:** tylko oficjalne WhatsApp Business Platform (Cloud API), osobny numer Krisa. Groups API – odbiór wiadomości z grupy przez webhook; możliwe, że grupę musi założyć numer firmowy (sprawdzić FAQ/limity). Zastosowanie **wąskie**: link/firma w grupie → KRS/CEIDG/www → sprawdzenie duplikatu → dopisanie do potencjalnych klientów → krótkie „✅ dodane”. Bez danych z CRM w odpowiedziach (serwery Meta). Uwaga na zasady Meta dla dostawców AI (ogólne czaty AI ograniczone). Koszt: wiadomości od ludzi darmowe, 1000 darmowych wiadomości obsługowych/mies. na numer → u nas ~0 zł; plus numer telefonu. Bez nieoficjalnych mostków (ban numeru).
+
+**Kalendarz Google:** OAuth per członek zarządu (projekt Google z Polkrys CRM), odczyt + dodawanie po „tak”, karta klienta przed spotkaniem.
+
+**Przeglądarka:** sterowanie przeglądarką w telefonie niemożliwe (iOS/Android). Zamiast tego przeglądarka na serwerze (computer use / Playwright): szuka, klika, pokazuje zrzuty, dochodzi do płatności i daje link – **nigdy nie płaci, nie podaje karty, nie loguje się bez wyraźnej zgody**. Droższe (kilkadziesiąt gr – kilka zł za zadanie).
+
+**Aplikacja „Kris” (w stylu Muse):** PWA z własną ikoną i manifestem (osobna od CRM), instalacja ze strony (Android: „Zainstaluj aplikację”, iPhone: „Do ekranu początkowego”, iOS 16.4+ dla powiadomień), bez App Store/Google Play. Logowanie kontem CRM, funkcje wg roli. Praca w tle na serwerze, Web Push z „Zatwierdź/Odrzuć” (przyciski w powiadomieniu tylko Android; iPhone otwiera ekran zatwierdzania), pamięć o użytkowniku, cele rozpisywane na kroki z raportami postępu. Sklepy – opcja na później (Apple 99 USD/rok, Google 25 USD).
+
+**Łowca leadów z pamięcią:** profile wyszukiwania (branże, regiony, wskazówki), codzienny przebieg rano, ocena 👍/👎 + „dlaczego” (też z czatu/głosu), odrzuconych nie pokazuje ponownie, dobre/złe przykłady w każdym przebiegu, okresowe wytyczne do zatwierdzenia. ~2–5 zł/dzień. Zastępuje „codzienne zestawienie gastro i przetargów”.
+
+**Raporty z Excela:** słownik produktów (skrót → nazwa, grupa, jednostka; też nauka z czatu z zatwierdzeniem) + instrukcja czytania raportu; folder „Raporty sprzedaży” – import do bazy przy wgraniu (bez AI), analizy SQL w czasie, podsumowanie po wgraniu. Przy zmianie formatu Kris pyta.
+
+**Zadania cykliczne:** ustawiane poleceniem w czacie. Warianty: (a) tylko informacja, (b) Kris sam wpisuje do „Moich klientów”, (c) propozycje wpisów w CRM do zatwierdzenia. Pełna automatyka w CRM = zmiana zasad, decyzja klienta.
+
+**Bezpieczeństwo (pkt 38–40):** dziennik dla IT, wyłącznik modułów (enova/poczta) jednym ustawieniem, limity rekordów w mailu/eksporcie, alert przy masowych zapytaniach, lista dozwolonych odbiorców; Anthropic: brak trenowania na danych API, rozważyć ZDR i DPA przed enovą. Ryzyka do opisania IT: prompt injection, przejęte konto, włamanie na serwer CRM (kopia enovy), wyciek klucza.
+
+## Etapy (jedno wgranie na końcu, raport po każdym)
+0. **Klient:** konto Anthropic (Workspaces, limit), wgranie v1.04, test na prawdziwych danych.
+1. **Fundament:** role, Ustawienia Krisa z przełącznikami, imię asystenta per użytkownik, wybór modelu Sonnet/Opus, licznik i limity kosztów (Workspaces), dziennik, wyłącznik, ochrona przed wynoszeniem danych.
+2. **Kris w Polkrys CRM i RTM CRM** – ten sam backend, zakres danych wg uprawnień.
+3. **Zadania cykliczne z czatu** (a/b/c) + Łowca leadów z pamięcią.
+4. **Słownik produktów + folder „Raporty sprzedaży”.**
+5. **enova:** łącznik, kopia, widoki w CRM, narzędzia Krisa.
+6. **Poczta:** odbiór, archiwum, profile, wysyłka z zatwierdzeniem, umawianie spotkań.
+7. **Kris osobisty dla zarządu:** aplikacja PWA, powiadomienia z zatwierdzaniem, pamięć, cele, Kalendarz Google.
+8. **WhatsApp:** numer, grupa, dopisywanie firm.
+9. **Przeglądarka na serwerze.**
+
+## Checklista funkcji (klient wybiera numerami; stan: wszystkie czekają na decyzję)
+A. Zespół/dostęp/koszty: 1 Kris w CRM-ach · 2 poziomy dostępu · 3 licznik i limit kosztów · 4 luźniejszy styl poza pracą + domyślne miasto pogody · 36 wybór modelu Sonnet/Opus (pkt 5 zastąpiony przez 36).
+B. Automaty i leady: 6 zadania kontaktowe (6a/6b/6c) · 7 Łowca leadów · 8 karta leada · 9 trasa po nowych lokalach · 10 szkic pierwszego kontaktu · 11 firmy z przetargów na catering · 12 zadania cykliczne z czatu.
+C. Oferty i zespół: 13 szybka oferta z rozmowy · 14 oferty bez odpowiedzi · 15 monitoring cen · 16 poranny brief handlowca · 17 notatka głosowa po wizycie · 18 coaching · 19 „zdrowie” klienta · 20 reklamacje.
+D. Excel: 21 słownik produktów · 22 folder „Raporty sprzedaży”.
+E. enova: 23 podłączenie (warunek 24–30, 37) · 24 płatności · 25 analizy · 26 rytm zamówień · 27 dosprzedaż · 28 raporty tygodniowe · 29 karta klienta/oferta/status/magazyn · 30 marża · 37 stany/płatności/zamówienia w CRM bez AI.
+F. Poczta: 31 umawianie spotkań głosem · 32 oferty głosem · 33 archiwum i profile · 34 wnioski CRM+enova+poczta.
+G. Bezpieczeństwo: 38 dziennik dla IT · 39 wyłącznik · 40 ochrona przed wynoszeniem danych.
+Nowe (do dopisania przy decyzji): Kris osobisty/aplikacja (etap 7), WhatsApp (etap 8), przeglądarka (etap 9), imię asystenta per użytkownik (etap 1), Workspaces (etap 1).
+Odłożone: 35 „Hej Kris” (wake word; komputer – lokalne rozpoznawanie np. Porcupine, telefon – skróty Siri/Asystenta Google). Komunikator zespołu (41–54) porzucony – rozważana integracja ze Slackiem później.
+Wiele punktów (14, 15, 16, 18, 19) realizuje mechanizm zadań cyklicznych + polecenie w czacie, nie osobny kod.
+
+## Otwarte decyzje i informacje od klienta
+- Wybór punktów i start etapu 1 (czeka na „tak”).
+- enova: odpowiedzi IT/dostawcy serwera (5 pytań), kontakt do partnera enova, licencja API.
+- Poczta: dostawca, liczba skrzynek, czyje skrzynki.
+- WhatsApp: numer dla Krisa, Meta Business, czy nowa grupa.
+- Slack: czy i kiedy.
+- Telefony zespołu (iPhone/Android).
+- Dokument bezpieczeństwa dla IT – klient odłożył („na razie nie”).
