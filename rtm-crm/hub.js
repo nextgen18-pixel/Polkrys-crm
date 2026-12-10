@@ -114,6 +114,8 @@ function early({ db, now }) {
           return next();
         }
         req.user = hubUser(req.get('x-hub-as'), hdrName(req));
+        // asystent Kris w Panelu centralnym (konta kierownictwa, nie „Tylko podgląd”): pełny odczyt tego CRM-u, niezależnie od „Co widzi Panel centralny”
+        if (req.get('x-kris-panel') === '1') { req.kris = 'panel'; return next(); }
         // osoba ma panel otwarty w przeglądarce → w CRM-ie widać ją jako dostępną (np. na czacie)
         if (req.get('x-hub-live') === '1') db.prepare('UPDATE users SET last_seen=? WHERE id=?').run(now(), req.user.id);
         // poziom „ogólny” i „średni”: panel nie czyta klientów, notatek ani załączników klientów
@@ -591,7 +593,7 @@ module.exports = function hub({ app, db, auth, wrap, HttpError, now, notifyUser,
   /* ======================= Asystent AI panelu: pełny odczyt (hub-agent.js) ======================= */
   // pełny odczyt tylko, gdy CRM udostępnia panelowi „Wszystko” albo pyta osoba z pełnym dostępem do asystenta w tym CRM-ie
   const agentOk = (req, res, next) => (!req.hub ? res.status(403).json({ error: 'Tylko dla panelu centralnego' })
-    : privacyOf(db) === 'full' || req.kris === 'full' ? next()
+    : privacyOf(db) === 'full' || req.kris === 'full' || req.kris === 'panel' ? next()
       : res.status(403).json({ error: 'Ten CRM nie udostępnia asystentowi szczegółowych danych (Administracja → Użytkownicy → „Co widzi Panel centralny” = Wszystko)' }));
   require('./hub-agent')({ app, db, wrap, HttpError, needHub: agentOk });
 

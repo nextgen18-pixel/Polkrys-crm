@@ -70,6 +70,8 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
   function crm(co, method, p, body, opt = {}) {
     const w = KRIS.getStore();
     if (w?.kind === 'crm' && w.co === co) opt = { ...opt, headers: { ...(opt.headers || {}), 'X-Kris-As': String(w.uid) } };
+    else if (w?.kind === 'panel' && !w.view) opt = { ...opt, headers: { ...(opt.headers || {}), 'X-Kris-Panel': '1' } };
+    else if (w?.kind === 'crm') throw new HttpError(403, `Z okna asystenta w ${coName(w.co)} CRM nie ma dostępu do ${coName(co)} CRM – to widać tylko w Panelu centralnym`);
     return crm0(co, method, p, body, opt);
   }
   const hasKey = () => !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
@@ -261,7 +263,7 @@ Zasady:
   READ.find_client = async ({ name, company }, who) => {
     const q = str(name, 200).trim();
     if (q.length < 2) throw new HttpError(400, 'name: podaj nazwę (choćby w przybliżeniu)');
-    const cos = who?.kind === 'crm' && who.level === 'basic' ? [who.co] : company && company !== 'all' ? [coOf(company)] : COS;
+    const cos = who?.kind === 'crm' ? [who.co] : company && company !== 'all' ? [coOf(company)] : COS;
     const res = {}; const notes = [];
     for (const co of cos) {
       let list = [];
@@ -634,18 +636,21 @@ Zasady:
     ...CRM_ACTS,
   ];
   TOOLS_FULL.push(TOOLS_BASIC[0]); // crm_get (to, co ta osoba widzi w swoim CRM-ie, np. katalog produktów do ofert)
+  const noCo = (t) => { const pr = Object.fromEntries(Object.entries(t.input_schema.properties).filter(([k]) => k !== 'company' && k !== 'source')); return { ...t, description: t.description.replace(/ obu CRM-ów/g, ' tego CRM-u').replace(/ oraz w danych panelu[^.]*\)/, ''), input_schema: { ...t.input_schema, properties: pr, required: t.input_schema.required.filter((k) => k in pr) } }; };
+  const READ_ONE = new Set([...FULL_READ, 'find_client']);
+  const ownTools = (list) => list.map((t) => (READ_ONE.has(t.name) && t.name !== 'social_search' && !LEADS.TOOLS.some((x) => x.name === t.name) ? noCo(t) : t));
   /** zestaw narzędzi, prompt i nazwy według tego, kto pyta */
   function setFor(who, readOnly) {
     const offer = who.kind === 'crm' && who.co === 'pk' && !readOnly ? [OFFER_TOOL] : [];
     if (who.kind !== 'crm') return { tools: readOnly ? [...READ_ONLY_TOOLS, ...FILE_TOOLS, ...WEB] : [...TOOLS, ...FILE_TOOLS, ...WEB], system: SYSTEM };
-    if (who.level === 'full') return { tools: readOnly ? [...TOOLS_FULL.filter((t) => READ[t.name]), ...FILE_TOOLS, ...WEB] : [...TOOLS_FULL, ...offer, ...FILE_TOOLS, ...WEB], system: SYSTEM_FULL(who.co) };
-    return { tools: readOnly ? [...TOOLS_BASIC.filter((t) => !ACT[t.name]), ...FILE_TOOLS, ...WEB] : [...TOOLS_BASIC, ...offer, ...FILE_TOOLS, ...WEB], system: SYSTEM_BASIC(who.co) };
+    if (who.level === 'full') return { tools: ownTools(readOnly ? [...TOOLS_FULL.filter((t) => READ[t.name]), ...FILE_TOOLS, ...WEB] : [...TOOLS_FULL, ...offer, ...FILE_TOOLS, ...WEB]), system: SYSTEM_FULL(who.co) };
+    return { tools: ownTools(readOnly ? [...TOOLS_BASIC.filter((t) => !ACT[t.name]), ...FILE_TOOLS, ...WEB] : [...TOOLS_BASIC, ...offer, ...FILE_TOOLS, ...WEB]), system: SYSTEM_BASIC(who.co) };
   }
   const allowed = (who, name) => setFor(who, false).tools.some((t) => t.name === name);
 
   const FIRMS = 'grupy dwóch firm: Polkrys (opakowania: kartony na pizzę, tektura falista i lita) i RTM Opakowania (hurtownia opakowań)';
   const SYSTEM = `Masz na imię ${AGENT_NAME}. Jesteś asystentem AI kierownictwa sprzedaży ${FIRMS}.
-Działasz w panelu centralnym i masz dostęp do wszystkiego: oba CRM-y (odczyt baz w zakresie, na jaki pozwala ustawienie „Co widzi Panel centralny” w danym CRM-ie), dane panelu, pliki i internet. Gdy CRM odpowiada, że udostępnia panelowi tylko dane ogólne, powiedz to wprost – szczegóły odblokowuje administrator tego CRM-u.
+Działasz w panelu centralnym i masz dostęp do wszystkiego: oba CRM-y w całości (Polkrys i RTM – pełny odczyt baz: klienci, notatki, oferty, pliki), dane panelu, pliki i internet. Migawka get_snapshot może mieć klientów bez nazw (gdy CRM pokazuje panelowi tylko dane ogólne) – wtedy szczegóły bierz z crm_query / get_client / search, które działają zawsze.
 
 Jak pracujesz:
 - Kto z Tobą rozmawia, mówi blok [Kontekst systemowy] (imię i nazwisko z konta panelu). Zwracaj się do tej osoby wyłącznie po imieniu (bez nazwiska), na „Ty”, naturalnie – na powitanie i od czasu do czasu, nie w każdym zdaniu.
@@ -670,7 +675,7 @@ Zmiany:
 
   /** pełny dostęp w oknie Krisa w CRM-ie (kierownictwo) */
   const SYSTEM_FULL = (co) => SYSTEM
-    .replace(/Jesteś asystentem AI kierownictwa[^\n]*\n[^\n]*\n/, `Jesteś asystentem AI kierownictwa sprzedaży ${FIRMS}.\nDziałasz w oknie czatu w ${coName(co)} CRM. Rozmawiasz z osobą, której administrator CRM-u dał dostęp rozszerzony – rozmawiasz z nią na każdy temat, także niezwiązany z pracą (jak zwykły asystent AI), a w sprawach firmy: widzisz oba CRM-y (odczyt baz – w drugim CRM-ie w zakresie, na jaki pozwala jego ustawienie „Co widzi Panel centralny”), pliki CRM-ów i internet. Prywatne dane panelu centralnego (notatki dyrektora, „Moi klienci”, projekty, Pliki panelu) nie są tu dostępne.\n`)
+    .replace(/Jesteś asystentem AI kierownictwa[^\n]*\n[^\n]*\n/, `Jesteś asystentem AI kierownictwa sprzedaży ${FIRMS}.\nDziałasz w oknie czatu w ${coName(co)} CRM. Rozmawiasz z osobą, której administrator CRM-u dał dostęp rozszerzony – rozmawiasz z nią na każdy temat, także niezwiązany z pracą (jak zwykły asystent AI), a w sprawach firmy: widzisz TYLKO ${coName(co)} CRM (pełny odczyt jego bazy i plików) oraz internet. Drugiej firmy (${coName(co === 'pk' ? 'rtm' : 'pk')} CRM) ani danych panelu centralnego tu nie widzisz – gdy ktoś o nie pyta, powiedz, że to jest dostępne w Panelu centralnym. Parametry company/source ustawiają się same na ten CRM.\n`)
     .replace('Kto z Tobą rozmawia, mówi blok [Kontekst systemowy] (imię i nazwisko z konta panelu)', 'Kto z Tobą rozmawia, mówi blok [Kontekst systemowy] (imię i nazwisko z konta CRM)')
     .replace(/- Każda zmiana \(zadanie[^\n]*/, `- Zmiany, które możesz zaproponować (w tym CRM-ie, w imieniu tej osoby): ${co === 'pk' ? 'oferta w sekcji Oferty z PDF-em do pobrania (create_offer – produkty z katalogu crm_get offer_products, ceny ustalone z użytkownikiem), ' : ''}nowy klient (add_client), notatka u klienta, przypomnienie, spotkanie w kalendarzu, wiadomość na czacie oraz e-mail. Każda to narzędzie-AKCJA: tworzy propozycję z podglądem, którą ta osoba zatwierdza przyciskiem „Wykonaj” albo słowem „tak”. Nie twierdź, że coś zostało wykonane, dopóki nie dostaniesz potwierdzenia. Zadań, ogłoszeń i próśb o termin od dyrektora nie wysyłasz z CRM-u – to robi się w panelu centralnym.`)
     .replace('(poza e-mailem zatwierdzonym przez dyrektora)', '(poza e-mailem zatwierdzonym przez użytkownika)')
@@ -720,7 +725,7 @@ Zmiany:
     const st = [];
     if (who?.kind === 'crm') st.push(`Rozmawiasz z: ${who.name} – użytkownik ${coName(who.co)} CRM (company: ${who.co}, user_id: ${who.uid}), poziom dostępu: ${LEVEL[who.level]}. Zwracaj się tylko po imieniu: ${firstName(who.name)} (bez nazwiska)`);
     else if (who?.name) st.push(`Rozmawiasz z: ${who.name} (konto panelu „${who.login}”${who.view ? ', konto „Tylko podgląd” – nie proponuj żadnych zmian' : ''}). Zwracaj się tylko po imieniu: ${firstName(who.name)} (bez nazwiska)`);
-    if (who?.level !== 'basic') for (const co of COS) { const s = await getSnap(co); st.push(s.data ? `${coName(co)} CRM: dane z ${fmt(s.at)}` : `${coName(co)} CRM: BRAK POŁĄCZENIA (${s.err || '?'})`); }
+    if (who?.level !== 'basic') for (const co of (who?.kind === 'crm' ? [who.co] : COS)) { const s = await getSnap(co); st.push(s.data ? `${coName(co)} CRM: dane z ${fmt(s.at)}` : `${coName(co)} CRM: BRAK POŁĄCZENIA (${s.err || '?'})`); }
     const wd = new Intl.DateTimeFormat('pl-PL', { timeZone: WZ, weekday: 'long' }).format(new Date(t));
     // akcje zatwierdzone / odrzucone od ostatniej wiadomości
     const done = db.prepare("SELECT * FROM agent_actions WHERE conv_id=? AND status<>'pending' AND reported=0").all(cid);
@@ -782,6 +787,7 @@ Zmiany:
     const who = opts.who || { kind: 'panel' };
     try {
       if (!allowed(who, u.name)) return res(`Narzędzie ${u.name} jest niedostępne na tym poziomie dostępu.`, true);
+      if (who.kind === 'crm' && READ_ONE.has(u.name)) { input.company = who.co; if (u.name === 'list_files' || u.name === 'read_file') input.source = who.co; }
       if (u.name === 'create_file') {
         const f = await FILES.create(input, who, { conv: cid, toolUseId: u.id, brand: brandOf(who) });
         emit('file', FILES.shape(f));
@@ -844,7 +850,7 @@ Zmiany:
     const base = { enabled: hasKey(), model: MODEL, name: AGENT_NAME, user: { name: who.name, first }, email: smtpOn(), level: who.level };
     if (who.kind !== 'crm') return { ...base, sub: 'Polkrys · RTM · panel · internet', intro: 'Widzę oba CRM-y (Polkrys i RTM), dane panelu, pliki i internet. Mogę też przygotować zadanie, ogłoszenie, spotkanie, wiadomość czy e-mail – wykonam je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.panel,
       directorEmail: DIRECTOR_EMAIL ? DIRECTOR_EMAIL.replace(/^(.).*(@.*)$/, '$1…$2') : '', report: true, log: true, readOnly: !!who.view };
-    if (who.level === 'full') return { ...base, sub: `${coName(who.co)} CRM · oba CRM-y · internet`, intro: 'Widzę oba CRM-y (Polkrys i RTM), pliki CRM-ów i internet – i mogę rozmawiać na każdy temat. Mogę dodać klienta, notatkę, przypomnienie, spotkanie, wiadomość czy e-mail – zapiszę je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.full };
+    if (who.level === 'full') return { ...base, sub: `${coName(who.co)} CRM · internet · każdy temat`, intro: `Widzę cały ${coName(who.co)} CRM (klienci, notatki, oferty, pliki) i internet – i mogę rozmawiać na każdy temat.`+' Mogę dodać klienta, notatkę, przypomnienie, spotkanie, wiadomość czy e-mail – zapiszę je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.full };
     return { ...base, sub: `${coName(who.co)} CRM · sprzedaż`, intro: 'Pomagam we wszystkim, co dotyczy pracy w CRM-ie: klienci, szukanie nowych firm (także w internecie i mediach społecznościowych), oferty i wyliczenia, spotkania, przypomnienia, notatki, e-maile. Zmiany zapiszę dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.basic };
   }
 
@@ -971,7 +977,7 @@ Zmiany:
     const cid = Number(db.prepare("INSERT INTO agent_conv (title,kind,created_at,updated_at) VALUES (?,'report',?,?)").run(title, now(), now()).lastInsertRowid);
     const ask = 'Przygotuj podsumowanie minionego tygodnia (pn–nd) dla obu firm: aktywność każdego handlowca (spotkania, notatki, nowi klienci, oferty), kto nie miał wizyt, klienci bez kontaktu 45+ dni (najważniejsi), zaległe zadania, otwarte reklamacje, stan zadań i próśb od dyrektora, postęp celów, nieobecności w tym tygodniu. Na końcu 3–5 rekomendacji. Krótko, tabele tam, gdzie pomagają.';
     saveMsg(cid, 'user', [{ type: 'text', text: await context(cid) }, { type: 'text', text: ask }]);
-    const body = await runAgent(cid, () => {}, { readOnly: true, prompt: ask });
+    const body = await KRIS.run({ kind: 'panel', view: false }, () => runAgent(cid, () => {}, { readOnly: true, prompt: ask }));
     if (DIRECTOR_EMAIL && smtpOn()) {
       try { await sendMail({ to: [DIRECTOR_EMAIL], subject: title.replace('📊 ', ''), body }); db.prepare('INSERT INTO agent_log (at,prompt,action,result) VALUES (?,?,?,?)').run(now(), 'raport automatyczny', `send_email: ${title}`, 'OK'); } catch (e) { console.error('raport e-mail', e.message); }
     }

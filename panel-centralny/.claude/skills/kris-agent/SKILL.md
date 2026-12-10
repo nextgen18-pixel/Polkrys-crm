@@ -21,6 +21,18 @@ description: Plan budowy asystenta AI „Kris” dla Grupy Polkrys (Panel centra
 - Akcje do zatwierdzenia (`agent_actions`), raport tygodniowy, e-mail (SMTP).
 - Model: `claude-opus-5-5`, adaptive thinking, effort medium.
 
+## Dostęp i okno na telefon (panel v1.20, Polkrys v7.08, RTM v1.25 – 10.12.2026)
+
+- Decyzja klienta: Kris w PANELU widzi oba CRM-y w całości; Kris w Polkrys CRM – tylko Polkrys, w RTM CRM – tylko RTM.
+  - Panel: wrapper `crm()` w agent.js dodaje `X-Kris-Panel: 1` (konta panelu poza „Tylko podgląd”, także raport tygodniowy);
+    `hub.js` CRM-ów: przy tym nagłówku `req.kris='panel'` → bez blokady prywatności i dostęp do hub-agent. `getSnap` (crm0) dalej wg prywatności.
+  - CRM: wrapper rzuca 403 dla drugiej firmy; `runTool` wymusza `company`/`source` = firma rozmówcy; `ownTools()` usuwa te pola ze schematów;
+    `find_client`, kontekst i status tylko dla tej firmy.
+- Okno (`public/agent.css`): kolory z motywu CRM (`--pri`/`--navy`, RTM zielony), awatar, karty odpowiedzi; na telefonie (`max-width:640px`
+  lub `pointer:coarse`) duże przyciski: pole na całą szerokość, pod nim 📎 · „🎤 Mów” · ➤ (62 px), Wykonaj/Anuluj 52 px.
+- Dyktowanie (`startVoice`/`stopVoice` w public/agent.js): `continuous`, wznawianie po `onend`, wysyłka po `SILENCE_MS` = 5 s ciszy
+  (pasek `#agVbar` z odliczaniem, „Wyślij teraz”, „Anuluj”; pisanie przerywa). Test: symulowany SpeechRecognition w Playwright.
+
 ## Pliki, głos i oferty (panel v1.19, Polkrys v7.07, RTM v1.24 – 10.12.2026)
 
 - `agent-files.js`: tabela `agent_files` (właściciel `pk:uid` / `rtm:uid` / `panel:uid`), pliki w `uploads/kris`, kasowane po 60 dniach.

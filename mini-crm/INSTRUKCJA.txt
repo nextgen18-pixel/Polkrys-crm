@@ -116,7 +116,8 @@ jest tylko w panelu, CRM łączy się z nim tym samym HUB_KEY. Adres panelu: PAN
 (domyślnie http://panel-centralny:3000 – nie trzeba nic zmieniać, jeśli panel działa na tym serwerze).
 Kto ma asystenta i na jakim poziomie, ustawia administrator: Kris → ☰ → „👥 Dostęp do asystenta”
 (Brak / Podstawowy – wszystko o pracy w CRM-ie i sprzedaży, internet tylko do szukania klientów /
-Rozszerzony – rozmowa na każdy temat, dla kierownictwa).
+Rozszerzony – rozmowa na każdy temat, dla kierownictwa). Asystent w tym CRM-ie widzi tylko tę firmę –
+oba CRM-y naraz widzi tylko w Panelu centralnym. 🎤 „Mów”: po 5 s ciszy pytanie wysyła się samo.
 Domyślnie asystenta mają tylko administratorzy. 📎 = dołącz plik (PDF, zdjęcie, Excel, Word); pliki od Krisa
 (PDF, Excel) pobiera się przyciskiem „⬇ Pobierz” pod odpowiedzią. W Polkrys CRM Kris może też założyć
 ofertę z numerem w sekcji Oferty (po „Wykonaj”) i dać jej PDF. Pytanie zadane głosem (🎤) Kris czyta

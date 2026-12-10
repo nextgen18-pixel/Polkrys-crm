@@ -82,9 +82,11 @@ KOLEJNOŚĆ (raz, przy pierwszym wdrożeniu)
 
 ASYSTENT AI (od panelu v1.01, Polkrys CRM v6.85, RTM CRM v1.02)
 -------------------------------------------------------------------
-Jeden asystent AI dla obu CRM-ów i panelu. Widzi bazy obu CRM-ów w zakresie, na jaki pozwala ustawienie
-„Co widzi Panel centralny” w danym CRM-ie (szczegóły – klienci, notatki, oferty – tylko przy „Wszystko”;
-czatów, Wiadomości, prywatnych list zadań i prywatnych plików nie widzi nigdy), dane panelu,
+Jeden asystent AI dla obu CRM-ów i panelu. Dostęp zależy od miejsca (od v1.20):
+  - w Panelu centralnym – oba CRM-y w całości (klienci, notatki, oferty, pliki), niezależnie od ustawienia
+    „Co widzi Panel centralny” (ono dotyczy ekranów panelu, nie asystenta; konta „Tylko podgląd” – według ustawienia),
+  - w Polkrys CRM – tylko Polkrys, w RTM CRM – tylko RTM (nigdy druga firma ani dane panelu).
+Czatów, Wiadomości, prywatnych list zadań i prywatnych plików nie widzi nigdy. Poza tym: dane panelu,
 pliki, internet, publiczne treści w mediach społecznościowych – LinkedIn, Facebook, Instagram, X,
 YouTube, TikTok, Reddit, Wykop; bez logowania na konta). Każdą zmianę (zadanie, ogłoszenie, prośba o termin, spotkanie, wiadomość, notatka,
 e-mail do innej osoby) najpierw pokazuje do zatwierdzenia: przycisk „Wykonaj” albo odpowiedź „tak”.
@@ -122,8 +124,8 @@ wewnętrznej (ten sam HUB_KEY co do połączenia z panelem). Nic dodatkowego nie
                     notatki, e-maile do klientów. Internet, media społecznościowe, KRS/CEIDG, przetargi
                     i Google Maps – tylko do szukania i sprawdzania klientów. Na inne tematy (pogoda,
                     wiadomości, sprawy prywatne) uprzejmie odmawia. Bez drugiej firmy i bez panelu,
-     Rozszerzony  – jak zwykły czat AI: rozmowa na każdy temat, a w sprawach firmy oba CRM-y, pliki,
-                    internet (dla kierownictwa).
+     Rozszerzony  – jak zwykły czat AI: rozmowa na każdy temat, a w sprawach firmy cały ten CRM
+                    (tylko ta firma), pliki, internet (dla kierownictwa).
    Na obu poziomach Kris może zaproponować: nowego klienta (domyślnie potencjalnego), notatkę,
    przypomnienie, spotkanie w kalendarzu, wiadomość na czacie i e-mail – zawsze w imieniu tej osoby.
    W Polkrys CRM Kris może też przygotować prawdziwą ofertę (sekcja Oferty, z numerem) – po „Wykonaj”
@@ -140,7 +142,9 @@ wewnętrznej (ten sam HUB_KEY co do połączenia z panelem). Nic dodatkowego nie
      przycisk „⬇ Pobierz” (i „Otwórz” dla PDF). Każdy widzi tylko swoje pliki; pliki są przechowywane 60 dni
      w data/uploads/kris na serwerze panelu.
    - PDF-y tworzy Chromium wbudowany w kontener panelu (przy pierwszym wgraniu v1.19 budowanie trwa dłużej).
-7. Głos: 🎤 = mów zamiast pisać; pytanie zadane głosem Kris czyta odpowiedź na głos. 🔇/🔊 w nagłówku = czytaj
+7. Głos: 🎤 „Mów” = mów zamiast pisać; po 5 s przerwy w mówieniu pytanie wysyła się samo (pasek „Wyślę za … s”
+   – „Wyślij teraz” / „Anuluj”; pisanie w polu też przerywa). Pytanie zadane głosem Kris czyta odpowiedź na głos.
+   Na telefonie przyciski są duże (wygodne w samochodzie), kolory okna jak w danym CRM-ie. 🔇/🔊 w nagłówku = czytaj
    wszystkie odpowiedzi; 🔊 pod odpowiedzią = przeczytaj tę jedną. Gdy nazwa klienta zostanie źle rozpoznana
    (np. „Baster” zamiast „Bagstar”), Kris szuka podobnie brzmiących nazw w CRM-ie i pyta, o którą chodzi.
 

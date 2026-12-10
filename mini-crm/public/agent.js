@@ -83,17 +83,18 @@
 <aside class="ag" id="ag" aria-label="Asystent AI">
   <div class="ag-hd">
     <button class="ag-ib" data-ag="list" title="Rozmowy">☰</button>
-    <b><span id="agTitle">${esc(st.status?.name || 'Asystent AI')}</span><small id="agSub">${esc(st.status?.sub || 'Polkrys · RTM · panel · internet')}</small></b>
+    <i class="ag-av">✨</i><b><span id="agTitle">${esc(st.status?.name || 'Asystent AI')}</span><small id="agSub">${esc(st.status?.sub || 'Polkrys · RTM · panel · internet')}</small></b>
     <button class="ag-ib" data-ag="new" title="Nowa rozmowa">＋</button>
     <button class="ag-ib" data-ag="speak" title="Czytaj wszystkie odpowiedzi na głos (wł./wył.)">🔇</button>
     <button class="ag-ib" data-ag="wide" title="Szerzej / węziej">⇔</button>
     <button class="ag-ib" data-ag="close" title="Zamknij">✕</button>
   </div>
   <div class="ag-body" id="agBody"></div>
+  <div class="ag-vbar" id="agVbar" hidden><i class="ag-vdot"></i><b id="agVtxt">Słucham…</b><button type="button" class="ag-btn" data-ag="vsend">Wyślij teraz</button><button type="button" class="ag-btn sec" data-ag="vcancel">Anuluj</button></div>
   <div class="ag-pend" id="agPend"></div>
   <form class="ag-ft" id="agForm">
-    <button type="button" class="ag-ib ag-mic" data-ag="mic" title="Mów (polski) – odpowiedź zostanie przeczytana na głos">🎤</button>
-    <button type="button" class="ag-ib" data-ag="attach" title="Dołącz plik (PDF, zdjęcie, Excel, Word) – maks. 20 MB">📎</button>
+    <button type="button" class="ag-ib ag-att-b" data-ag="attach" title="Dołącz plik (PDF, zdjęcie, Excel, Word) – maks. 20 MB">📎</button>
+    <button type="button" class="ag-ib ag-mic" data-ag="mic" title="Mów – wyślę sam po 5 s przerwy, odpowiedź przeczytam na głos"><span>🎤</span><small>Mów</small></button>
     <input type="file" id="agFile" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.xlsx,.xlsm,.docx,.txt,.csv,.md,.json,application/pdf,image/*">
     <textarea id="agIn" rows="1" placeholder="Zapytaj o cokolwiek…"></textarea>
     <button class="ag-btn" id="agSend" title="Wyślij">➤</button>
@@ -105,7 +106,7 @@
     $('#agForm').addEventListener('submit', (e) => { e.preventDefault(); unlockSpeech(); send(); });
     const ta = $('#agIn');
     ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); unlockSpeech(); send(); } });
-    ta.addEventListener('input', grow);
+    ta.addEventListener('input', () => { grow(); if (vs) stopVoice(false); });
     document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === HOTKEY) { e.preventDefault(); toggle(!document.body.classList.contains('ag-open')); } if (e.key === 'Escape' && document.body.classList.contains('ag-open') && !st.busy) toggle(false); });
     speakBtn();
     $('#agFile').addEventListener('change', (e) => { [...e.target.files].forEach(upload); e.target.value = ''; });
@@ -119,7 +120,7 @@
   const grow = () => { const t = $('#agIn'); t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 180)}px`; };
   function toggle(on) {
     document.body.classList.toggle('ag-open', on);
-    if (on) { if (!st.loaded) { st.loaded = true; hello(); if (st.speak) say(greeting()); } setTimeout(() => $('#agIn').focus(), 200); }
+    if (on) { if (!st.loaded) { st.loaded = true; hello(); if (st.speak) say(greeting()); } if (!matchMedia('(pointer:coarse)').matches) setTimeout(() => $('#agIn').focus(), 200); }
   }
   const body = () => $('#agBody');
   const scroll = () => { const b = body(); b.scrollTop = b.scrollHeight; };
@@ -206,6 +207,7 @@
   /* ---------- wysyłanie i strumień odpowiedzi ---------- */
   async function send(textArg) {
     const ta = $('#agIn');
+    if (vs && textArg === undefined) { stopVoice(true); return; }
     const text = (textArg ?? ta.value).trim();
     if (st.att.some((a) => !a.id)) { flash('Poczekaj, aż załącznik się wyśle…'); return; }
     const att = st.att.filter((a) => a.id);
@@ -298,29 +300,74 @@
     } catch (e) { st.att = st.att.filter((x) => x !== a); flash(`${a.name}: ${e.message}`); }
     pend();
   }
-  let rec = null;
-  function mic() {
-    const btn = $('[data-ag=mic]');
-    if (rec) { rec.stop(); return; }
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return;
-    unlockSpeech();
-    rec = new SR(); rec.lang = 'pl-PL'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 5;
-    const base = $('#agIn').value ? `${$('#agIn').value.trim()} ` : '';
-    rec.onresult = (e) => {
-      const res = [...e.results];
-      const best = res.map((x) => x[0].transcript).join('');
-      $('#agIn').value = base + best; grow();
-      // inne warianty rozpoznania (pomagają odgadnąć źle usłyszane nazwy klientów)
-      const alts = [];
-      res.forEach((r, k) => { for (let j = 1; j < r.length && alts.length < 5; j++) alts.push(base + res.map((x, m) => (m === k ? r[j].transcript : x[0].transcript)).join('')); });
-      st.voice = { alts: [...new Set(alts.map((x) => x.trim()))].filter((x) => x && x !== (base + best).trim()).slice(0, 5) };
-    };
-    rec.onend = () => { btn.classList.remove('rec'); const auto = rec?.autoSend; rec = null; if (auto && $('#agIn').value.trim()) send(); };
-    rec.onerror = () => { btn.classList.remove('rec'); };
-    rec.autoSend = true;
-    btn.classList.add('rec'); rec.start();
+  /* Dyktowanie: słucha, aż zrobisz 5 s przerwy, i wtedy sam wysyła (bez klikania „Wyślij”).
+     Dotknięcie 🎤 albo „Anuluj” przerywa (tekst zostaje w polu), „Wyślij teraz” wysyła od razu. */
+  const SILENCE_MS = 5000;
+  let rec = null; let vs = null;
+  const SR = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+  function vbar() {
+    const bar = $('#agVbar'); if (!bar) return;
+    bar.hidden = !vs; $('[data-ag=mic]')?.classList.toggle('rec', !!vs); $('#ag').classList.toggle('ag-listen', !!vs);
+    if (!vs) return;
+    const idle = Date.now() - (vs.last || vs.t0);
+    $('#agVtxt').textContent = !vs.heard ? 'Słucham… mów' : idle < 900 ? 'Słucham…' : `Wyślę za ${Math.max(1, Math.ceil((SILENCE_MS - idle) / 1000))} s`;
   }
+  function listen() {
+    const r = new (SR())(); r.lang = 'pl-PL'; r.interimResults = true; r.continuous = true; r.maxAlternatives = 5;
+    r.onresult = (e) => {
+      if (!vs || rec !== r) return;
+      const res = [...e.results]; const best = res.map((x) => x[0].transcript).join('');
+      if (best.trim()) { vs.heard = true; vs.last = Date.now(); }
+      vs.cur = best;
+      $('#agIn').value = `${vs.base}${vs.acc}${best}`.replace(/\s+/g, ' ').trimStart(); grow();
+      // inne warianty rozpoznania (pomagają odgadnąć źle usłyszane nazwy klientów)
+      vs.salts = []; res.forEach((x, k) => { if (x.isFinal) for (let j = 1; j < x.length && vs.salts.length < 6; j++) vs.salts.push(`${vs.base}${vs.acc}${res.map((y, m) => (m === k ? x[j].transcript : y[0].transcript)).join('')}`.trim()); });
+      vbar();
+    };
+    r.onerror = (ev) => {
+      if (!vs || rec !== r) return;
+      if ((ev.error === 'not-allowed' || ev.error === 'service-not-allowed') && vs.starts <= 1) { flash('Brak dostępu do mikrofonu – zezwól na mikrofon w przeglądarce'); stopVoice(false); }
+      else if (ev.error === 'audio-capture') { flash('Nie znaleziono mikrofonu'); stopVoice(false); }
+    };
+    r.onend = () => {
+      if (rec !== r) return;
+      rec = null;
+      if (!vs) return;
+      if (vs.cur) { vs.acc += `${vs.cur} `; vs.cur = ''; }
+      vs.alts.push(...(vs.salts || [])); vs.salts = [];
+      // przeglądarka sama kończy po krótkiej ciszy → słuchamy dalej, aż minie 5 s przerwy
+      if (vs.starts < 40) { try { vs.starts++; rec = listen(); } catch { /* telefon nie pozwala wznowić – czekamy na koniec odliczania */ } }
+    };
+    r.start();
+    return r;
+  }
+  function startVoice() {
+    if (!SR()) { flash('Ta przeglądarka nie obsługuje dyktowania – użyj Chrome albo Safari'); return; }
+    unlockSpeech();
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    const v = $('#agIn').value.trim();
+    vs = { base: v ? `${v} ` : '', acc: '', cur: '', alts: [], heard: false, t0: Date.now(), last: 0, starts: 1 };
+    try { rec = listen(); } catch (e) { vs = null; flash(`Mikrofon: ${e.message}`); return; }
+    vs.iv = setInterval(() => {
+      if (!vs) return;
+      const idle = Date.now() - (vs.last || vs.t0);
+      if (!vs.heard && idle > 12000) { flash('Nic nie usłyszałem – dotknij 🎤 i powiedz jeszcze raz'); stopVoice(false); return; }
+      if (vs.heard && idle >= SILENCE_MS) { stopVoice(true); return; }
+      vbar();
+    }, 250);
+    vbar();
+  }
+  function stopVoice(sendIt) {
+    if (!vs) return;
+    const v = vs; vs = null; clearInterval(v.iv);
+    const r = rec; rec = null; try { r?.abort(); } catch { /* już zakończone */ }
+    vbar();
+    const text = $('#agIn').value.trim();
+    v.alts.push(...(v.salts || []));
+    if (sendIt && text) { st.voice = { alts: [...new Set(v.alts)].filter((x) => x && x !== text).slice(0, 5) }; send(); }
+    else if (text) st.voice = { alts: [...new Set(v.alts)].filter((x) => x && x !== text).slice(0, 5) };
+  }
+  function mic() { if (vs) stopVoice(false); else startVoice(); }
 
   /* ---------- kliknięcia ---------- */
   async function onClick(e) {
@@ -350,13 +397,15 @@
       return;
     }
     const a = t.dataset.ag;
-    if (a === 'close') toggle(false);
+    if (a === 'close') { stopVoice(false); toggle(false); }
     else if (a === 'new') { if (!st.busy) hello(); }
     else if (a === 'list') showList();
     else if (a === 'log') showLog();
     else if (a === 'access') showAccess();
     else if (a === 'mic') mic();
     else if (a === 'attach') $('#agFile').click();
+    else if (a === 'vsend') stopVoice(true);
+    else if (a === 'vcancel') stopVoice(false);
     else if (a === 'speak') {
       st.speak = !st.speak; localStorage.setItem('ag_speak', st.speak ? '1' : '0'); speakBtn();
       if (st.speak) { unlockSpeech(); flash('🔊 Odpowiedzi będą czytane na głos'); } else if ('speechSynthesis' in window) speechSynthesis.cancel();
