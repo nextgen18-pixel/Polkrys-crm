@@ -166,6 +166,14 @@ Wiele punktów (14, 15, 16, 18, 19) realizuje mechanizm zadań cyklicznych + pol
 - Bloki `thinking` (Opus 5.5) są podpisane razem z całą wcześniejszą historią. `runTool` NIE może zmieniać `u.input` w miejscu (kopia `structuredClone`) – w v1.20–v1.21 wymuszanie `company` w CRM-ach zmieniało wysłaną historię i każda kolejna wiadomość kończyła się błędem 400 „Invalid signature in thinking block”.
 - Zabezpieczenie: `thinking.block_binding.prefix_mismatch_behavior: 'drop_block'` + beta `thinking-binding-controls-2026-08-01` – przy niezgodności stare rozumowanie jest pomijane zamiast błędu (naprawia też rozmowy zepsute wcześniej i zmianę imienia asystenta w trakcie rozmowy).
 
+## Kris robi wszystko w CRM-ie, pamięć, zadania, raporty (panel v1.24, Polkrys v7.10, RTM v1.27)
+- `agent-crm.js`: `crm_api_doc` (spis tras z `crm-api.json`), `crm_read` (GET), `crm_action` (POST/PATCH/PUT/DELETE, akcja z zatwierdzeniem; pliki multipart z plików Krisa). Dozwolone trasy: `crm-paths.js` (lista biała; DELETE tylko reminders/list-items/checklist). **Po zmianie tras w CRM-ach uruchom `node tools/crm-api.js`** (odświeża `crm-api.json`).
+- W CRM-ie Kris działa jako ta osoba (X-Kris-As). Z panelu: konto panelu albo `as_user_id` (X-Kris-As + X-Kris-Panel; hub.js pozwala na to bez poziomu Krisa tej osoby). `create_offer` i `add_client` z panelu: `as_user_id`; `add_client` w panelu ma pole `crm` (pk/rtm), bo `company` = pełna nazwa firmy.
+- `agent-jobs.js`: tabele `agent_memory`, `agent_jobs`, kolumna `agent_conv.unread`; narzędzia remember/forget/list_scheduled + akcje schedule_task/cancel_task; harmonogram co 60 s (wyłącz: AGENT_JOBS=0), zadanie w imieniu twórcy, wynik w rozmowie „Zadanie: …”; push przez `POST /api/hub/kris-notify` w CRM-ach (link `/?kris=<conv>` otwiera rozmowę). API: `/jobs`, `/jobs/:id` (active / run), `/memory/:id`, szablony brief/leads/followup. kris.js przepuszcza `jobs` i `memory`.
+- `agent-sales.js` (tylko panel): sales_preview, sales_import (akcja), sales_query (SELECT tylko na sales_reports/sales_rows/product_dict), dict_set (akcja).
+- Frontend: przycisk Zdjęcie (capture=environment, gotowe polecenie „wizytówka → klient”), tryb jazdy (localStorage `ag_car`), lista zadań i pamięci w ⚙ Ustawieniach, czerwona kropka nieprzeczytanych wyników (status.unread, odpytywanie co 2 min).
+- Naturalny głos (Google Chirp 3 HD / ElevenLabs): czeka na decyzję klienta i zgodę na wysyłanie tekstu odpowiedzi do dostawcy – nie wdrażać bez niej.
+
 ## Oferty zawsze z szablonu CRM (panel v1.23)
 - `create_offer` działa w oknie Polkrys CRM (w imieniu tej osoby) i w Panelu centralnym (autor = konto panelu w Polkrys CRM, przez hub). W RTM nie ma modułu ofert.
 - `create_file` odrzuca pliki wyglądające na ofertę Polkrys (tytuł/nazwa „Oferta …” albo numer „OF/RRRR/”) – model ma użyć `create_offer`; numerów ofert nie wymyśla.

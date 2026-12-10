@@ -431,16 +431,24 @@ Zasady:
     add_client: {
       icon: '➕', label: 'Nowy klient w CRM',
       async prepare(i, who) {
-        if (who?.kind !== 'crm') throw new HttpError(400, 'Dostępne tylko w oknie asystenta w CRM-ie');
+        const panel = who?.kind !== 'crm';
+        const co = panel ? coOf(i.crm) : who.co;
+        // z panelu: opiekunem może być od razu wskazany handlowiec (as_user_id), inaczej konto panelu
+        let owner = null;
+        if (panel && Number(i.as_user_id)) {
+          const s = await getSnap(co);
+          owner = (s.data?.users || []).find((u) => Number(u.id) === Number(i.as_user_id) && !u.hub);
+          if (!owner) throw new HttpError(400, `as_user_id: nie ma w ${coName(co)} CRM osoby o id ${i.as_user_id}`);
+        }
         const name = str(i.name, 200).trim(); if (!name) throw new HttpError(400, 'name: podaj nazwę klienta');
         const f = {}; for (const k of ['company', 'city', 'voivodeship', 'postal', 'address', 'phone', 'email', 'website']) { const v = str(i[k], 300).trim(); if (v) f[k] = v; }
-        const input = { co: who.co, as: who.uid, stage: i.potential === false ? 'client' : 'lead', name, fields: f, note: str(i.note, 5000).trim() };
-        const summary = [`CRM: ${coName(who.co)} – ${input.stage === 'lead' ? 'Potencjalni klienci' : 'Klienci'}`, `Nazwa: ${name}`, ...Object.entries(f).map(([k, v]) => `${({ company: 'Firma', city: 'Miasto', voivodeship: 'Województwo', postal: 'Kod', address: 'Adres', phone: 'Telefon', email: 'E-mail', website: 'Strona' })[k]}: ${v}`),
-          input.note && `Notatka: ${input.note}`, `Opiekun: ${who.name}`].filter(Boolean).join('\n');
+        const input = { co, as: panel ? (owner ? owner.id : null) : who.uid, stage: i.potential === false ? 'client' : 'lead', name, fields: f, note: str(i.note, 5000).trim() };
+        const summary = [`CRM: ${coName(co)} – ${input.stage === 'lead' ? 'Potencjalni klienci' : 'Klienci'}`, `Nazwa: ${name}`, ...Object.entries(f).map(([k, v]) => `${({ company: 'Firma', city: 'Miasto', voivodeship: 'Województwo', postal: 'Kod', address: 'Adres', phone: 'Telefon', email: 'E-mail', website: 'Strona' })[k]}: ${v}`),
+          input.note && `Notatka: ${input.note}`, `Opiekun: ${panel ? (owner ? owner.name : 'konto Panelu centralnego') : who.name}`].filter(Boolean).join('\n');
         return { input, summary };
       },
       async run(i) {
-        const h = { headers: { 'X-Kris-As': String(i.as) } };
+        const h = i.as ? { headers: { 'X-Kris-As': String(i.as) } } : {};
         const r = await crm(i.co, 'POST', 'clients', { name: i.name, stage: i.stage, ...i.fields }, h);
         if (i.note) await crm(i.co, 'POST', `clients/${r.id}/notes`, { body: i.note }, h);
         invalidate(i.co);
@@ -561,6 +569,13 @@ Zasady:
   // ogólny dostęp do CRM-ów: odczyt wszystkiego, co widzi ta osoba, i każda zmiana, którą może zrobić (po zatwierdzeniu)
   const GEN = require('./agent-crm')({ crm, HttpError, str, out, coOf, coName, invalidate, FILES, UPLOAD_DIR, S });
   Object.assign(READ, GEN.READ); Object.assign(ACT, GEN.ACT);
+  // pamięć między rozmowami i zadania cykliczne (agent-jobs.js)
+  const JOBS = require('./agent-jobs')({ db, now, str, HttpError, out, S, prefKey, crm, KRIS, coName,
+    deps: () => ({ saveMsg, context, runAgent, newConv, convBytes: (id) => db.prepare('SELECT bytes FROM agent_conv WHERE id=?').get(id)?.bytes || 0, MAX_CONV_BYTES, nameOf }) });
+  Object.assign(READ, JOBS.READ); Object.assign(ACT, JOBS.ACT);
+  // raporty sprzedaży z Excela i słownik produktów – tylko Panel centralny (agent-sales.js)
+  const SALES = require('./agent-sales')({ db, now, str, HttpError, out, S, FILES, UPLOAD_DIR });
+  Object.assign(READ, SALES.READ); Object.assign(ACT, SALES.ACT);
   const company = { type: 'string', enum: ['pk', 'rtm'], description: 'pk = Polkrys CRM, rtm = RTM CRM' };
   const peopleS = { type: 'array', items: S({ company, user_id: { type: 'integer', description: 'id użytkownika w CRM tej firmy (z get_snapshot users)' } }, ['company', 'user_id']) };
   const TOOLS = [
@@ -606,7 +621,7 @@ Zasady:
   ];
   TOOLS.push(...LEADS.TOOLS.filter((t) => !READ[t.name]));
   const WEB = [{ type: 'web_search_20260318', name: 'web_search', max_uses: 8, user_location: { type: 'approximate', country: 'PL', timezone: WZ } }, { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: 8 }];
-  TOOLS.push(...GEN.TOOLS);
+  TOOLS.push(...GEN.TOOLS, ...JOBS.TOOLS, ...SALES.TOOLS);
   const READ_ONLY_TOOLS = TOOLS.filter((t) => READ[t.name]);
   // okno Krisa w CRM-ie
   const FULL_READ = ['get_snapshot', 'crm_schema', 'crm_query', 'get_client', 'search', 'list_files', 'read_file', 'social_search', ...LEADS.TOOLS.filter((t) => READ[t.name]).map((t) => t.name)];
@@ -627,6 +642,11 @@ Zasady:
     own(byName('send_chat'), 'AKCJA (wymaga zatwierdzenia): wiadomość na czacie tego CRM-u do współpracownika, w imieniu osoby, z którą rozmawiasz. user_id współpracownika: z get_snapshot users albo zapytaj.'),
     { ...byName('send_email'), description: 'AKCJA (zawsze wymaga zatwierdzenia): e-mail (np. do klienta; markdown w body jest zamieniany na HTML), z podpisem, w czyim imieniu wysłano. Bez załączników.', input_schema: S({ to: { type: 'array', items: { type: 'string' } }, subject: { type: 'string' }, body: { type: 'string' } }, ['to', 'subject', 'body']) },
   ];
+  { // nowy klient także z panelu (np. z linku do strony firmy): crm = który CRM, as_user_id = opiekun
+    const ac = CRM_ACTS.find((t) => t.name === 'add_client');
+    TOOLS.push({ ...ac, description: ac.description.replace('w tym CRM-ie, zapisany w imieniu osoby, z którą rozmawiasz (ona zostaje opiekunem)', 'w wybranym CRM-ie (crm); opiekun: as_user_id (handlowiec, id z get_snapshot users) albo konto panelu'),
+      input_schema: { ...ac.input_schema, properties: { crm: { type: 'string', enum: ['pk', 'rtm'], description: 'pk = Polkrys, rtm = RTM' }, as_user_id: { type: 'integer' }, ...ac.input_schema.properties }, required: ['crm', 'name'] } });
+  }
   // pliki do pobrania i dopasowanie nazw – na każdym poziomie
   const FILE_TOOLS = [
     { name: 'create_file', description: 'Tworzy plik do pobrania i pokazuje użytkownikowi przycisk „Pobierz” (działa na telefonie i komputerze). To JEDYNY sposób na przekazanie pliku: nigdy nie wpisuj sam linków do plików i nie pisz, że plik powstał, jeśli nie wywołałeś tego narzędzia (albo create_offer). format: pdf – dokument z treści w markdown (nagłówki, listy, tabele, pogrubienia), z nagłówkiem firmy, datą i stopką; xlsx – arkusz Excel (sheets: pierwszy wiersz = nagłówki; liczby jako liczby); csv; txt; md; html. Word niedostępny – zamiast niego pdf. Do zestawień, raportów, list klientów, notatek ze spotkania, ofert poglądowych (w Polkrys CRM prawdziwą ofertę z numerem tworzy create_offer).',
@@ -643,7 +663,7 @@ Zasady:
   const TOOLS_FULL = [
     ...FULL_READ.map(byName).map((t) => (['list_files', 'read_file'].includes(t.name) ? fixSrc(t) : t)),
     ...CRM_ACTS,
-    ...GEN.TOOLS,
+    ...GEN.TOOLS, ...JOBS.TOOLS,
   ];
   const TOOLS_BASIC = [
     { name: 'crm_get', description: `Dane z Twojego CRM-u – dokładnie to, co ta osoba widzi w CRM-ie. what: ${Object.entries(BASIC_PATHS).map(([k, v]) => `${k} = ${v.d}`).join('; ')}.`,
@@ -654,7 +674,7 @@ Zasady:
     byName('social_search'),
     ...LEADS.TOOLS.filter((t) => READ[t.name]),
     ...CRM_ACTS,
-    ...GEN.TOOLS,
+    ...GEN.TOOLS, ...JOBS.TOOLS,
   ];
   TOOLS_FULL.push(TOOLS_BASIC[0]); // crm_get (to, co ta osoba widzi w swoim CRM-ie, np. katalog produktów do ofert)
   const noCo = (t) => { const pr = Object.fromEntries(Object.entries(t.input_schema.properties).filter(([k]) => k !== 'company' && k !== 'source' && k !== 'as_user_id')); return { ...t, description: t.description.replace(/ obu CRM-ów/g, ' tego CRM-u').replace(/ oraz w danych panelu[^.]*\)/, ''), input_schema: { ...t.input_schema, properties: pr, required: t.input_schema.required.filter((k) => k in pr) } }; };
@@ -679,6 +699,9 @@ Styl i głos:
 Co możesz w CRM-ie:
 - Możesz zrobić w CRM-ie wszystko, co może osoba, z którą rozmawiasz (jej uprawnienia): czytać wszystko, co ona widzi (crm_read), i proponować każdą zmianę (crm_action) – np. edycję danych klienta, przeniesienie lub odwołanie spotkania, oznaczenie zadania lub przypomnienia jako zrobione, edycję albo kopię oferty, ofertę z cennika Excel, reklamacje, trasy, listy, projekty, zapis pliku w Plikach CRM lub w załącznikach klienta. Gdy nie znasz pól – najpierw crm_api_doc. Nie mów, że czegoś w CRM-ie nie umiesz, zanim sprawdzisz crm_api_doc.
 - Gotowe akcje (add_client, add_reminder, add_meeting, add_client_note, create_offer…) mają pierwszeństwo, gdy pasują; crm_action do wszystkiego innego.
+- Link do strony firmy + prośba „dodaj do potencjalnych / do klientów”: otwórz stronę (web_fetch; także podstrony Kontakt, O nas, Impressum, stopkę), w razie potrzeby web_search i rejestry (KRS/CEIDG po NIP). Wyciągnij: nazwę, pełną nazwę firmy, adres, kod, miejscowość, województwo, telefon, e-mail, stronę, NIP. Sprawdź, czy klienta już nie ma (find_client), i zaproponuj add_client (potencjalny, chyba że kazano inaczej); w note: źródło (link), NIP, czym się firma zajmuje. Nie zgaduj danych – czego nie ma na stronie, nie wpisuj. W Panelu centralnym zapytaj, do którego CRM-u (Polkrys czy RTM), jeśli nie wynika to z polecenia.
+- Pamięć: gdy ktoś prosi „zapamiętaj …” albo poda trwałą preferencję – remember. Zadania cykliczne („codziennie / co tydzień / w piątek o 9 …”, „przypominaj mi”) – schedule_task z pełnym poleceniem; wyniki trafiają do rozmowy „Zadanie: …” i (w CRM-ie) jako powiadomienie na telefon. Lista zadań i pamięci jest też w ustawieniach asystenta.
+- Kalendarz: kalendarz CRM-u (crm_get calendar / crm_read calendar) zawiera też wydarzenia z Kalendarza Google, jeśli ta osoba połączyła Google w CRM-ie (Ustawienia → Kalendarz Google). Spotkania dodane przez Ciebie trafiają do Google tą samą drogą.
 - Każda zmiana czeka na zatwierdzenie. Nigdy nie usuwasz klientów ani notatek i nie zmieniasz użytkowników, haseł, uprawnień ani ustawień firmy.`;
 
   const FIRMS = 'grupy dwóch firm: Polkrys (opakowania: kartony na pizzę, tektura falista i lita) i RTM Opakowania (hurtownia opakowań)';
@@ -702,6 +725,8 @@ ${LEADS.SYSTEM}
 
 Zmiany:
 - Czytanie, liczenie, szukanie – robisz sam, bez pytania.
+- Raporty sprzedaży (Excel/CSV, tydzień albo miesiąc): gdy ktoś wgra raport albo wskaże plik w Plikach panelu – sales_preview, ustal okres (z nazwy pliku, nagłówka albo zapytaj) i kolumny, potem sales_import. Analizy (porównanie okresów, wzrosty i spadki, cały rok) – sales_query, z nazwami i grupami ze słownika (product_dict). Skróty, których nie ma w słowniku, wypisz i poproś o wyjaśnienie; wyjaśnienia zapisuj dict_set. Do dłuższych analiz możesz dołączyć plik (create_file xlsx/pdf).
+- Ofertę z panelu możesz od razu przypisać handlowcowi (create_offer z as_user_id); klienta z linku, zdjęcia wizytówki albo nazwy dodasz add_client (crm = pk/rtm, opiekun: as_user_id).
 - Oferty Polkrys: zawsze akcją create_offer (oferta z numerem w sekcji Oferty Polkrys CRM, w szablonie z CRM-u, PDF do pobrania po zatwierdzeniu); produkty z tabeli offer_products (crm_query, company pk), ceny ustalone z użytkownikiem. Nigdy nie rób oferty Polkrys przez create_file i nie wymyślaj numerów ofert. RTM nie ma modułu ofert – tam ofertę dajesz jako PDF/Excel przez create_file, bez numeru oferty.
 - Każda zmiana (zadanie, ogłoszenie, prośba o termin, spotkanie, wiadomość na czacie, notatka u klienta, e-mail do innej osoby, oferta) to narzędzie-AKCJA: tworzy propozycję z podglądem, którą dyrektor zatwierdza przyciskiem „Wykonaj” albo słowem „tak”. Nie twierdź, że coś zostało wykonane, dopóki nie dostaniesz potwierdzenia.
 - Przed propozycją ustal szczegóły (kto dokładnie, termin, treść). Jeśli czegoś brakuje i nie da się tego rozsądnie ustalić z danych, zapytaj.
@@ -765,7 +790,7 @@ Zmiany:
     const done = db.prepare("SELECT * FROM agent_actions WHERE conv_id=? AND status<>'pending' AND reported=0").all(cid);
     db.prepare("UPDATE agent_actions SET reported=1 WHERE conv_id=? AND status<>'pending'").run(cid);
     const acts = done.map((a) => `Akcja #${a.id} (${a.tool}): ${a.status === 'done' ? `WYKONANA – ${a.result}` : a.status === 'error' ? `BŁĄD – ${a.result}` : 'ODRZUCONA'}`);
-    return [`[Kontekst systemowy] Teraz: ${wd}, ${fmt(t)} (Europe/Warsaw), znacznik ms: ${t}. ${st.join('; ')}.`, ...acts, ...extra].join('\n');
+    return [`[Kontekst systemowy] Teraz: ${wd}, ${fmt(t)} (Europe/Warsaw), znacznik ms: ${t}. ${st.join('; ')}.`, ...(who ? JOBS.contextFor(who) : []), ...(who?.kind !== 'crm' && SALES.contextLine() ? [SALES.contextLine()] : []), ...acts, ...extra].join('\n');
   }
 
   const busy = new Set();
@@ -885,10 +910,13 @@ Zmiany:
     full: ['Kto w tym tygodniu nie miał żadnej wizyty?', 'Pokaż klientów bez kontaktu od 45 dni', 'Jakie mamy otwarte reklamacje?', 'Co nowego u klienta … w internecie?'],
     basic: ['Co mam dziś zaplanowane?', 'Których moich klientów dawno nie odwiedzałem?', 'Znajdź nowe pizzerie w moim regionie i sprawdź je w internecie', 'Przygotuj mnie do spotkania z …', 'Policz ofertę: 2000 kartonów 32 cm, rabat 5%'],
   };
+  const unreadOf = (who) => (who.kind === 'crm'
+    ? db.prepare('SELECT COUNT(*) n FROM agent_conv WHERE ext_co=? AND ext_uid=? AND unread=1').get(who.co, who.uid)
+    : db.prepare('SELECT COUNT(*) n FROM agent_conv WHERE ext_co IS NULL AND user_id=? AND unread=1').get(who.uid)).n;
   function statusFor(who) {
     const first = firstName(who.name);
     const pr = prefsOf(who);
-    const base = { enabled: hasKey(), model: MODEL, name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
+    const base = { enabled: hasKey(), model: MODEL, unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
     if (who.kind !== 'crm') return { ...base, sub: 'Polkrys · RTM · panel · internet', intro: 'Widzę oba CRM-y (Polkrys i RTM), dane panelu, pliki i internet. Mogę też przygotować zadanie, ogłoszenie, spotkanie, wiadomość czy e-mail – wykonam je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.panel,
       directorEmail: DIRECTOR_EMAIL ? DIRECTOR_EMAIL.replace(/^(.).*(@.*)$/, '$1…$2') : '', report: true, log: true, readOnly: !!who.view };
     if (who.level === 'full') return { ...base, sub: `${coName(who.co)} CRM · internet · każdy temat`, intro: `Widzę cały ${coName(who.co)} CRM (klienci, notatki, oferty, pliki) i internet – i mogę rozmawiać na każdy temat.`+' Mogę dodać klienta, notatkę, przypomnienie, spotkanie, wiadomość czy e-mail – zapiszę je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.full };
@@ -912,11 +940,12 @@ Zmiany:
     app.get(`${base}/convs`, guard, (req, res) => {
       const w = W(req);
       const rows = w.kind === 'crm'
-        ? db.prepare('SELECT id, title, kind, created_at AS createdAt, updated_at AS updatedAt FROM agent_conv WHERE ext_co=? AND ext_uid=? ORDER BY updated_at DESC LIMIT 200').all(w.co, w.uid)
-        : db.prepare('SELECT id, title, kind, created_at AS createdAt, updated_at AS updatedAt FROM agent_conv WHERE ext_co IS NULL AND (user_id IS NULL OR user_id=?) ORDER BY updated_at DESC LIMIT 200').all(w.uid);
+        ? db.prepare('SELECT id, title, kind, unread, created_at AS createdAt, updated_at AS updatedAt FROM agent_conv WHERE ext_co=? AND ext_uid=? ORDER BY updated_at DESC LIMIT 200').all(w.co, w.uid)
+        : db.prepare('SELECT id, title, kind, unread, created_at AS createdAt, updated_at AS updatedAt FROM agent_conv WHERE ext_co IS NULL AND (user_id IS NULL OR user_id=?) ORDER BY updated_at DESC LIMIT 200').all(w.uid);
       res.json(rows);
     });
-    app.get(`${base}/convs/:id`, guard, wrap((req, res) => res.json(convView(convOr404(req.params.id, W(req))))));
+    app.get(`${base}/convs/:id`, guard, wrap((req, res) => { const c = convOr404(req.params.id, W(req)); if (c.unread) db.prepare('UPDATE agent_conv SET unread=0 WHERE id=?').run(c.id); res.json(convView(c)); }));
+    JOBS.mount(app, base, guard, W, wrap);
     app.delete(`${base}/convs/:id`, guard, wrap((req, res) => {
       const c = convOr404(req.params.id, W(req));
       if (c.user_id == null && !c.ext_co && c.kind === 'report' && W(req).view) throw new HttpError(403, 'Konto „Tylko podgląd” nie usuwa wspólnych rozmów');
@@ -968,6 +997,12 @@ Zmiany:
     return { conv: { id: c.id, title: c.title, full: c.bytes > MAX_CONV_BYTES }, items: items.filter((x) => x.role !== 'assistant' || x.text.trim() || x.tools.length || x.files?.length) };
   }
 
+  function newConv(who, title) {
+    const r = who.kind === 'crm'
+      ? db.prepare('INSERT INTO agent_conv (title,created_at,updated_at,ext_co,ext_uid) VALUES (?,?,?,?,?)').run(title, now(), now(), who.co, who.uid)
+      : db.prepare('INSERT INTO agent_conv (title,created_at,updated_at,user_id) VALUES (?,?,?,?)').run(title, now(), now(), who.uid);
+    return Number(r.lastInsertRowid);
+  }
   async function chat(req, res, who) {
     if (!hasKey()) throw new HttpError(503, who.kind === 'crm' ? 'Asystent nie jest jeszcze skonfigurowany (brak klucza AI w panelu centralnym).' : 'Asystent nie jest skonfigurowany: brak ANTHROPIC_API_KEY w pliku .env panelu.');
     const fileIds = [...new Set((Array.isArray(req.body?.files) ? req.body.files : []).map(Number).filter((x) => x > 0))].slice(0, 10);
@@ -979,13 +1014,7 @@ Zmiany:
     const extra = req.body?.voice ? [`[Kontekst systemowy] Ta wiadomość została PODYKTOWANA GŁOSEM (rozpoznawanie mowy w telefonie/przeglądarce) – nazwy własne (klienci, firmy, nazwiska, miejscowości) mogą być źle rozpoznane. Jeśli klienta o takiej nazwie nie ma, użyj find_client i zapytaj, czy chodzi o najbardziej podobnego.${alts.length ? ` Inne warianty rozpoznania tej wypowiedzi: ${alts.map((x) => `„${x}”`).join('; ')}.` : ''} Odpowiadaj tak, żeby dobrze brzmiało czytane na głos: krótko, bez długich tabel, chyba że użytkownik o nie prosi.`] : [];
     let c = req.body?.conv ? convOr404(req.body.conv, who) : null;
     if (c && c.bytes > MAX_CONV_BYTES) throw new HttpError(400, 'Ta rozmowa jest już bardzo długa – zacznij nową (przycisk „＋ Nowa”).');
-    if (!c) {
-      const title = text.replace(/\s+/g, ' ').slice(0, 70);
-      const r = who.kind === 'crm'
-        ? db.prepare('INSERT INTO agent_conv (title,created_at,updated_at,ext_co,ext_uid) VALUES (?,?,?,?,?)').run(title, now(), now(), who.co, who.uid)
-        : db.prepare('INSERT INTO agent_conv (title,created_at,updated_at,user_id) VALUES (?,?,?,?)').run(title, now(), now(), who.uid);
-      c = convOr404(r.lastInsertRowid);
-    }
+    if (!c) c = convOr404(newConv(who, text.replace(/\s+/g, ' ').slice(0, 70)));
     if (busy.has(c.id)) throw new HttpError(409, 'Asystent jeszcze odpowiada w tej rozmowie');
     busy.add(c.id);
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
@@ -1042,5 +1071,6 @@ Zmiany:
     res.json({ conv: await weeklyReport(true) });
   }));
 
+  JOBS.start();
   return { runAgent, weeklyReport };
 };

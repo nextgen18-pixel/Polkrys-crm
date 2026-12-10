@@ -508,6 +508,16 @@ module.exports = function hub({ app, db, auth, wrap, HttpError, now, notifyUser,
     res.json(reqShape(db.prepare('SELECT * FROM hub_requests WHERE id=?').get(q.id)));
   }));
 
+  // asystent Kris: wynik zadania cyklicznego (np. poranny brief) – powiadomienie push do tej osoby
+  app.post('/api/hub/kris-notify', needHub, wrap((req, res) => {
+    const b = req.body || {};
+    const uid = Number(b.userId);
+    const u = db.prepare('SELECT id, is_hub FROM users WHERE id=?').get(uid);
+    if (!u || u.is_hub) throw new HttpError(400, 'Nie ma takiego użytkownika');
+    const conv = Math.max(0, Number(b.conv) || 0);
+    push(uid, { title: str(b.title, 120).trim() || 'Asystent', body: str(b.body, 300).trim(), url: conv ? `/?kris=${conv}` : '/', tag: `kris-${conv}` });
+    res.json({ ok: true });
+  }));
   app.post('/api/hub/tasks', needHub, wrap((req, res) => {
     const b = req.body || {};
     const uid = Number(b.userId);

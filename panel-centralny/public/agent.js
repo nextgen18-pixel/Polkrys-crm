@@ -8,9 +8,10 @@
   const IN_CRM = BASE !== '/api/agent';
   const $ = (s, r = document) => r.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const st = { conv: null, busy: false, status: null, speak: localStorage.getItem('ag_speak') === '1', wide: localStorage.getItem('ag_wide') === '1', view: 'chat', att: [], voice: null };
+  const st = { conv: null, busy: false, status: null, speak: localStorage.getItem('ag_speak') === '1', wide: localStorage.getItem('ag_wide') === '1', view: 'chat', att: [], voice: null, car: localStorage.getItem('ag_car') === '1' };
   /* ikony liniowe (SVG, kolor z tekstu) – zamiast emotek */
   const P = {
+    cam: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>', car: '<path d="M5 16V11l2-5h10l2 5v5M3 16h18v3H3zM7 19v1M17 19v1"/><circle cx="7.5" cy="13" r=".8"/><circle cx="16.5" cy="13" r=".8"/>', repeat: '<path d="M17 2l3 3-3 3M4 11V9a4 4 0 014-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 01-4 4H4"/>', brain: '<path d="M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 0V4a3 3 0 00-3 0zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 0"/>',
     menu: '<path d="M4 6h16M4 12h16M4 18h16"/>', plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
     vol: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/>', volOff: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M16 9l5 6M21 9l-5 6"/>',
     wide: '<path d="M8 4H4v4M16 4h4v4M8 20H4v-4M16 20h4v-4"/>', clip: '<path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l7.9-7.9"/>',
@@ -101,7 +102,7 @@
     if ($('#ag')) return;
     document.head.insertAdjacentHTML('beforeend', '<meta name="ag" content="1">');
     document.body.insertAdjacentHTML('beforeend', `
-<button class="ag-fab" id="agFab" title="${esc(st.status?.name || 'Asystent AI')} (Ctrl+${HOTKEY.toUpperCase()})"><i class="ag-mono" id="agFabMono">${esc(mono())}</i><span class="ag-lbl"><b id="agFabLbl">${esc(st.status?.name || 'Asystent')}</b><small>Asystent AI</small></span></button>
+<button class="ag-fab" id="agFab" title="${esc(st.status?.name || 'Asystent AI')} (Ctrl+${HOTKEY.toUpperCase()})"><i class="ag-mono" id="agFabMono">${esc(mono())}</i><i class="ag-dot" id="agDot" hidden></i><span class="ag-lbl"><b id="agFabLbl">${esc(st.status?.name || 'Asystent')}</b><small>Asystent AI</small></span></button>
 <aside class="ag" id="ag" aria-label="Asystent AI">
   <div class="ag-hd">
     <button class="ag-ib" data-ag="list" title="Rozmowy i menu">${ic('menu')}</button>
@@ -118,6 +119,8 @@
   <div class="ag-pend" id="agPend"></div>
   <form class="ag-ft" id="agForm">
     <button type="button" class="ag-ib ag-att-b" data-ag="attach" title="Dołącz plik (PDF, zdjęcie, Excel, Word) – maks. 20 MB">${ic('clip')}<small>Plik</small></button>
+    <button type="button" class="ag-ib ag-cam-b" data-ag="cam" title="Zdjęcie wizytówki, szyldu albo dokumentu – odczytam i zaproponuję dodanie firmy">${ic('cam')}<small>Zdjęcie</small></button>
+    <input type="file" id="agCam" hidden accept="image/*" capture="environment">
     <button type="button" class="ag-ib ag-mic" data-ag="mic" title="Mów – wyślę sam po 5 s przerwy, odpowiedź przeczytam na głos">${ic('mic')}<small>Mów</small></button>
     <input type="file" id="agFile" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.xlsx,.xlsm,.docx,.txt,.csv,.md,.json,application/pdf,image/*">
     <textarea id="agIn" rows="1" placeholder="Zapytaj o cokolwiek…"></textarea>
@@ -134,6 +137,17 @@
     document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === HOTKEY) { e.preventDefault(); toggle(!document.body.classList.contains('ag-open')); } if (e.key === 'Escape' && document.body.classList.contains('ag-open') && !st.busy) toggle(false); });
     speakBtn();
     $('#agFile').addEventListener('change', (e) => { [...e.target.files].forEach(upload); e.target.value = ''; });
+    // zdjęcie z aparatu: wizytówka / szyld → od razu prośba o dodanie firmy (można dopisać polecenie w polu)
+    $('#agCam').addEventListener('change', async (e) => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      await upload(f);
+      const own = $('#agIn').value.trim(); $('#agIn').value = '';
+      send(own || CAM_PROMPT);
+    });
+    badge(); setInterval(poll, 120000);
+    // powiadomienie z telefonu („Zadanie: …”) otwiera tę rozmowę
+    const q = new URLSearchParams(location.search).get('kris');
+    if (/^\d+$/.test(q || '')) { toggle(true); openConv(Number(q)); const u = new URL(location.href); u.searchParams.delete('kris'); history.replaceState(null, '', u); }
     $('#ag').addEventListener('paste', (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); fs.forEach(upload); } });
     $('#ag').addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
     $('#ag').addEventListener('drop', (e) => { const fs = [...(e.dataTransfer?.files || [])]; if (fs.length) { e.preventDefault(); fs.forEach(upload); } });
@@ -183,6 +197,7 @@
   const toolsHtml = (t) => (t && t.length ? `<div class="ag-tools">${[...new Set(t)].map((x) => `<span class="ag-chip">${esc(noEmo(x))}</span>`).join('')}</div>` : '');
 
   async function openConv(id) {
+    setTimeout(poll, 800);
     st.view = 'chat'; $('.ag-list')?.remove();
     body().innerHTML = '<div class="ag-think"><i></i><i></i><i></i></div>';
     try {
@@ -203,11 +218,11 @@
       const list = await api('/api/agent/convs');
       const d = (ms) => new Date(ms).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
       wrap.innerHTML = `<button class="ag-c" data-ag="new">${ic('plus')}<span>Nowa rozmowa</span></button>
-        <button class="ag-c" data-ag="settings">${ic('gear')}<span>Imię i głos asystenta</span></button>
+        <button class="ag-c" data-ag="settings">${ic('gear')}<span>Ustawienia: imię, głos, tryb jazdy, zadania, pamięć</span></button>
         ${st.status?.canManage ? `<button class="ag-c" data-ag="access">${ic('users')}<span>Dostęp do asystenta (kto i jaki poziom)</span></button>` : ''}
         ${st.status?.log ? `<button class="ag-c" data-ag="log">${ic('book')}<span>Dziennik wykonanych akcji</span></button>` : ''}
         ${st.status?.email && st.status?.report && !st.status?.readOnly ? `<button class="ag-c" data-ag="report">${ic('chart')}<span>Raport tygodniowy teraz (e-mail)</span></button>` : ''}
-        <h4>Rozmowy</h4>${list.length ? list.map((c) => `<button class="ag-c ${c.id === st.conv ? 'cur' : ''}" data-conv="${c.id}"><span>${esc(noEmo(c.title) || 'Rozmowa')}</span><small>${d(c.updatedAt)}</small><i class="ag-ib" data-del="${c.id}" title="Usuń">${ic('trash')}</i></button>`).join('') : '<p class="ag-hello" style="padding:0 10px">Brak rozmów.</p>'}`;
+        <h4>Rozmowy</h4>${list.length ? list.map((c) => `<button class="ag-c ${c.id === st.conv ? 'cur' : ''} ${c.unread ? 'unread' : ''}" data-conv="${c.id}"><span>${c.unread ? '<i class="ag-new">nowe</i> ' : ''}${esc(noEmo(c.title) || 'Rozmowa')}</span><small>${d(c.updatedAt)}</small><i class="ag-ib" data-del="${c.id}" title="Usuń">${ic('trash')}</i></button>`).join('') : '<p class="ag-hello" style="padding:0 10px">Brak rozmów.</p>'}`;
     } catch (e) { wrap.innerHTML = `<div class="ag-err">${esc(e.message)}</div>`; }
   }
   async function showLog() {
@@ -292,7 +307,9 @@
       if (cur && !raw.trim() && !tools.length && !files.length) cur.remove();
       st.busy = false; $('#agSend').disabled = false; scroll();
       // pytanie zadane głosem → odpowiedź też głosem (albo zawsze, gdy włączony głośnik)
-      if ((st.speak || voice || readIt) && all.trim()) say(all);
+      // tryb jazdy: po odpowiedzi na pytanie głosowe słucham dalej
+      const again = st.car && voice ? () => { if (!st.busy && !vs && document.body.classList.contains('ag-open')) startVoice(); } : null;
+      if ((st.speak || voice || readIt) && all.trim()) say(all, preset(), again); else if (again) again();
     }
   }
 
@@ -337,7 +354,7 @@
   }
   const sbar = (on) => { const b = $('#agSbar'); if (b) b.hidden = !on; };
   /** tekst do czytania: bez znaczników, linków i tabel; dzielony na zdania (długie wypowiedzi przeglądarki ucinają) */
-  function say(t, p = preset()) {
+  function say(t, p = preset(), then = null) {
     if (!('speechSynthesis' in window)) { flash('Ta przeglądarka nie umie czytać na głos'); return; }
     speechSynthesis.cancel();
     const plain = noEmo(String(t || '')).replace(/```[\s\S]*?```/g, ' ').replace(/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, ' ').replace(/\|/g, ', ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
@@ -350,7 +367,7 @@
     const tok = (st.sayTok = (st.sayTok || 0) + 1);
     parts.forEach((x, k) => {
       const u = new SpeechSynthesisUtterance(x); u.lang = 'pl-PL'; u.rate = rate; u.pitch = pitch; if (v) u.voice = v;
-      if (k === parts.length - 1) u.onend = u.onerror = () => { if (st.sayTok === tok) { sbar(false); body().querySelectorAll('.ag-say.on').forEach((b) => b.classList.remove('on')); } };
+      if (k === parts.length - 1) u.onend = u.onerror = () => { if (st.sayTok === tok) { sbar(false); body().querySelectorAll('.ag-say.on').forEach((b) => b.classList.remove('on')); if (then) setTimeout(then, 400); } };
       speechSynthesis.speak(u);
     });
     sbar(true);
@@ -363,7 +380,7 @@
 
   /* ---------- ustawienia: imię i głos ---------- */
   function showSettings() {
-    $('.ag-list')?.remove(); st.view = 'settings'; setTitle('Imię i głos asystenta');
+    $('.ag-list')?.remove(); st.view = 'settings'; setTitle('Ustawienia asystenta');
     const s = st.status || {}; const cur = s.voice || '';
     const row = (v) => `<label class="ag-vo ${cur === v.k ? 'cur' : ''}"><input type="radio" name="agVoice" value="${v.k}" ${cur === v.k ? 'checked' : ''}><span><b>${esc(v.n)}</b><small>${esc(v.d)}</small></span><button type="button" class="ag-btn sec" data-try="${v.k}">${ic('play')}<span>Posłuchaj</span></button></label>`;
     const grp = (t, list) => `<h4>${t}</h4><div class="ag-vos">${list.map(row).join('')}</div>`;
@@ -379,11 +396,33 @@
       <h4>Głos urządzenia (opcjonalnie)</h4>
       <select id="agDev"><option value="">Dobierz automatycznie (damski / męski)</option>${dev.map((v) => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === devSel ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>
       <p class="ag-hello">${dev.length ? `Polskie głosy na tym urządzeniu: ${dev.length}.` : 'To urządzenie nie ma polskiego głosu – zainstaluj go w ustawieniach telefonu.'} Brzmienie zależy od głosów zainstalowanych w telefonie lub komputerze. iPhone: Ustawienia → Dostępność → Treść mówiona → Głosy → Polski (np. „Zosia – rozszerzony”, „Krzysztof”). Android: Ustawienia → Zamiana tekstu na mowę → Google → Polski.</p>
+      <h4>Tryb jazdy</h4>
+      <label class="ag-vo ${st.car ? 'cur' : ''}"><input type="checkbox" id="agCar" ${st.car ? 'checked' : ''}><span><b>Rozmowa bez rąk</b><small>po przeczytaniu odpowiedzi sam słucham dalej (gdy zaczniesz od „Mów”); „tak” zatwierdza propozycję, „koniec” kończy rozmowę</small></span></label>
+      <h4>Zadania cykliczne</h4>
+      <div id="agJobs"><div class="ag-think"><i></i><i></i><i></i></div></div>
+      <p class="ag-hello">Nowe zadanie najprościej ustawić, mówiąc albo pisząc do mnie, np. „codziennie o 8:00 znajdź mi 3 nowe pizzerie w Olsztynie” albo „w piątek o 9 przypomnij mi o raportach”.</p>
+      <h4>Pamięć</h4>
+      <div id="agMem"></div>
+      <p class="ag-hello">Powiedz „zapamiętaj, że …”, a będę o tym pamiętać w każdej rozmowie.</p>
     </div>`;
+    $('#agCar').addEventListener('change', (e) => { st.car = e.target.checked; localStorage.setItem('ag_car', st.car ? '1' : '0'); e.target.closest('label').classList.toggle('cur', st.car); flash(st.car ? 'Tryb jazdy włączony – dotknij „Mów”' : 'Tryb jazdy wyłączony'); });
+    loadJobs();
     body().querySelectorAll('input[name=agVoice]').forEach((r) => r.addEventListener('change', () => savePrefs({ voice: r.value }, 'Głos zapisany')));
     $('#agDev').addEventListener('change', (e) => { if (e.target.value) localStorage.setItem('ag_dev_voice', e.target.value); else localStorage.removeItem('ag_dev_voice'); unlockSpeech(); say('Tak będę brzmieć na tym urządzeniu.'); });
     $('#agName')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveName(); } });
   }
+  async function loadJobs() {
+    const el = $('#agJobs'); if (!el) return;
+    try {
+      const j = await api('/api/agent/jobs');
+      el.innerHTML = (j.jobs.length ? j.jobs.map((x) => `<div class="ag-job ${x.active ? '' : 'off'}"><span><b>${esc(x.title)}</b><small>${esc(x.when)} · najbliżej: ${esc(x.active ? x.next : 'wstrzymane')}${x.last ? ` · ostatnio: ${esc(x.last)}` : ''}</small><small class="ag-jp">${esc(x.prompt)}</small></span>
+        <span class="ag-jb"><button type="button" class="ag-btn sec" data-job-run="${x.id}">Uruchom teraz</button><button type="button" class="ag-btn sec" data-job-tog="${x.id}" data-on="${x.active ? 0 : 1}">${x.active ? 'Wstrzymaj' : 'Wznów'}</button><button type="button" class="ag-ib" data-job-del="${x.id}" title="Usuń">${ic('trash')}</button></span></div>`).join('') : '<p class="ag-hello">Brak zadań.</p>')
+        + (st.status?.readOnly ? '' : `<div class="ag-presets"><small>Szybko dodaj:</small><button type="button" class="ag-btn sec" data-preset="brief">Poranny brief (dni robocze 7:30)</button><button type="button" class="ag-btn sec" data-preset="leads">Nowi klienci (dni robocze 8:00)</button><button type="button" class="ag-btn sec" data-preset="followup">Oferty bez odpowiedzi (pon. 9:00)</button></div>`);
+      const m = $('#agMem');
+      if (m) m.innerHTML = j.memory.length ? j.memory.map((x) => `<div class="ag-job"><span>${esc(x.text)}</span><span class="ag-jb"><button type="button" class="ag-ib" data-mem-del="${x.id}" title="Zapomnij">${ic('trash')}</button></span></div>`).join('') : '<p class="ag-hello">Nic nie zapamiętałem.</p>';
+    } catch (e) { el.innerHTML = `<div class="ag-err">${esc(e.message)}</div>`; }
+  }
+  async function jobDo(path, method, body, msg) { try { await api(path, { method, body: body && JSON.stringify(body) }); flash(msg); loadJobs(); } catch (e) { flash(e.message); } }
   async function savePrefs(p, msg) {
     try { st.status = { ...st.status, ...(await api('/api/agent/prefs', { method: 'POST', body: JSON.stringify(p) })) }; rename(); flash(msg); if (st.view === 'settings') { const y = body().scrollTop; showSettings(); body().scrollTop = y; } } catch (e) { flash(e.message); }
   }
@@ -392,6 +431,9 @@
     unlockSpeech(); const p = VOICES.find((v) => v.k === k) || null;
     say(`Cześć${st.status?.user?.first ? `, ${st.status.user.first}` : ''}! Jestem ${aname()}. Tak brzmi głos ${p ? p.n : 'domyślny'}.`, p);
   }
+  const CAM_PROMPT = 'Odczytaj to zdjęcie (wizytówka, szyld, ulotka albo dokument firmy). Wypisz dane firmy i osoby kontaktowej, sprawdź w internecie i w rejestrach brakujące dane (adres, NIP, telefon), sprawdź, czy nie ma jej już w CRM-ie, i zaproponuj dodanie jej jako potencjalnego klienta.';
+  function badge() { const d = $('#agDot'); if (d) d.hidden = !st.status?.unread; }
+  async function poll() { try { const s = await api('/api/agent/status'); st.status = { ...st.status, unread: s.unread }; badge(); } catch { /* offline */ } }
   const flash = (m) => { const el = $('#agPend'); if (!el) return; const n = document.createElement('span'); n.className = 'ag-flash'; n.textContent = m; el.appendChild(n); setTimeout(() => n.remove(), 3500); };
 
   /* ---------- załączniki ---------- */
@@ -476,6 +518,7 @@
     vbar();
     const text = $('#agIn').value.trim();
     v.alts.push(...(v.salts || []));
+    if (sendIt && text && st.car && /^(koniec|stop|wystarczy|to wszystko|dziękuję|dzięki|zakończ)[\s.!,]*$/i.test(text)) { $('#agIn').value = ''; grow(); flash('Koniec rozmowy głosowej'); say('Dobrze, kończę.'); return; }
     if (sendIt && text) { st.voice = { alts: [...new Set(v.alts)].filter((x) => x && x !== text).slice(0, 5) }; send(); }
     else if (text) st.voice = { alts: [...new Set(v.alts)].filter((x) => x && x !== text).slice(0, 5) };
   }
@@ -483,8 +526,13 @@
 
   /* ---------- kliknięcia ---------- */
   async function onClick(e) {
-    const t = e.target.closest('[data-ag],[data-sug],[data-conv],[data-del],[data-run],[data-cancel],[data-say],[data-unatt],[data-try]');
+    const t = e.target.closest('[data-ag],[data-sug],[data-conv],[data-del],[data-run],[data-cancel],[data-say],[data-unatt],[data-try],[data-job-run],[data-job-tog],[data-job-del],[data-mem-del],[data-preset]');
     if (!t) return;
+    if (t.dataset.jobRun) return jobDo(`/api/agent/jobs/${t.dataset.jobRun}`, 'POST', { run: true }, 'Uruchomione – wynik pojawi się w rozmowie „Zadanie: …”');
+    if (t.dataset.jobTog) return jobDo(`/api/agent/jobs/${t.dataset.jobTog}`, 'POST', { active: t.dataset.on === '1' }, t.dataset.on === '1' ? 'Wznowione' : 'Wstrzymane');
+    if (t.dataset.jobDel) { if (confirm('Usunąć to zadanie?')) jobDo(`/api/agent/jobs/${t.dataset.jobDel}`, 'DELETE', null, 'Usunięte'); return; }
+    if (t.dataset.memDel) return jobDo(`/api/agent/memory/${t.dataset.memDel}`, 'DELETE', null, 'Zapomniane');
+    if (t.dataset.preset) return jobDo('/api/agent/jobs', 'POST', { preset: t.dataset.preset }, 'Zadanie dodane');
     if (t.dataset.try !== undefined) { e.preventDefault(); tryVoice(t.dataset.try); return; }
     if (t.dataset.unatt !== undefined) { st.att.splice(Number(t.dataset.unatt), 1); pend(); return; }
     if (t.dataset.say !== undefined) {
@@ -520,6 +568,7 @@
     else if (a === 'shush') shush();
     else if (a === 'mic') mic();
     else if (a === 'attach') $('#agFile').click();
+    else if (a === 'cam') $('#agCam').click();
     else if (a === 'vsend') stopVoice(true);
     else if (a === 'vcancel') stopVoice(false);
     else if (a === 'speak') {

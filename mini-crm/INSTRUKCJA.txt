@@ -114,6 +114,9 @@ ASYSTENT AI „KRIS” W CRM-IE (od Polkrys v7.06 / RTM v1.23, wymaga Panelu cen
 Przycisk „✨ Kris” w prawym dolnym rogu (skrót Ctrl+J). Asystent działa przez Panel centralny – klucz AI
 jest tylko w panelu, CRM łączy się z nim tym samym HUB_KEY. Adres panelu: PANEL_URL w .env
 (domyślnie http://panel-centralny:3000 – nie trzeba nic zmieniać, jeśli panel działa na tym serwerze).
+Od Polkrys v7.10 / RTM v1.27 (panel v1.24): Kris robi w CRM-ie wszystko, co może dana osoba (po „Wykonaj”/„tak”),
+dodaje firmy z linku i ze zdjęcia wizytówki, pamięta ustalenia („zapamiętaj…”), wykonuje zadania cykliczne
+(„codziennie o 8:00 …”) i wysyła wtedy powiadomienie push; tryb jazdy i lista zadań: Kris → ⚙ Ustawienia.
 Kto ma asystenta i na jakim poziomie, ustawia administrator: Kris → ☰ → „👥 Dostęp do asystenta”
 (Brak / Podstawowy – wszystko o pracy w CRM-ie i sprzedaży, internet tylko do szukania klientów /
 Rozszerzony – rozmowa na każdy temat, dla kierownictwa). Asystent w tym CRM-ie widzi tylko tę firmę –

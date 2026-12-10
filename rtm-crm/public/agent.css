@@ -152,10 +152,11 @@
   .ag-vo{padding:12px 10px 12px 14px}.ag-vo b{font-size:16px}.ag-vo .ag-btn{min-height:44px;font-size:14px}
   .ag-row input,.ag-set select{font-size:16px;padding:12px}.ag-row .ag-btn{min-height:48px}
   /* stopka: pole na całą szerokość, pod nim Plik · duże „Mów” · Wyślij */
-  .ag-ft{display:grid;grid-template-columns:76px 1fr 86px;grid-template-areas:"in in in" "att mic send";gap:8px;padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
+  .ag-ft{display:grid;grid-template-columns:66px 66px 1fr 76px;grid-template-areas:"in in in in" "att cam mic send";gap:8px;padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
   .ag-ft textarea{grid-area:in;font-size:16px;min-height:48px}
   .ag-ft .ag-ib,.ag-ft .ag-btn{height:64px;width:auto;flex-direction:column;gap:3px;border-radius:14px}
   .ag-ft .ag-ib small,.ag-ft .ag-btn small{display:block;font:600 12.5px/1 Inter,system-ui,sans-serif}
+  .ag-ft .ag-cam-b{grid-area:cam;border:1px solid var(--line,#e1e5ec);background:var(--page,#f2f5fa);color:var(--ink,#1f2537)}
   .ag-ft .ag-att-b{grid-area:att;border:1px solid var(--line,#e1e5ec);background:var(--page,#f2f5fa);color:var(--ink,#1f2537)}
   .ag-ft .ag-mic{grid-area:mic;flex-direction:row;gap:10px;background:var(--acc,#002776);color:var(--accT,#fff);box-shadow:0 6px 18px rgba(0,20,60,.22)}
   .ag-ft .ag-ib .ag-i,.ag-ft .ag-btn .ag-i{width:26px;height:26px}
@@ -167,6 +168,15 @@
   .ag-fab{padding:7px;border-radius:16px;bottom:calc(76px + env(safe-area-inset-bottom))}.ag-fab .ag-lbl{display:none}
   .ag-fab .ag-mono{width:48px;height:48px;font-size:21px;border-radius:12px}
 }
+.ag-fab{position:fixed}.ag-dot{position:absolute;top:-4px;right:-4px;width:14px;height:14px;border-radius:50%;background:var(--bad,#d93a3f);border:2px solid #fff}
+.ag-new{font-style:normal;font:700 10px/1 Inter,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.04em;background:var(--bad,#d93a3f);color:#fff;border-radius:4px;padding:2px 5px;vertical-align:1px}
+.ag-c.unread span{font-weight:700}
+.ag-job{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;border:1px solid var(--line,#e1e5ec);border-radius:10px;padding:10px 12px;margin:0 0 8px;background:var(--bg,#fff)}
+.ag-job.off{opacity:.6}.ag-job>span:first-child{display:flex;flex-direction:column;gap:3px;min-width:0}.ag-job small{color:var(--mut,#6b7385);font-size:12.5px}
+.ag-job .ag-jp{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.ag-jb{display:flex;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end}.ag-jb .ag-btn{height:34px;padding:0 10px;font-size:12.5px}
+.ag-presets{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 6px}.ag-presets small{color:var(--mut,#6b7385);width:100%}.ag-presets .ag-btn{height:34px;padding:0 10px;font-size:12.5px}
+@media (max-width:640px){.ag-job{flex-direction:column}.ag-jb{justify-content:flex-start}.ag-jb .ag-btn{height:44px}}
 @media print{.ag,.ag-fab{display:none!important}}
 
 /* w CRM-ach (klasa ag-crm): kolory i odcienie z motywu CRM (Polkrys – granat, RTM – zieleń; jasny i ciemny) */

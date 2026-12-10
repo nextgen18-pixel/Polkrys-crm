@@ -159,6 +159,27 @@ wewnętrznej (ten sam HUB_KEY co do połączenia z panelem). Nic dodatkowego nie
    wszystkich: AGENT_NAME w .env; AGENT_CUSTOM_NAMES=0 wyłącza własne imiona.
    Wygląd okna: styl biznesowy, ikony liniowe, bez emotek (Kris nie używa też emotek w odpowiedziach).
 
+KRIS ROBI WSZYSTKO W CRM-IE, PAMIĘĆ, ZADANIA CYKLICZNE, RAPORTY Z EXCELA (od panelu v1.24, Polkrys v7.10, RTM v1.27)
+-------------------------------------------------------------------------------
+1. Kris może zrobić w CRM-ie wszystko, co może osoba, z którą rozmawia (jej uprawnienia): edycja klienta,
+   przeniesienie/odwołanie spotkania, „zrobione” przy zadaniu, edycja i kopia oferty, oferta z cennika Excel,
+   reklamacje, trasy, listy, projekty, zapis pliku w Plikach CRM lub w załącznikach klienta.
+   Zawsze po „Wykonaj” / „tak”. Nigdy: usuwanie klientów i notatek, użytkownicy, hasła, uprawnienia, ustawienia.
+2. Z panelu: ofertę i nowego klienta można od razu przypisać handlowcowi („zrób ofertę dla Bagstar na Jana”).
+3. Link do strony firmy + „dodaj do potencjalnych” → Kris czyta stronę i rejestry, proponuje klienta z danymi.
+   Przycisk „Zdjęcie” → zdjęcie wizytówki/szyldu → Kris odczytuje i proponuje dodanie firmy.
+4. Pamięć: „zapamiętaj, że Bagstar ma 5% rabatu” – Kris pamięta to w każdej rozmowie (lista: ⚙ Ustawienia).
+5. Zadania cykliczne: wystarczy powiedzieć, np. „codziennie o 8:00 znajdź mi 3 nowe pizzerie w Olsztynie”,
+   „w dni robocze o 7:30 poranny brief”. Wynik: rozmowa „Zadanie: …” (czerwona kropka na przycisku Krisa),
+   w CRM-ach dodatkowo powiadomienie push na telefon. Lista, wstrzymanie, „Uruchom teraz”: ⚙ Ustawienia.
+   Wyłączenie harmonogramu na serwerze: AGENT_JOBS=0 w .env panelu. Każde uruchomienie kosztuje jak zwykłe pytanie.
+6. Kalendarz Google: Kris widzi wydarzenia Google w kalendarzu CRM-u, jeśli dana osoba połączyła Google w CRM-ie.
+7. Tryb jazdy (⚙ Ustawienia): po przeczytaniu odpowiedzi Kris sam słucha dalej; „tak” zatwierdza, „koniec” kończy.
+8. Raporty sprzedaży (tylko panel): wgraj Excel raportu do rozmowy albo do Plików panelu i napisz np.
+   „to raport za listopad – zaimportuj”. Kris pokazuje podgląd, po zatwierdzeniu zapisuje dane; potem pytaj:
+   „porównaj listopad z październikiem”, „co najbardziej spadło w tym kwartale”. Słownik skrótów produktów:
+   „KP500 to kubek papierowy 500 ml, grupa kubki” albo wgraj listę skrótów i poproś o zapis do słownika.
+
 NOWI POTENCJALNI KLIENCI (od panelu v1.03) – pytaj asystenta np. „nowe pizzerie w kujawsko-pomorskim
 z tego tygodnia” albo „otwarte przetargi na opakowania”:
   - nowe spółki z KRS – działa od razu, bez klucza (panel sam pobiera dane co 3 godziny;
