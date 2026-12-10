@@ -41,7 +41,7 @@ const MODEL = process.env.AGENT_MODEL || 'claude-opus-5-5';
 const MODEL_FAST = process.env.AGENT_MODEL_FAST || 'claude-sonnet-5-5';
 const ROUTING = process.env.AGENT_ROUTING !== '0' && MODEL_FAST !== MODEL;
 // pytania, które warto oddać mocniejszemu modelowi
-const HARD_RE = /analiz|porówn|zestawi|raport|ofert|przetarg|strateg|planu|zaplanuj|podsumuj|podsumowan|prognoz|trend|wzrost|spad|dlaczego|wyjaśnij|uzasadnij|nowe firmy|nowych (firm|klient)|potencjaln|lead|excel|tabel|wylicz|kalkul|policz|rabat|marż|cennik|negocj|reklamac|umow|pismo|przetłumacz|dokładn|przemyśl|szczegółow|krok po kroku/i;
+const HARD_RE = /analiz|porówn|zestawi|raport|zaproponuj|dobierz|co (mu|jej|im) (za)?oferować|przetarg|strateg|planu|zaplanuj|podsumuj|podsumowan|prognoz|trend|wzrost|spad|dlaczego|wyjaśnij|uzasadnij|nowe firmy|nowych (firm|klient)|potencjaln|lead|excel|tabel|wylicz|kalkul|policz|rabat|marż|cennik|negocj|reklamac|umow|pismo|przetłumacz|dokładn|przemyśl|szczegółow|krok po kroku/i;
 const MAX_FAST_STEPS = 4; // po tylu krokach z narzędziami szybszy model oddaje pracę mocniejszemu
 const EFFORT = ['low', 'medium', 'high', 'xhigh', 'max'].includes(process.env.AGENT_EFFORT) ? process.env.AGENT_EFFORT : 'medium';
 const MAX_STEPS = 25;              // ile razy agent może sięgnąć po narzędzia w jednej odpowiedzi

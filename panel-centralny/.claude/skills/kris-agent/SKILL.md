@@ -180,7 +180,7 @@ Wiele punktów (14, 15, 16, 18, 19) realizuje mechanizm zadań cyklicznych + pol
 - Frontend: wiadomość wysłana, gdy Kris jeszcze odpowiada, czeka w kolejce („wyślę po odpowiedzi”) i wysyła się sama; przycisk Wyślij nie jest blokowany.
 
 ## Wybór modelu Sonnet/Opus (panel v1.27, Polkrys v7.13, RTM v1.30)
-- `pickTier()` w agent.js: `opts.tier` (zadania cykliczne i raport tygodniowy = 'strong'), pref `precise` („Dokładniej”, kolumna `agent_prefs.precise`), rozmowa oznaczona `agent_conv.tier='strong'`, załączniki, tekst > 400 znaków albo `HARD_RE` → AGENT_MODEL; reszta → AGENT_MODEL_FAST.
+- `pickTier()` w agent.js: `opts.tier` (zadania cykliczne i raport tygodniowy = 'strong'), pref `precise` („Dokładniej”, kolumna `agent_prefs.precise`), rozmowa oznaczona `agent_conv.tier='strong'`, załączniki, tekst > 400 znaków albo `HARD_RE` → AGENT_MODEL; reszta → AGENT_MODEL_FAST. Od v1.28 zwykłe oferty idą na szybszy model (decyzja klienta); Opus tylko przy wyliczeniach, rabatach, marży, negocjacjach i doborze produktów („zaproponuj”, „dobierz”, „co mu zaoferować”).
 - Eskalacja: po `MAX_FAST_STEPS` (4) krokach na szybszym modelu przejście na AGENT_MODEL i zapis `tier='strong'` (rozmowa zostaje na Opusie).
 - Zasady (preserved thinking): te same `messages`, `system`, narzędzia, `thinking` z `block_binding` i nagłówki beta dla obu modeli – zmienia się tylko `model`. Nie usuwać bloków thinking przy zmianie modelu (API samo pomija bloki, których model nie czyta).
 - `AGENT_ROUTING=0` wyłącza. Status: `modelFast`, `precise`; frontend: przełącznik „Dokładniej” w ⚙ Ustawieniach (tylko gdy `modelFast`).
