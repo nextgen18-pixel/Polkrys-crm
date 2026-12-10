@@ -165,3 +165,7 @@ Wiele punktów (14, 15, 16, 18, 19) realizuje mechanizm zadań cyklicznych + pol
 ## Historia rozmowy jest nietykalna (panel v1.22)
 - Bloki `thinking` (Opus 5.5) są podpisane razem z całą wcześniejszą historią. `runTool` NIE może zmieniać `u.input` w miejscu (kopia `structuredClone`) – w v1.20–v1.21 wymuszanie `company` w CRM-ach zmieniało wysłaną historię i każda kolejna wiadomość kończyła się błędem 400 „Invalid signature in thinking block”.
 - Zabezpieczenie: `thinking.block_binding.prefix_mismatch_behavior: 'drop_block'` + beta `thinking-binding-controls-2026-08-01` – przy niezgodności stare rozumowanie jest pomijane zamiast błędu (naprawia też rozmowy zepsute wcześniej i zmianę imienia asystenta w trakcie rozmowy).
+
+## Oferty zawsze z szablonu CRM (panel v1.23)
+- `create_offer` działa w oknie Polkrys CRM (w imieniu tej osoby) i w Panelu centralnym (autor = konto panelu w Polkrys CRM, przez hub). W RTM nie ma modułu ofert.
+- `create_file` odrzuca pliki wyglądające na ofertę Polkrys (tytuł/nazwa „Oferta …” albo numer „OF/RRRR/”) – model ma użyć `create_offer`; numerów ofert nie wymyśla.

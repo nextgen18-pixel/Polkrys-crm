@@ -477,7 +477,8 @@ Zasady:
     create_offer: {
       icon: '📄', label: 'Oferta w Polkrys CRM (PDF)',
       async prepare(i, who) {
-        if (who?.kind !== 'crm' || who.co !== 'pk') throw new HttpError(400, 'Oferty z numerem tworzy się w oknie asystenta w Polkrys CRM – tutaj przygotuj plik PDF (create_file)');
+        if (who?.kind === 'crm' && who.co !== 'pk') throw new HttpError(400, 'W RTM CRM nie ma sekcji Oferty – oferty z numerem i szablonem są tylko w Polkrys CRM');
+        const panel = who?.kind !== 'crm';
         const UNITS = { szt: 'szt.', op50: 'op. 50 szt.', op100: 'op. 100 szt.', op: 'opakowanie', k: '1000 szt.' };
         const items = (Array.isArray(i.items) ? i.items : []).slice(0, 80).map((x) => ({
           name: str(x?.name, 300).trim(), price: x?.price === undefined || x?.price === null || x?.price === '' ? null : Number(x.price),
@@ -487,7 +488,7 @@ Zasady:
         if (!items.length) throw new HttpError(400, 'items: co najmniej jeden produkt (name, price, unit, qty)');
         if (items.some((x) => x.price !== null && !(x.price >= 0))) throw new HttpError(400, 'items[].price: cena netto jako liczba');
         let client = null;
-        if (i.client_id) client = await crm('pk', 'GET', `clients/${Number(i.client_id)}`, undefined, asUser(who)).catch(() => { throw new HttpError(400, `Nie masz dostępu do klienta o id ${i.client_id} albo go nie ma`); });
+        if (i.client_id) client = await crm('pk', 'GET', `clients/${Number(i.client_id)}`, undefined, panel ? {} : asUser(who)).catch(() => { throw new HttpError(400, `Nie masz dostępu do klienta o id ${i.client_id} albo go nie ma`); });
         const clientName = client ? client.name : str(i.client_name, 200).trim();
         if (!clientName) throw new HttpError(400, 'Podaj client_id (z CRM-u) albo client_name');
         const withQty = items.some((x) => x.qty);
@@ -498,11 +499,11 @@ Zasady:
         const summary = [`Klient: ${clientName}${client ? '' : ' (wpisany ręcznie – nie ma go w CRM)'}`, body.title && `Tytuł: ${body.title}`,
           ...items.map((x) => `• ${x.name}${x.price !== null ? ` – ${money(x.price)} zł netto / ${UNITS[x.unit]}` : ''}${x.qty ? ` × ${x.qty}` : ''}${x.note ? ` (${x.note})` : ''}`),
           withQty && `Razem netto: ${money(Math.round(sum * 100) / 100)} zł`, body.note && `Uwagi: ${body.note}`, body.validUntil && `Ważna do: ${body.validUntil}`,
-          'Po zatwierdzeniu: oferta z numerem w sekcji Oferty (Twoja) + PDF do pobrania.'].filter(Boolean).join('\n');
-        return { input: { as: who.uid, body }, summary };
+          `Po zatwierdzeniu: oferta z numerem w sekcji Oferty Polkrys CRM${panel ? ` (autor: ${who.name || 'konto panelu'})` : ' (Twoja)'} – w szablonie oferty z CRM-u – + PDF do pobrania.`].filter(Boolean).join('\n');
+        return { input: { as: panel ? null : who.uid, body }, summary };
       },
       async run(i, ctx) {
-        const h = { headers: { 'X-Kris-As': String(i.as) } };
+        const h = i.as ? { headers: { 'X-Kris-As': String(i.as) } } : {};
         const o = await crm('pk', 'POST', 'offers', i.body, h);
         let note = '';
         try {
@@ -624,7 +625,7 @@ Zasady:
     { name: 'find_client', description: 'Szuka klienta po nazwie podobnej z brzmienia lub pisowni (np. nazwa podyktowana głosem i źle rozpoznana: „Baster” → „Bagstar”, „Wiszniewski” → „Wiśniewski”). Używaj ZAWSZE, gdy klienta o podanej nazwie nie ma albo nazwa mogła być źle rozpoznana. Zwraca najbardziej podobnych klientów z oceną podobieństwa.',
       input_schema: S({ name: { type: 'string' }, company: { type: 'string', enum: ['pk', 'rtm', 'all'] } }, ['name']) },
   ];
-  const OFFER_TOOL = { name: 'create_offer', description: 'AKCJA (wymaga zatwierdzenia, tylko Polkrys CRM): prawdziwa oferta w sekcji Oferty – z numerem, w szablonie firmy, w imieniu tej osoby – i jej PDF do pobrania (przycisk pojawi się po zatwierdzeniu). Nazwy produktów bierz z katalogu (crm_get offer_products), a klienta z CRM-u (client_id); gdy klienta nie ma w CRM – client_name. Cena netto w zł za jednostkę unit (szt = sztuka, op50 / op100 = opakowanie 50/100 szt., op = opakowanie, k = 1000 szt.). qty – opcjonalnie ilość (wtedy oferta ma sumę). Przed propozycją ustal ceny – nie zgaduj.',
+  const OFFER_TOOL = { name: 'create_offer', description: 'AKCJA (wymaga zatwierdzenia, tylko Polkrys): JEDYNY sposób na ofertę Polkrys – prawdziwa oferta w sekcji Oferty Polkrys CRM, z numerem nadanym przez CRM, w szablonie ofert z CRM-u (nagłówek, znaczki, stopka, stałe okna treści) – i jej PDF do pobrania (przycisk pojawi się po zatwierdzeniu). Ofert Polkrys nie rób przez create_file i nie wymyślaj numerów ofert. Nazwy produktów bierz z katalogu (crm_get offer_products; w panelu: crm_query na tabeli offer_products w Polkrys), a klienta z CRM-u (client_id); gdy klienta nie ma w CRM – client_name. Cena netto w zł za jednostkę unit (szt = sztuka, op50 / op100 = opakowanie 50/100 szt., op = opakowanie, k = 1000 szt.). qty – opcjonalnie ilość (wtedy oferta ma sumę). Przed propozycją ustal ceny – nie zgaduj.',
     input_schema: S({ client_id: { type: 'integer' }, client_name: { type: 'string' }, title: { type: 'string' }, price_mode: { type: 'string', enum: ['szt', 'op'], description: 'jak pokazać ceny w PDF: za sztukę albo za opakowanie' },
       items: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, price: { type: 'number' }, unit: { type: 'string', enum: ['szt', 'op50', 'op100', 'op', 'k'] }, qty: { type: 'number' }, pack: { type: 'integer' }, carton: { type: 'integer' }, note: { type: 'string' } }, required: ['name'] } },
       note: { type: 'string', description: 'uwagi do oferty (maks. 300 znaków)' }, valid_until: { type: 'string', description: 'RRRR-MM-DD' } }, ['items']) };
@@ -648,8 +649,8 @@ Zasady:
   const ownTools = (list) => list.map((t) => (READ_ONE.has(t.name) && t.name !== 'social_search' && !LEADS.TOOLS.some((x) => x.name === t.name) ? noCo(t) : t));
   /** zestaw narzędzi, prompt i nazwy według tego, kto pyta */
   function setFor(who, readOnly) {
-    const offer = who.kind === 'crm' && who.co === 'pk' && !readOnly ? [OFFER_TOOL] : [];
-    if (who.kind !== 'crm') return { tools: readOnly ? [...READ_ONLY_TOOLS, ...FILE_TOOLS, ...WEB] : [...TOOLS, ...FILE_TOOLS, ...WEB], system: SYSTEM };
+    const offer = (who.kind !== 'crm' || who.co === 'pk') && !readOnly ? [OFFER_TOOL] : [];
+    if (who.kind !== 'crm') return { tools: readOnly ? [...READ_ONLY_TOOLS, ...FILE_TOOLS, ...WEB] : [...TOOLS, ...offer, ...FILE_TOOLS, ...WEB], system: SYSTEM };
     if (who.level === 'full') return { tools: ownTools(readOnly ? [...TOOLS_FULL.filter((t) => READ[t.name]), ...FILE_TOOLS, ...WEB] : [...TOOLS_FULL, ...offer, ...FILE_TOOLS, ...WEB]), system: SYSTEM_FULL(who.co) };
     return { tools: ownTools(readOnly ? [...TOOLS_BASIC.filter((t) => !ACT[t.name]), ...FILE_TOOLS, ...WEB] : [...TOOLS_BASIC, ...offer, ...FILE_TOOLS, ...WEB]), system: SYSTEM_BASIC(who.co) };
   }
@@ -683,7 +684,8 @@ ${LEADS.SYSTEM}
 
 Zmiany:
 - Czytanie, liczenie, szukanie – robisz sam, bez pytania.
-- Każda zmiana (zadanie, ogłoszenie, prośba o termin, spotkanie, wiadomość na czacie, notatka u klienta, e-mail do innej osoby) to narzędzie-AKCJA: tworzy propozycję z podglądem, którą dyrektor zatwierdza przyciskiem „Wykonaj” albo słowem „tak”. Nie twierdź, że coś zostało wykonane, dopóki nie dostaniesz potwierdzenia.
+- Oferty Polkrys: zawsze akcją create_offer (oferta z numerem w sekcji Oferty Polkrys CRM, w szablonie z CRM-u, PDF do pobrania po zatwierdzeniu); produkty z tabeli offer_products (crm_query, company pk), ceny ustalone z użytkownikiem. Nigdy nie rób oferty Polkrys przez create_file i nie wymyślaj numerów ofert. RTM nie ma modułu ofert – tam ofertę dajesz jako PDF/Excel przez create_file, bez numeru oferty.
+- Każda zmiana (zadanie, ogłoszenie, prośba o termin, spotkanie, wiadomość na czacie, notatka u klienta, e-mail do innej osoby, oferta) to narzędzie-AKCJA: tworzy propozycję z podglądem, którą dyrektor zatwierdza przyciskiem „Wykonaj” albo słowem „tak”. Nie twierdź, że coś zostało wykonane, dopóki nie dostaniesz potwierdzenia.
 - Przed propozycją ustal szczegóły (kto dokładnie, termin, treść). Jeśli czegoś brakuje i nie da się tego rozsądnie ustalić z danych, zapytaj.
 - Nigdy nie usuwasz klientów ani notatek, nie zmieniasz haseł ani kluczy, nie wysyłasz danych klientów do zewnętrznych usług (poza e-mailem zatwierdzonym przez dyrektora) i nie zapisujesz niczego do enova365.`;
 
@@ -707,7 +709,7 @@ Zakres (poziom podstawowy, ustawiony przez administratora CRM-u):
 Jak pracujesz:
 - Kto z Tobą rozmawia, mówi blok [Kontekst systemowy]. Zwracaj się wyłącznie po imieniu, na „Ty”, naturalnie – na powitanie i od czasu do czasu.
 - Po polsku, zwięźle i konkretnie. Dane z CRM-u bierzesz z crm_get (i read_file do plików), nie zgadujesz. Podajesz, skąd jest informacja (klient, notatka, plik, strona – link).
-${co === 'pk' ? '- Oferty: prawdziwą ofertę z numerem (sekcja Oferty, szablon firmy, PDF do pobrania po zatwierdzeniu) tworzysz akcją create_offer – produkty z katalogu (crm_get offer_products), klient z CRM-u, ceny ustalone z handlowcem (nie zgaduj cen). Ofertę poglądową lub inny dokument możesz też dać jako PDF przez create_file.' : '- Oferty: w RTM CRM nie ma sekcji Oferty – ofertę (z wyliczeniami) przygotowujesz jako PDF lub Excel do pobrania przez create_file.'}
+${co === 'pk' ? '- Oferty: prawdziwą ofertę z numerem (sekcja Oferty, szablon firmy, PDF do pobrania po zatwierdzeniu) tworzysz akcją create_offer – produkty z katalogu (crm_get offer_products), klient z CRM-u, ceny ustalone z handlowcem (nie zgaduj cen). Ofert Polkrys NIGDY nie rób przez create_file (to nie jest szablon CRM-u) i nie wymyślaj numerów ofert – numer nadaje CRM.' : '- Oferty: w RTM CRM nie ma sekcji Oferty – ofertę (z wyliczeniami) przygotowujesz jako PDF lub Excel do pobrania przez create_file.'}
 - Pliki: dokument, zestawienie, raport, listę czy ofertę poglądową do pobrania tworzysz narzędziem create_file (PDF, Excel, CSV, tekst) – użytkownik dostaje przycisk „Pobierz”. NIGDY nie wpisuj samodzielnie linków do plików (nie masz żadnego serwera plików poza tym narzędziem) i nie pisz, że plik powstał, jeśli nie wywołałeś narzędzia.
 - Załączniki: użytkownik może dołączyć do wiadomości pliki (PDF, zdjęcia, Excel, Word, tekst) – widzisz je jako [Załącznik od użytkownika: nazwa]. Odpowiadając, odwołuj się do nazwy pliku.
 - Nazwy klientów: gdy klienta o podanej nazwie nie ma, nie zakładaj od razu, że to nowy klient – sprawdź find_client (nazwa mogła być źle napisana lub źle rozpoznana z głosu) i zapytaj, czy chodzi o najbardziej podobnego.
@@ -807,6 +809,8 @@ Zmiany:
       if (!allowed(who, u.name)) return res(`Narzędzie ${u.name} jest niedostępne na tym poziomie dostępu.`, true);
       if (who.kind === 'crm' && READ_ONE.has(u.name)) { input.company = who.co; if (u.name === 'list_files' || u.name === 'read_file') input.source = who.co; }
       if (u.name === 'create_file') {
+        const offerLike = /^\s*oferta\b/i.test(`${input.title || ''}`) || /^\s*oferta\b/i.test(`${input.filename || ''}`) || /\bOF\/\d{4}\//.test(`${input.content || ''}${input.title || ''}`);
+        if (offerLike && allowed(who, 'create_offer')) return res('Ofert Polkrys nie tworzy się jako zwykły plik – użyj akcji create_offer (oferta z numerem w sekcji Oferty, w szablonie z CRM-u, PDF po zatwierdzeniu). Numer oferty nadaje CRM – nie wymyślaj go. Jeśli to oferta RTM albo coś innego niż oferta Polkrys, nazwij plik inaczej (np. „Kalkulacja …”, „Cennik poglądowy …”).', true);
         const f = await FILES.create(input, who, { conv: cid, toolUseId: u.id, brand: brandOf(who) });
         emit('file', FILES.shape(f));
         return res(`Plik „${f.name}” (${Math.max(1, Math.round(f.size / 1024))} KB) jest gotowy – użytkownik widzi pod Twoją odpowiedzią przycisk „Pobierz”. Nie podawaj żadnego linku, napisz tylko krótko, co jest w pliku.`);

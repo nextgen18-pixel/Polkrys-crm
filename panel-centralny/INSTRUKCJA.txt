@@ -129,7 +129,10 @@ wewnętrznej (ten sam HUB_KEY co do połączenia z panelem). Nic dodatkowego nie
    Na obu poziomach Kris może zaproponować: nowego klienta (domyślnie potencjalnego), notatkę,
    przypomnienie, spotkanie w kalendarzu, wiadomość na czacie i e-mail – zawsze w imieniu tej osoby.
    W Polkrys CRM Kris może też przygotować prawdziwą ofertę (sekcja Oferty, z numerem) – po „Wykonaj”
-   zapisuje ją w imieniu tej osoby i daje PDF do pobrania.
+   zapisuje ją w imieniu tej osoby i daje PDF do pobrania. Od panelu v1.23 oferty Polkrys powstają ZAWSZE
+   w module Ofert CRM-u, według szablonu ofert z CRM-u (nagłówek, znaczki, stopka, stałe okna treści),
+   także gdy prosisz o ofertę w Panelu centralnym (autor: Twoje konto panelu). Kris nie robi już ofert
+   jako zwykłego PDF-u i nie wymyśla numerów. RTM nie ma modułu ofert – tam oferta jest zwykłym PDF/Excel.
    Administratorzy CRM-u mają domyślnie poziom „Rozszerzony”. Zmiana działa od następnego pytania.
 4. Każda zmiana (klient, notatka, przypomnienie, spotkanie, wiadomość, e-mail) zapisuje się dopiero po „Wykonaj” albo „tak” – w imieniu
    osoby, która rozmawia z asystentem. Każdy widzi tylko swoje rozmowy. Dziennik wszystkich akcji
