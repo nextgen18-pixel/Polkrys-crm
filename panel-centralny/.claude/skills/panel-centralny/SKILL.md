@@ -1,43 +1,106 @@
 ---
 name: panel-centralny
-description: Panel centralny dyrektora sprzedaży (Polkrys + RTM) – budowa interfejsu, API, testy i wydanie nowej wersji.
+description: Panel centralny dyrektora sprzedaży grupy Polkrys + RTM (Node/Express + SQLite, PWA, panel.polkrys-crm.pl) – łączy Polkrys CRM i RTM CRM w jeden ekran kierownika. Struktura (makieta + adapter + boot, budowanie przez build.py), protokół hub z CRM-ami, poziomy prywatności, testy lokalne i wydanie nowej wersji (zip + VPS z PowerShella). Używaj zawsze, gdy zadanie dotyczy panelu centralnego, widoków kierownika, zadań/projektów/celów dla handlowców, mapy klientów obu firm albo asystenta AI panelu.
 ---
 
-# Panel centralny
+# Panel centralny (Polkrys + RTM)
 
-**Stan na 4.12.2026:** wersja v1.04 (asystent AI + media społecznościowe `social_search` + nowi potencjalni klienci: KRS, CEIDG, przetargi BZP/TED, Google Maps – `leads.js`). Osobna aplikacja Node/Express/better-sqlite3 w `/opt/panel-centralny`, subdomena np. panel.polkrys-crm.pl. Łączy się z Polkrys CRM (od v6.84) i RTM CRM (od v1.01) przez `/api/hub/*` (nagłówek `X-Hub-Key`, sieć Dockera).
+Osobna aplikacja dla kierownictwa sprzedaży dwóch firm: **Polkrys** (kartony, tektura) i **RTM Opakowania** (hurtownia). Pobiera dane z obu CRM-ów (`mini-crm` = Polkrys, `rtm-crm` = RTM) i wysyła do nich polecenia. Interfejs i rozmowa z użytkownikiem **po polsku**; użytkownik pracuje w PowerShellu na Windows.
+
+**Stan na 6.12.2026:** wydana v1.10 (package.json 1.0.10); w repo gotowe pod v1.11: projekty udostępnione z CRM-ów. v1.10 – zakładka Klienci z mapą; „Status pracowników” pokazuje wszystkie osoby z CRM-ów (`staff()` w adapter.js: handlowcy + administratorzy, BOK, prezes), bez prezesa (rola `boss`), nie tylko handlowców. Kolejne wydanie: v1.11. Wersję podbijaj **TYLKO w package.json** – nigdy sedem w package-lock.json (raz zepsuło to `npm ci`: ETARGET core-util-is).
 
 ## Struktura
-- `server.js` – całe API: logowanie (jedno konto dyrektora, cookie `panel_sid`), `/api/data` (migawki obu CRM-ów + `store` + powiadomienia), zadania, ogłoszenia, spotkania, przeniesienie „moich klientów”, pliki, pośrednik `/api/crm/(pk|rtm)/…` z listą `ALLOW`. Odświeżanie migawek co 2 min w tle, powiadomienia z porównania migawek (`diff`), synchronizacja celów (`syncGoals`).
-- `agent.js` – asystent AI (Claude API z narzędziami, propozycje akcji do zatwierdzenia, historia rozmów, dziennik, raport tygodniowy). Opis w AGENT.md, sekcja 9. `leads.js` – narzędzia do szukania nowych klientów (KRS, CEIDG, BZP, TED, Google Maps) i akcja `add_leads`; synchronizacja KRS/BZP w tle do tabel `lead_*`. Front: `public/agent.js` + `public/agent.css` (doklejane w `build.py`). Test bez klucza: atrapa API przez `ANTHROPIC_BASE_URL` (serwer SSE odgrywający bloki `tool_use`).
-- `preview.js` – podgląd PDF/DOCX/XLSX (kopia z CRM).
+
+- `server.js` – całe API:
+  - logowanie: konta panelu (role admin / full / view, `/api/users`, cookie `panel_sid`); osoba z żądania w `ALS`, `crm()` wysyła do CRM-u nagłówki `X-Hub-Key`, `X-Hub-As`, `X-Hub-Name`; dane prywatne `priv, mycl, my, chatg, prefs` mają klucz `k@id` poza kontem głównym;
+  - `/api/data` – migawki obu CRM-ów (`/api/hub/snapshot`, pamięć `SNAP_TTL` 30 s, `invalidate(co)` po nowych zdarzeniach w `pollInbox`) + `store` + powiadomienia;
+  - zadania, ogłoszenia, spotkania, przeniesienie „moich klientów” do CRM-u, pliki (`/api/files…`, podgląd przez `preview.js`), raporty `/api/report`;
+  - pośrednik `/api/crm/(pk|rtm)/…` tylko dla listy `ALLOW` (czat, prośby, nieobecności, pliki, wiadomości).
+  - Odświeżanie migawek co 2 min w tle, powiadomienia z porównania migawek (`diff`), synchronizacja celów (`syncGoals`).
 - `public/index.html` – **generowany, nie edytuj ręcznie.** Źródła w `src/`:
-  - `makieta.html` – zatwierdzona makieta (wygląd, widoki, CSS),
-  - `adapter.js` – `applyData(J)` zamienia odpowiedź `/api/data` na struktury makiety (REPS, EVS, CLIENTS, TASKS, BOARD…),
-  - `boot.js` – logowanie, zapisy przez API (przechwytywanie kliknięć/formularzy w fazie capture, `MOCKSEL`), czat, Pliki, konto,
-  - `build.py` – składa całość; po każdej zmianie: `python3 src/build.py`, potem wyciągnij ostatni `<script>` do pliku i `node --check`.
-- `public/manifest.webmanifest`, `public/sw.js`, `public/icons/` – instalacja jako aplikacja (PWA).
+  - `makieta.html` – zatwierdzona makieta (wygląd, widoki `V.xxx`, CSS, `render()`, `VIEWS`, `ICON`);
+  - `adapter.js` – `applyData(J)` zamienia `/api/data` na struktury makiety: `REPS, OTH, PEOPLE, EVS, CLIENTS, CLALL, TASKS, BOARD, PROJ, GOALS, ROUTES, REQ, AWAY, IDEAS, FEED…`; `PRIVL[co]` = poziom prywatności CRM-u, `hiddenViews()` ukrywa widoki, gdy CRM-y nie dają szczegółów;
+  - `boot.js` – logowanie, zapisy przez API (kliknięcia/formularze przechwytywane w fazie capture, `MOCKSEL`), czat, Pliki, konto, pomysły, notatki do zadań, **widok Klienci z mapą** (nadpisuje `V.klienci`);
+  - `build.py` – składa całość i robi podmiany `rep(stare, nowe)` w makiecie. Każda kotwica musi wystąpić **dokładnie raz** – po zmianie makiety sprawdź, czy kotwice nadal pasują.
+  - Po każdej zmianie: `python3 src/build.py`, potem wyciągnij ostatni `<script>` z `public/index.html` do pliku i `node --check`.
+- `public/vendor/leaflet/` – mapa (kopia z CRM-ów); ładowana leniwie w widoku Klienci. Kafelki z tile.openstreetmap.org.
+- `public/manifest.webmanifest`, `public/sw.js` (bez cache), `public/icons/` – instalacja jako aplikacja (PWA).
+- `agent.js` – asystent AI (Claude API z narzędziami, propozycje akcji do zatwierdzenia, historia rozmów, dziennik, raport tygodniowy). Opis w AGENT.md, sekcja 9. `leads.js` – narzędzia do szukania nowych klientów (KRS, CEIDG, BZP, TED, Google Maps) i akcja `add_leads`; synchronizacja KRS/BZP w tle do tabel `lead_*`. Front: `public/agent.js` + `public/agent.css` (doklejane w `build.py`). Test bez klucza: atrapa API przez `ANTHROPIC_BASE_URL` (serwer SSE odgrywający bloki `tool_use`).
 - Plan rozbudowy asystenta „Kris” (role, enova, poczta, WhatsApp, aplikacja osobista, etapy, checklista): skill `kris-agent` (`.claude/skills/kris-agent/SKILL.md`).
-- `AGENT.md` – plan asystenta AI (źródła danych, zasady potwierdzania, e-mail, enova365 tylko odczyt).
+- `AGENT.md` – plan asystenta AI (źródła danych, zasady potwierdzania, e-mail, enova365 tylko odczyt). Plan wdrożenia z grafikami: `/home/user/wdrozenie/Plan-wdrozenia-Asystenta-AI.pdf`.
 - `INSTRUKCJA.txt` – wdrożenie na serwerze.
 
+## Widoki
+
+Ekran startowy, Przegląd (dzień obu firm, „W trasie teraz”, „Wymaga uwagi”), Zadania dla zespołu (checklisty, „Wszyscy Polkrys / RTM”), Projekty (etapy → zadania; raport handlowca: wykonane / w połowie / nie wykonam + notatki 💬), Pomysły (tablica kolumn, karteczki w stylu tablicy, reakcje 👍❤️🔥🤔💩), Cele, Kalendarz (mój / Polkrys / RTM / obie; prośby o termin), Trasy, Użytkownicy, **Klienci**, Tablica główna, Czat, Wiadomości, Pliki. Przełącznik u góry: Obie firmy / Polkrys / RTM (`st.co`, `vis(co)`).
+
+### Klienci (od v1.08)
+
+- Przełącznik Polkrys / RTM / 🔒 Moi klienci (`st.clTab`); przy wybranej jednej firmie u góry działa ona.
+- **Klienci handlowców:** prosta tabela na opiekuna – razem, klienci, potencjalni, nowi (30 dni). Bez wskaźników kontaktu (decyzja użytkownika: mniej szczegółów). Filtry: wszyscy / klienci / potencjalni / nowi. Klik w wiersz albo w legendę filtruje (`st.clRep`).
+- **Duża mapa** (`clMapMount`, `clDraw`): kolory = opiekunowie (`CLPAL`, `clCol(co,id)`), grupowanie w siatce ~38 px (kółko z liczbą i obwódką z udziałem opiekunów), klik przybliża; punkty w jednym miejscu → lista. Element mapy jest przenoszony między renderami (nie tworzony od nowa), żeby nie tracić przybliżenia.
+- Lista klientów pod mapą tylko od poziomu „Średnio”; przy „Ogólnie” sama mapa bez nazw + komunikat, jak włączyć „Średnio”.
+
+### Projekty udostępnione z CRM-ów (od v1.11)
+
+- Handlowiec w CRM-ie może udostępnić swój projekt kierownictwu (zaznacza konto panelu). Migawka niesie `sharedProjects`; `adapter.js` zbiera je do `CRMPROJ` (tylko te z `HUB[co]` w `hubIds`).
+- `boot.js` owija `V.projekty`: sekcja „📁 Udostępnione z CRM-ów” pod nagłówkiem (karty: firma, organizator, cel, postęp, uczestnicy); klik `data-crmproj="co|id"` → szuflada `drCrmProj` z etapami, zadaniami i notatkami. Tylko podgląd – edytuje organizator w CRM-ie.
+- Powiadomienie przychodzi przez `hub_inbox` → `pollInbox`.
+
+## Prywatność (decyzje użytkownika)
+
+- O tym, co widzi panel, decyduje administrator każdego CRM-u (`hub_privacy`: `general` domyślnie, `medium`, `full`). Panel tego nie zmienia.
+- Panel **nigdy** nie widzi rozmów handlowców między sobą; czat panelu to tylko rozmowy z panelem.
+- Raporty z rozbiciem na osoby tylko przy `full`.
+
 ## Konwencje
-- Identyfikatory handlowców: Polkrys = id, RTM = 100000 + id.
+
+- Identyfikatory handlowców: Polkrys = id z CRM-u, RTM = 100000 + id.
 - Dane tylko panelu: tabela `store` (priv, mycl, proj, goals, my, tasks, board, chatg, prefs).
-- Teksty interfejsu po polsku, bez żargonu.
+- Czcionka jak w CRM-ach: `"Inter","Segoe UI",system-ui,…`, body 13,5 px (bez Google Fonts).
+- Teksty interfejsu po polsku, krótko, bez żargonu.
 
 ## Testowanie lokalne
-Uruchom oba CRM-y z `HUB_KEY` (np. porty 3398, 3399) i panel:
+
+Uruchom oba CRM-y z `HUB_KEY` (porty 3398, 3399) i panel:
 `DATA_DIR=/tmp/p PORT=3400 POLKRYS_URL=http://127.0.0.1:3398 POLKRYS_KEY=… RTM_URL=http://127.0.0.1:3399 RTM_KEY=… node server.js`
-Sprawdź wszystkie widoki w Playwright (brak błędów w konsoli) i szerokość 390 px.
+- Logowanie panelu: `#lgLogin`, `#lgPass`, `#loginF button` (konto testowe `dyrektor` / `haslo1234`); CRM: jan / ola / admin, hasło `haslo1234`.
+- Widoki przez `location.hash = '#klienci'` itd. Sprawdź w Playwright brak błędów (`pageerror`) i szerokość 390 px.
+- Migawka w panelu żyje 30 s – po zmianie danych w CRM-ie odczekaj albo zrestartuj panel.
 
 ## Wydanie nowej wersji
-1. `git add -A -- . ':!*.zip' && git commit -qm "v1.XX: opis"`
+
+1. Podbij `version` w `package.json`, potem `git add -A -- . ':!*.zip' && git commit -qm "v1.XX: opis"`.
 2. `cd /home/user/wdrozenie && rm -f panel-centralny/panel-centralny-v1-*.zip && zip -qr panel-centralny/panel-centralny-v1-XX.zip panel-centralny -x 'panel-centralny/node_modules/*' 'panel-centralny/.git/*' 'panel-centralny/data/*' 'panel-centralny/*.zip'`
-3. Kroki dla użytkownika (PowerShell, każde polecenie osobno):
+3. Sprawdź, że w paczce nie ma `.env` ani `.db`: `unzip -l … | grep -E "/\.env$|\.db$"` (ma być pusto).
+4. Kroki dla użytkownika (PowerShell, każde polecenie w osobnym bloku):
    1. `cd $HOME\Downloads`
    2. `scp panel-centralny-v1-XX.zip root@178.250.46.95:/tmp/`
    3. `ssh root@178.250.46.95`
    4. `cd /tmp && rm -rf panel-centralny && unzip -oq panel-centralny-v1-XX.zip && \cp -rf /tmp/panel-centralny/. /opt/panel-centralny/`
    5. `cd /opt/panel-centralny && docker compose up -d --build --force-recreate`
-   6. `exit`, potem Ctrl+F5.
+   6. `docker logs --tail 20 panel-centralny`
+   7. `exit`, potem Ctrl+F5.
+- Zmiany w hub.js / routes.js CRM-ów wymagają też wydania obu CRM-ów (osobne paczki, skille `polkrys-crm` i `rtm-crm`).
+- Klucze `HUB_KEY` / `POLKRYS_KEY` / `RTM_KEY` tylko w `.env` na serwerze – nigdy w paczce ani w `.env.example`.
+
+## Wideorozmowy (od v1.12)
+
+- `video.js` (kopia z CRM-ów, prefiks `panel`), `.env`: `VIDEO_URL`, `VIDEO_SECRET`, `VIDEO_APP_ID` – te same co w CRM-ach. `/api/data` zwraca `video`.
+- Planowanie: `POST /api/visits {video:true,…}` tworzy wpis w `my` (video, room, duration, meetings{pk,rtm}) i w każdej firmie `crm(co,'POST','hub/video',…)`; „Odwołaj” = `DELETE /api/visits/:id` (kasuje spotkania w CRM-ach). Statusy zaproszonych z `MEETS` (adapter).
+- Czat: `data-pvcall` (połącz z osobą), karty `data-pvjoin`; dzwonek: `GET /api/video/incoming` co 15 s (powiadomienia z `video=` z ostatnich 2 min, `pollUser`). Zaproszenia z CRM-u do konta panelu: `data-crmvid` (akceptuj/odrzuć/przypomnienie/dołącz).
+- Dzwonienie w panelu: `pvRing` (melodyjka do 45 s), sprawdzanie `/api/video/incoming` co 5 s; „Zakończ” po własnym połączeniu → `crm/(pk|rtm)/video/ring/:room/cancel` (ALLOW).
+- Okno rozmowy w panelu: `vDock` w boot.js (`vGo` → `vDock`).
+- Serwer wideo: folder `rtm-crm/wideo/` (INSTRUKCJA.txt), Caddy `{$VIDEO_DOMAIN}`.
+
+## Pliki: prywatne + udostępnianie (od v1.12)
+
+- `files.owner_id` (NULL = wspólne, np. pliki etapów projektów – wysyłane z `common=1`), `files.origin`; tabela `file_shares` (udostępnienia między osobami panelu, `seen_at`, `hidden`). Migracja: stare pliki poza „Projekty/…” należą do konta głównego.
+- API: `GET /api/files` (moje + wspólne + udostępnione mi), `/api/files/people`, `/api/files/unseen` (panel + oba CRM-y), `POST /api/files/:id/share {panel:[ids], pk:[ids], rtm:[ids]}` (osobom z CRM-ów wysyła kopię do ich „Udostępnione mi”), `…/copy`, `…/hide`, `…/seen`, `POST /api/files/import {co,id}` (plik udostępniony w CRM-ie → własna kopia „od X (Polkrys)”).
+- Front (boot.js): zakładki 📁 Moje pliki · 📨 Udostępnione mi · 🗂 Wspólne · Polkrys · RTM; licznik `FNEW` przy „Pliki” w menu; `fShareDr`, `fMarkSeen`. W CRM-ach panel widzi tylko pliki dla wszystkich, swoje i udostępnione mu.
+
+## Wiadomości (od v1.12)
+
+- Widok `poczta` (VIEWS w build.py, licznik `PM.unread` w menu, odpytywanie co 60 s). Dane nie są w panelu: wątki żyją w CRM-ach (mail.js) i są czytane przez pośrednik `ALLOW` (`mail`, `mail/(unread|people)`, `mail/\d+`, `mail/\d+/(reply|archive|unread)`, `mail-file/\d+` – binarnie). Multipart (załączniki) przechodzi w surowej postaci.
+- boot.js: `PM`, `pmLoad` (Odebrane / Wysłane / Archiwum z obu CRM-ów), `pmShow`, `pmCompose` (drawer `#pmNew`), `pmPeople` (konta hub obu CRM-ów złączone jako „Panel”), `pmOpenRef` (prośba → `drReq`, wideospotkanie → `drCrmVid`). Odbiorcy z Polkrys i RTM w jednej wiadomości = dwa osobne wątki (po jednym w każdym CRM-ie).
+- „✉️ Napisz w tej sprawie” w szczegółach prośby o termin (`data-pmmail="co|request|lid|repLocalId|label"`, rep w `drReq` w build.py) – handlowiec wpisany domyślnie.

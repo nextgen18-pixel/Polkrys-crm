@@ -162,7 +162,9 @@ async function renderClients(v, sec) {
       ${edit && !sec.manual ? `<button class="btn pri" data-act2="new-client">＋ ${sec.type === 'leads' ? 'Potencjalny klient' : 'Klient'}</button>` : ''}
     </div>
     <div id="client-list"></div>
-    <div class="list-foot" id="list-foot"></div>`;
+    <div class="list-foot" id="list-foot"></div>
+    ${(edit && !sec.manual) || (sec.manual && (edit || sec.own) && S.cfg.sections.some((x) => x.type === 'clients' && x.level === 'full'))
+      ? `<button class="fab" data-act2="new-client" aria-label="Dodaj ${sec.type === 'leads' ? 'potencjalnego klienta' : 'klienta'}" title="Dodaj ${sec.type === 'leads' ? 'potencjalnego klienta' : 'klienta'}">＋</button>` : ''}`;
   renderClientRowsOnly();
 }
 
@@ -293,7 +295,7 @@ function cellHtml(c, col) {
     }
     case 'tasks': return c.tasksTotal ? `<span class="prog"><i style="width:${Math.round((c.tasksDone / c.tasksTotal) * 100)}%"></i></span> <span class="m">${c.tasksDone}/${c.tasksTotal}</span>` : '<span class="m">–</span>';
     case 'next': return c.next ? `<span class="pill ${c.next.type === 'meet' ? 'navy' : 'blue'}">${c.next.type === 'meet' ? '🤝' : c.next.type === 'rem' ? '⏰' : '✓'} ${fmtWhen(c.next.at)}</span>` : '<span class="m">–</span>';
-    case 'lastnote': return c.lastNote ? `<span class="m ellip">${c.lastNote.role === 'bok' ? '<b class="bok-t">BOK</b> · ' : ''}${esc(fmtDate(c.lastNote.at))} · ${esc(c.lastNote.author.split(' ')[0])} · ${esc(c.lastNote.body)}</span>` : '<span class="m">–</span>';
+    case 'lastnote': return c.lastNote ? `<span class="m ellip"><b class="ndate">${fmtDate(c.lastNote.at)}</b> · ${c.lastNote.role === 'bok' ? '<b class="bok-t">BOK</b> · ' : ''}${esc(c.lastNote.author.split(' ')[0])} · ${esc(c.lastNote.body)}</span>` : '<span class="m">–</span>';
     case 'status': return esc(c.status) || '<span class="m">–</span>';
     case 'phone': return c.phone ? `<a href="tel:${esc((c.phoneCc || '') + c.phone)}">${esc(c.phoneCc || '')} ${esc(c.phone)}</a>` : '<span class="m">–</span>';
     default: {
@@ -347,7 +349,11 @@ async function renderDetailInto(id, refetch = true) {
     try { d = await fetchDetail(id); } catch (e) { host.innerHTML = `<div class="loading">${esc(e.message)}</div>`; return; }
   }
   const h = document.getElementById(`dh-${id}`);
-  if (h) h.innerHTML = detailHtml(d);
+  if (h) {
+    const q = h.querySelector('[data-nsearch]')?.value;
+    h.innerHTML = detailHtml(d, !!h.dataset.card);
+    if (q) { const s = h.querySelector('[data-nsearch]'); s.value = q; s.dispatchEvent(new Event('input', { bubbles: true })); }
+  }
 }
 async function refreshClient(id, { detail = true } = {}) {
   await fetchDetail(id);
@@ -369,7 +375,7 @@ async function refreshClient(id, { detail = true } = {}) {
 }
 
 function fieldRow(label, inner) { return `<label class="kv-row"><span>${label}</span>${inner}</label>`; }
-function detailHtml(d) {
+function detailHtml(d, full = false) {
   const ro = !d.canEdit;
   const dis = ro ? 'disabled' : '';
   const inp = (k, v, type = 'text', ph = '') => `<input type="${type}" data-cf="${k}" value="${esc(v || '')}" ${dis} placeholder="${esc(ph)}">`;
@@ -387,8 +393,8 @@ function detailHtml(d) {
     return fieldRow(esc(col.name), ctl);
   }).join('');
   const t = Date.now();
-  return `<div class="detail" data-client="${d.id}">
-    <div class="blk">
+  const B1 = `<div class="blk">
+      ${full ? '' : `<div class="btn-row" style="justify-content:flex-end;margin-bottom:6px"><button type="button" class="btn sm pri" data-a="card-open" title="Otwórz pełną kartę klienta – wszystkie notatki, załączniki i zadania na całym ekranie">⤢ Karta klienta</button><button type="button" class="btn sm" data-mailref="client|${d.id}|${esc(d.name || '')}" data-mailto="${[d.ownerId, d.bokId].filter((x) => x && x !== S.me.id).join(',')}">✉️ Napisz w tej sprawie</button></div>`}
       <div class="owners">
         ${fieldRow('Opiekun', canOwner ? `<select data-cf="ownerId">${userOpts(d.ownerId, () => true, '— wybierz —')}</select>` : `<div>${avatar(d.ownerId)} ${esc(userName(d.ownerId))}</div>`)}
         ${fieldRow('<b class="bok-t">Opiekun BOK</b>', canOwner ? `<select data-cf="bokId">${userOpts(d.bokId, (u) => u.role === 'bok' || u.role === 'admin' || u.id === d.bokId, '— brak —')}</select>` : `<div>${d.bokId ? avatar(d.bokId) + ' ' + esc(userName(d.bokId)) : '–'}</div>`)}
@@ -421,23 +427,21 @@ function detailHtml(d) {
           ${ro ? '' : '<button class="btn ghost sm" data-a="ct-add">＋ Osoba kontaktowa</button>'}
         </div>
       </details>
-    </div>
-
-    <div class="blk">
-      ${notesBlock(d, 'main', ro)}
-      ${notesBlock(d, 'bok', ro)}
-    </div>
-
-    <div class="blk">
+    </div>`;
+  const B2 = `<div class="blk">
+      ${full ? `<div class="cf-nsearch"><input type="search" data-nsearch placeholder="🔍 Szukaj w notatkach…"><span class="m small" data-nsearch-n></span></div>` : ''}
+      ${notesBlock(d, 'main', ro, full)}
+      ${notesBlock(d, 'bok', ro, full)}
+    </div>`;
+  const B3 = `<div class="blk">
       <h4>Zadania <span class="m">${d.checklist.filter((i) => i.done).length}/${d.checklist.length}</span></h4>
       <ul class="tasks">${d.checklist.map((i) => taskLi(i, ro, 'ci')).join('')}</ul>
       ${ro ? '' : addTaskForm('ci-add')}
       <h4 class="mt">🎯 Cele / do zrobienia <span class="m">długoterminowe</span></h4>
       <ul class="tasks">${d.goals.map((i) => taskLi(i, ro, 'gi')).join('') || ''}</ul>
       ${ro ? '' : `<form class="inline-add" data-a="gi-add"><input name="text" placeholder="Nowy cel…" maxlength="500"><input type="month" name="due" title="Termin (miesiąc)">${attPick('new')}<button class="btn sm">＋</button><div class="att-pending" data-att-pending></div></form>`}
-    </div>
-
-    <div class="blk">
+    </div>`;
+  const B4 = `<div class="blk">
       <h4>Terminy</h4>
       <ul class="evs">
         ${d.meetings.map((m) => `<li><button class="link" data-a="meet-open" data-id="${m.id}"><span class="pill ${m.at < t ? 'grey' : 'navy'}">🤝 ${fmtWhen(m.at)}</span> ${esc(m.title)}</button><span class="m">${m.done}/${m.items}</span></li>`).join('')}
@@ -458,10 +462,90 @@ function detailHtml(d) {
         ${S.cfg.features.deleteClients ? '<button class="btn sm danger" data-a="client-del"><svg class="ei ei-x" aria-hidden="true"><use href="#ti-trash"/></svg>Usuń klienta</button>' : ''}
       </div>`}
       <div class="m small">Dodano ${fmtDate(d.createdAt)} · ostatnia zmiana ${fmtDT(d.updatedAt)} · ostatni kontakt ${fmtAgo(d.lastContact)}</div>
+    </div>`;
+  if (!full) return `<div class="detail" data-client="${d.id}">${B1}${B2}${B3}${B4}</div>`;
+  return `<div class="detail card-full" data-client="${d.id}">
+    ${clientCardHead(d, ro)}
+    <div class="cf-grid">
+      <div class="cf-main">${B2}</div>
+      <div class="cf-side">${B1}${B3}${B4}</div>
     </div>
   </div>`;
 }
-function notesBlock(d, kind, ro) {
+/** Nagłówek pełnej karty klienta */
+function clientCardHead(d, ro) {
+  const ct = d.contacts?.[0];
+  const tel = d.phone ? `${d.phoneCc && !/^\+/.test(d.phone) ? d.phoneCc + ' ' : ''}${d.phone}` : ct?.phone || '';
+  const addr = [d.address, [d.postal, d.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  const nNotes = d.notes.length; const nFiles = d.attachments.length;
+  return `<div class="cf-head glass">
+    <button type="button" class="btn sm" data-a="card-back" title="Wróć do listy">← Lista</button>
+    <div class="cf-title">
+      <h2>${esc(d.name || 'Klient')}${d.stage === 'lead' ? ' <span class="pill orange">potencjalny</span>' : ''}</h2>
+      <div class="m">${[d.company && d.company !== d.name ? esc(d.company) : '', addr ? `📍 ${esc(addr)}` : '', tel ? `<a href="tel:${esc(tel.replace(/\s/g, ''))}">📞 ${esc(tel)}</a>` : '', d.email ? `<a href="mailto:${esc(d.email)}">✉ ${esc(d.email)}</a>` : '', d.ownerId ? `opiekun: ${esc(userName(d.ownerId))}` : ''].filter(Boolean).join(' · ')}</div>
+      <div class="m small">📝 ${nNotes} notatek · 📎 ${nFiles} plików · ✓ ${d.checklist.filter((i) => !i.done).length} otwartych zadań · ostatni kontakt ${fmtAgo(d.lastContact)}</div>
+    </div>
+    <div class="btn-row">
+      <button type="button" class="btn sm" data-mailref="client|${d.id}|${esc(d.name || '')}" data-mailto="${[d.ownerId, d.bokId].filter((x) => x && x !== S.me.id).join(',')}">✉️ Napisz</button>
+      ${ro ? '' : `<button class="btn sm" data-a="rem-add">⏰ Przypomnienie</button><button class="btn sm" data-a="meet-add">🤝 Spotkanie</button><label class="btn sm upload">📎 Dodaj pliki<input type="file" multiple data-a="att-up"></label>`}
+    </div>
+  </div>`;
+}
+/** Pełna karta klienta (osobny widok: #/sekcja/klient/ID) */
+async function openClientCard(id, replace = false) {
+  await loadClients();
+  const c = S.clients.find((x) => x.id === id);
+  if (!c) return toast('Nie znaleziono klienta lub brak dostępu', true);
+  const cur = sectionById(S.view);
+  const sec = cur && ['clients', 'leads', 'clientlist'].includes(cur.type) ? cur
+    : S.cfg.sections.find((s) => (c.stage === 'lead' ? s.type === 'leads' : s.type === 'clients')) || S.cfg.sections.find((s) => s.type === 'clientlist');
+  if (!sec) return;
+  flushSaves();
+  S.listScroll = S.cardId ? S.listScroll : window.scrollY;
+  S.view = sec.id; S.cardId = id;
+  const url = `#/${sec.id}/klient/${id}`;
+  if (location.hash !== url) history[replace ? 'replaceState' : 'pushState'](null, '', url);
+  renderNav(); await renderView(); window.scrollTo(0, 0);
+}
+function closeClientCard() {
+  dictStop?.();
+  if (S.cardFromList) { S.cardFromList = false; history.back(); return; } // wróć do listy w tym samym miejscu
+  S.cardId = null;
+  history.replaceState(null, '', `#/${S.view}`);
+  renderNav(); renderView().then(() => { if (S.listScroll) window.scrollTo(0, S.listScroll); });
+}
+async function renderClientCard(v, id) {
+  v.innerHTML = '<div class="loading">Wczytywanie karty klienta…</div>';
+  let d;
+  try { d = await fetchDetail(id); } catch (e) { v.innerHTML = `<div class="empty card glass">${esc(e.message)} <button class="btn sm" data-a="card-back">← Wróć</button></div>`; return; }
+  setTitle(esc(d.name || 'Klient'), false);
+  v.innerHTML = `<div class="cf-wrap" id="dh-${id}" data-card="1">${detailHtml(d, true)}</div>`;
+}
+/* wyszukiwanie w notatkach karty */
+document.addEventListener('input', (e) => {
+  const s = e.target.closest?.('[data-nsearch]');
+  if (!s) return;
+  const q = s.value.trim().toLowerCase();
+  const det = s.closest('.detail'); let n = 0;
+  det.querySelectorAll('.notes .note').forEach((el) => { const hit = !q || el.textContent.toLowerCase().includes(q); el.hidden = !hit; if (hit && q) n++; });
+  const lab = det.querySelector('[data-nsearch-n]'); if (lab) lab.textContent = q ? `znaleziono: ${n}` : '';
+});
+/* przeciąganie plików na kartę klienta = załączniki klienta */
+document.addEventListener('dragover', (e) => { const w = e.target.closest?.('.cf-wrap'); if (w && e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); w.classList.add('drop'); } });
+document.addEventListener('dragleave', (e) => { const w = e.target.closest?.('.cf-wrap'); if (w && !w.contains(e.relatedTarget)) w.classList.remove('drop'); });
+document.addEventListener('drop', async (e) => {
+  const w = e.target.closest?.('.cf-wrap'); if (!w || !e.dataTransfer?.files?.length) return;
+  e.preventDefault(); w.classList.remove('drop');
+  const det = w.querySelector('[data-client]'); const cid = Number(det.dataset.client);
+  if (!S.detail.get(cid)?.canEdit) return toast('Brak uprawnień do dodawania plików', true);
+  // upuszczone na notatkę → plik do tej notatki
+  const note = e.target.closest('[data-nid]');
+  try { await uploadClientFiles(cid, e.dataTransfer.files, note ? 'note' : null, note ? Number(note.dataset.nid) : null); toast(note ? 'Dołączono plik do notatki' : `Dodano pliki: ${e.dataTransfer.files.length}`); } catch (er) { toast(er.message, true); }
+  refreshClient(cid);
+});
+/** data notatki: „04.12.2026 14:05” (dzień, rok i godzina) */
+const noteDate = (ms) => { if (!ms) return ''; const d = new Date(ms); return `${fmtDate(ms)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+function notesBlock(d, kind, ro, full = false) {
   const lvl = S.cfg.notes?.[kind] || 'full';
   if (lvl === 'none') return '';
   const canAdd = lvl === 'full' && (!ro || S.cfg.canNote);
@@ -469,9 +553,9 @@ function notesBlock(d, kind, ro) {
   const bok = kind === 'bok';
   return `<div class="notes-box ${bok ? 'bok-box' : ''}" data-nkind="${kind}">
     <h4>${bok ? '<b class="bok-t">🎧 Notatki BOK</b>' : 'Notatki'} <span class="m">${list.length || ''}</span>${bok ? '<span class="m small"> · widoczne dla opiekuna i BOK</span>' : ''}</h4>
-    ${!canAdd ? '' : `<div class="note-add"><textarea data-note-new="${kind}" data-mention rows="2" placeholder="${bok ? 'Notatka dla / od BOK' : 'Nowa notatka'}… (wpisz @, aby oznaczyć osobę)"></textarea><div class="note-btns">${attPick('new')}<button class="btn sm pri" data-a="note-add">Dodaj</button></div></div><div class="att-pending" data-att-pending></div>`}
+    ${!canAdd ? '' : `<div class="note-add"><textarea data-note-new="${kind}" data-mention rows="${full ? 6 : 2}" placeholder="${bok ? 'Notatka dla / od BOK' : 'Nowa notatka'}… (wpisz @, aby oznaczyć osobę, albo kliknij 🎤 i dyktuj)"></textarea><div class="note-btns">${dictateBtn('icon-only')}${attPick('new')}<button class="btn sm pri" data-a="note-add">Dodaj</button></div></div><div class="att-pending" data-att-pending></div>`}
     <div class="notes">${list.map((n) => `<div class="note ${n.authorRole === 'bok' || bok ? 'bok' : ''}" data-nid="${n.id}">
-      <div class="by">${avatar(n.authorId)}<b>${esc(n.author)}</b>${n.authorRole === 'bok' ? '<span class="pill orange">BOK</span>' : ''}${n.routeId ? '<span class="pill blue">🚗 z trasy</span>' : ''}<span class="m" title="Utworzono ${esc(fmtDate(n.at))} ${esc(fmtDT(n.at).slice(6))}">· 🗓 ${fmtDate(n.at)}, ${fmtDT(n.at).slice(6)}${n.updatedAt && n.updatedAt - n.at > 60e3 ? ` <i>(zmieniono ${fmtDT(n.updatedAt)})</i>` : ''}</span>
+      <div class="by">${avatar(n.authorId)}<b>${esc(n.author)}</b>${n.authorRole === 'bok' ? '<span class="pill orange">BOK</span>' : ''}${n.routeId ? '<span class="pill blue">🚗 z trasy</span>' : ''}<span class="ndate" title="Dodana ${fmtDate(n.at)} ${fmtDT(n.at).split(' ')[1]}">· ${noteDate(n.at)}</span>${n.updatedAt && n.updatedAt - n.at > 60000 ? `<span class="m small" title="Ostatnia zmiana">· edytowana ${noteDate(n.updatedAt)}</span>` : ''}
         ${(n.mine || S.me.isAdmin) && lvl === 'full' ? `<span class="spacer"></span>${attPick('note', n.id)}<button class="icon-btn" data-a="note-edit" title="Edytuj">✎</button><button class="icon-btn del" data-a="note-del" title="Usuń">✕</button>` : ''}</div>
       <div class="nb">${hlMentions(esc(n.body))}</div>${filesHtml(n.files, !(n.mine || S.me.isAdmin) || ro)}</div>`).join('') || `<p class="m">${bok ? 'Brak notatek BOK.' : 'Brak notatek.'}</p>`}</div>
   </div>`;
@@ -571,8 +655,10 @@ document.addEventListener('click', async (e) => {
   }
   const a = e.target.closest('[data-a]');
   if (!a) return;
+  if (a.dataset.a === 'card-back') return closeClientCard();
   const det = a.closest('[data-client]');
   if (!det) return;
+  if (a.dataset.a === 'card-open') { S.cardFromList = true; return openClientCard(Number(det.dataset.client)); }
   const cid = Number(det.dataset.client);
   const d = S.detail.get(cid);
   const act = a.dataset.a;

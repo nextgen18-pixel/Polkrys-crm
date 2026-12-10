@@ -11,11 +11,11 @@ async function renderDashboard(v) {
   const hasCompl = S.cfg.sections.some((s) => s.type === 'complaints');
   const evRow = (e) => {
     const where = [e.clientName, e.listTitle, e.location].filter(Boolean).map(esc).join(' · ');
-    const typeName = { task: 'Zadanie', goal: 'Cel', reminder: 'Przypomnienie', meeting: 'Spotkanie', 'meeting-nonote': 'Spotkanie bez notatki' }[e.type];
+    const typeName = e.isEvent ? '' : { task: 'Zadanie', goal: 'Cel', reminder: 'Przypomnienie', meeting: 'Spotkanie', 'meeting-nonote': 'Spotkanie bez notatki' }[e.type];
     const doable = ['task', 'goal', 'reminder'].includes(e.type);
     return `<div class="ev ${e.overdue ? 'over' : ''}" data-ev='${esc(JSON.stringify({ type: e.type, id: e.id, src: e.src, clientId: e.clientId, listId: e.listId }))}'>
       <div class="when">${esc(fmtWhen(e.at, false))}<small>${e.type === 'goal' ? 'koniec mies.' : hm(e.at)}</small></div>
-      <div class="ev-b"><b>${e.color ? `<span class="dot c-${e.color}"></span> ` : ''}${esc(e.title)}</b><span>${typeName}${where ? ' · ' + where : ''}</span>
+      <div class="ev-b"><b>${e.color ? `<span class="dot c-${e.color}"></span> ` : ''}${esc(e.title)}</b><span>${[typeName, where].filter(Boolean).join(' · ')}</span>
         ${e.overdue ? `<div class="btn-row">${doable ? '<button class="btn sm" data-ev-a="done">✓ Zrobione</button><button class="btn sm" data-ev-a="postpone">⏰ Przesuń</button>' : '<button class="btn sm" data-ev-a="open">📝 Uzupełnij notatkę</button>'}</div>` : ''}
       </div></div>`;
   };
@@ -26,9 +26,9 @@ async function renderDashboard(v) {
   v.innerHTML = `<div id="hub-cards"></div>
     <div class="toolbar">
       <div class="seg">${[[1, 'Dziś'], [7, '7 dni'], [30, '30 dni']].map(([n, l]) => `<button data-dash="days" data-v="${n}" class="${q.days === n ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <div class="seg"><button data-dash="scope" data-v="mine" class="${q.scope === 'mine' ? 'on' : ''}">Moje</button><button data-dash="scope" data-v="team" class="${q.scope === 'team' ? 'on' : ''}">Cały zespół</button></div>
+      ${S.me.isAdmin ? '' : `<div class="seg"><button data-dash="scope" data-v="mine" class="${q.scope === 'mine' ? 'on' : ''}">Moje</button><button data-dash="scope" data-v="team" class="${q.scope === 'team' ? 'on' : ''}">Cały zespół</button></div>
       <label class="chip-sel ${q.owner ? 'on' : ''}"><span>Opiekun</span><select data-dash-sel="owner">${userOpts(q.owner, (u) => u.role !== 'bok', 'wszyscy')}</select></label>
-      <label class="chip-sel ${q.bok ? 'on' : ''}"><span>Opiekun BOK</span><select data-dash-sel="bok">${userOpts(q.bok, (u) => u.role === 'bok' || u.role === 'admin', 'wszyscy')}</select></label>
+      <label class="chip-sel ${q.bok ? 'on' : ''}"><span>Opiekun BOK</span><select data-dash-sel="bok">${userOpts(q.bok, (u) => u.role === 'bok' || u.role === 'admin', 'wszyscy')}</select></label>`}
       <span class="spacer"></span>
       <button class="btn sm" data-dash-new="meet">＋ Spotkanie</button><button class="btn sm" data-dash-new="task">＋ Zadanie</button>
     </div>
@@ -92,11 +92,14 @@ document.addEventListener('change', (e) => {
 
 /* ================= Kalendarz ================= */
 /** kalendarz na start: mój (ustawienie konta „Na start tylko moje”); cudzy / wszystkich – tylko na życzenie */
-const calDefault = () => ({ scope: S.me?.mineFirst ? 'mine' : 'all', owner: '', bok: '', agenda: S.calFilter?.agenda || '' });
+const calDefault = () => ({ scope: S.me?.mineFirst || S.me?.isAdmin ? 'mine' : 'all', owner: '', bok: '', agenda: S.calFilter?.agenda || '' });
 S.calFilter = { scope: 'all', owner: '', bok: '' };
 /** typy widoczne w kalendarzu – domyślnie tylko umówione spotkania (reszta włączana kliknięciem w legendę) */
 S.calTypes = (() => { try { const v = JSON.parse(localStorage.getItem('calTypes')); if (Array.isArray(v) && v.length) return new Set(v); } catch { /* brak */ } return new Set(['meeting']); })();
-const calTypeOf = (ev) => (ev.type === 'meeting-nonote' ? 'meeting' : ev.type);
+const calTypeOf = (ev) => (ev.isEvent ? 'event' : ev.type === 'meeting-nonote' ? 'meeting' : ev.type);
+// „Wydarzenia” (np. z Kalendarza Google) widoczne domyślnie także u osób z zapisanym wcześniej filtrem
+try { if (!localStorage.getItem('calTypesEv')) { S.calTypes.add('event'); localStorage.setItem('calTypesEv', '1'); localStorage.setItem('calTypes', JSON.stringify([...S.calTypes])); } } catch { S.calTypes.add('event'); }
+const evIcon = (ev) => (ev.video ? '📹' : ev.isEvent ? '' : { meeting: '🤝', reminder: '⏰', task: '✓', goal: '🎯' }[ev.type] || '');
 /** Numer tygodnia ISO 8601 (jak w polskich kalendarzach: tydzień zaczyna się w poniedziałek, 1. tydzień zawiera 4 stycznia) */
 function isoWeek(date) {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
@@ -116,9 +119,9 @@ async function renderCalendar(v) {
   const today = new Date(); const t = Date.now();
   const absF = typeof hubAbsFor === 'function' ? await hubAbsFor(f) : null;
   const chip = (ev) => {
-    const cls = { meeting: 'meet', reminder: 'rem', task: 'task', goal: 'goal' }[ev.type] || '';
-    const ic = ev.type === 'meeting' && (ev.shared || ev.invited) ? '👥' : { meeting: '🤝', reminder: '⏰', task: '✓', goal: '🎯' }[ev.type] || '';
-    return `<span class="chip ${cls} ${ev.at < t ? 'past' : ''}" data-cev='${esc(JSON.stringify({ type: ev.type, id: ev.id, clientId: ev.clientId }))}' title="${esc(ev.title)}${ev.clientName ? ' · ' + esc(ev.clientName) : ''}${ev.ownerId && ev.ownerId !== S.me.id ? ' · ' + esc(userName(ev.ownerId)) : ''}"><i>${ic} </i>${ev.ownerId && ev.ownerId !== S.me.id ? `<b class="ownr">${esc(initials(userName(ev.ownerId)))}</b> ` : ''}${ev.type === 'goal' ? '' : hm(ev.at)}<span class="cn"> ${esc(ev.clientName || ev.title)}</span></span>`;
+    const cls = ev.isEvent ? 'evt' : { meeting: 'meet', reminder: 'rem', task: 'task', goal: 'goal' }[ev.type] || '';
+    const ic = !ev.isEvent && !ev.video && ev.type === 'meeting' && (ev.shared || ev.invited) ? '👥' : evIcon(ev);
+    return `<span class="chip ${cls} ${ev.at < t ? 'past' : ''} ${ev.myStatus === 'invited' ? 'pend' : ''}" data-cev='${esc(JSON.stringify({ type: ev.type, id: ev.id, clientId: ev.clientId }))}' title="${esc(ev.title)}${ev.clientName ? ' · ' + esc(ev.clientName) : ''}${ev.ownerId && ev.ownerId !== S.me.id ? ' · ' + esc(userName(ev.ownerId)) : ''}"><i>${ic} </i>${ev.ownerId && ev.ownerId !== S.me.id ? `<b class="ownr">${esc(initials(userName(ev.ownerId)))}</b> ` : ''}${ev.type === 'goal' ? '' : hm(ev.at)}<span class="cn"> ${esc(ev.clientName || ev.title)}</span></span>`;
   };
   let cells = '';
   for (let i = 0; i < 42; i++) {
@@ -136,29 +139,30 @@ async function renderCalendar(v) {
     <div class="toolbar">
       <button class="btn sm" data-cal="prev">‹</button><button class="btn sm" data-cal="today">Dziś</button><button class="btn sm" data-cal="next">›</button>
       <h2 class="cal-title">${m.toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' })} <small class="cal-wkt">tyg. ${isoWeek(start)}–${isoWeek(new Date(start.getTime() + ((cells.match(/class="cal-day/g) || []).length - 1) * 864e5))} · dziś tydzień ${isoWeek(today)}</small></h2>
-      <div class="seg"><button data-calf="scope" data-v="mine" class="${f.scope === 'mine' ? 'on' : ''}">Mój</button><button data-calf="scope" data-v="all" class="${f.scope !== 'mine' && !f.owner && !f.bok ? 'on' : ''}">Wszyscy</button></div>
+      ${S.me.isAdmin ? '' : `<div class="seg"><button data-calf="scope" data-v="mine" class="${f.scope === 'mine' ? 'on' : ''}">Mój</button><button data-calf="scope" data-v="all" class="${f.scope !== 'mine' && !f.owner && !f.bok ? 'on' : ''}">Wszyscy</button></div>
       <label class="chip-sel ${f.owner ? 'on' : ''}"><span>Opiekun</span><select data-calsel="owner">${userOpts(f.owner, (u) => u.role !== 'bok', 'wszyscy')}</select></label>
-      <label class="chip-sel ${f.bok ? 'on' : ''}"><span>Opiekun BOK</span><select data-calsel="bok">${userOpts(f.bok, (u) => u.role === 'bok' || u.role === 'admin', 'wszyscy')}</select></label>
+      <label class="chip-sel ${f.bok ? 'on' : ''}"><span>Opiekun BOK</span><select data-calsel="bok">${userOpts(f.bok, (u) => u.role === 'bok' || u.role === 'admin', 'wszyscy')}</select></label>`}
       <span class="spacer"></span>
       <button class="btn sm" data-cal="sync">🔄 Synchronizacja</button>
+      ${VID.on ? '<button class="btn vcall" data-cal="vadd">📹 Zaplanuj wideorozmowę</button>' : ''}
       ${canEditSection(S.view) ? '<button class="btn pri" data-cal="add">＋ Dodaj</button>' : ''}
     </div>
     ${(() => {
       const mine = f.scope === 'mine' && !f.owner && !f.bok;
       const who = f.owner && f.bok ? `${userName(Number(f.owner))} + BOK ${userName(Number(f.bok))}` : f.owner ? userName(Number(f.owner)) : f.bok ? `${userName(Number(f.bok))} (BOK)` : 'wszyscy';
-      return mine ? '<div class="cal-who">📅 <b>Mój kalendarz</b> <span class="m small">· kalendarz innych osób: „Wszyscy” albo wybierz osobę w polu „Opiekun”</span></div>'
+      return mine || S.me.isAdmin ? `<div class="cal-who">📅 <b>Mój kalendarz</b>${S.me.isAdmin ? '' : ' <span class="m small">· kalendarz innych osób: „Wszyscy” albo wybierz osobę w polu „Opiekun”</span>'}</div>`
         : `<div class="cal-who other">👁 Oglądasz kalendarz: <b>${esc(who)}</b> <button class="btn sm" data-cal="mine">↩ wróć do mojego</button></div>`;
     })()}
     <div class="cal-wrap">
       <div class="card glass cal-card">
         <div class="cal-grid"><div class="cal-dow cal-wkh" title="Numer tygodnia">tydz.</div>${['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd'].map((x) => `<div class="cal-dow">${x}</div>`).join('')}${cells}</div>
-        <div class="cal-legend">${[['meeting', 'meet', '🤝 spotkania'], ['reminder', 'rem', '⏰ przypomnienia'], ['task', 'task', '✓ zadania'], ['goal', 'goal', '🎯 cele']].map(([k, c, l]) => `<button type="button" class="chip ${c} caltype ${S.calTypes.has(k) ? '' : 'off'}" data-caltype="${k}" title="${S.calTypes.has(k) ? 'Ukryj' : 'Pokaż'} w kalendarzu">${l}</button>`).join('')}${canEditSection(S.view) ? '<span class="m">Dotknij dnia, aby zaplanować spotkanie.</span>' : ''}</div>
+        <div class="cal-legend">${[['meeting', 'meet', '🤝 spotkania'], ['event', 'evt', '📅 inne wpisy'], ['reminder', 'rem', '⏰ przypomnienia'], ['task', 'task', '✓ zadania'], ['goal', 'goal', '🎯 cele']].map(([k, c, l]) => `<button type="button" class="chip ${c} caltype ${S.calTypes.has(k) ? '' : 'off'}" data-caltype="${k}" title="${S.calTypes.has(k) ? 'Ukryj' : 'Pokaż'} w kalendarzu">${l}</button>`).join('')}${canEditSection(S.view) ? '<span class="m">Dotknij dnia, aby zaplanować spotkanie.</span>' : ''}</div>
       </div>
       <div class="card glass agenda"><div class="ch"><div class="seg"><button data-calf="agenda" data-v="" class="${f.agenda !== 'month' ? 'on' : ''}">Nadchodzące</button><button data-calf="agenda" data-v="month" class="${f.agenda === 'month' ? 'on' : ''}">Cały miesiąc</button></div></div>
         ${upcoming.length && canEditSection(S.view) ? `<div class="agbulk"><label class="chk"><input type="checkbox" data-agall ${upcoming.every((ev) => S.csel?.has(evKey(ev))) ? 'checked' : ''}> zaznacz wszystkie</label><span class="spacer"></span><button class="btn sm danger" data-agdel ${S.csel?.size ? '' : 'hidden'}>🗑 Usuń zaznaczone (${S.csel?.size || 0})</button></div>` : ''}
         ${upcoming.map((ev) => `<div class="ev ${S.csel?.has(evKey(ev)) ? 'msel' : ''}" data-cev='${esc(JSON.stringify({ type: ev.type, id: ev.id, clientId: ev.clientId, src: ev.src }))}'>${canEditSection(S.view) ? `<input type="checkbox" class="mchk" data-agchk="${esc(evKey(ev))}" ${S.csel?.has(evKey(ev)) ? 'checked' : ''}>` : ''}
           <div class="when">${esc(fmtWhen(ev.at, false))}<small>${hm(ev.at)} · tydz. ${isoWeek(new Date(ev.at))}</small></div>
-          <div class="ev-b"><b>${{ meeting: '🤝', reminder: '⏰', task: '✓', goal: '🎯' }[ev.type] || ''} ${esc(ev.title)}</b><span>${esc(ev.clientName || ev.listTitle || '')}${ev.location ? ' · ' + esc(ev.location) : ''}</span></div></div>`).join('') || '<p class="m pad">Brak zaplanowanych terminów.</p>'}
+          <div class="ev-b"><b>${evIcon(ev)} ${esc(ev.title)}</b><span>${ev.myStatus === 'invited' ? '<b class="pend-t">❓ czeka na Twoją akceptację</b> · ' : ''}${esc(ev.clientName || ev.listTitle || '')}${ev.location ? ' · ' + esc(ev.location) : ''}</span></div>${ev.video && ev.myStatus !== 'declined' && Date.now() > ev.at - 15 * 60e3 && Date.now() < (ev.end || ev.at + 3600e3) ? `<button class="btn sm vjoin" data-vjoin="${esc(ev.videoRoom)}">📹 Dołącz</button>` : ''}</div>`).join('') || '<p class="m pad">Brak zaplanowanych terminów.</p>'}
       </div>
     </div>`;
 }
@@ -179,6 +183,7 @@ document.addEventListener('click', async (e) => {
     else if (a === 'today') { const d = new Date(); S.calMonth = new Date(d.getFullYear(), d.getMonth(), 1); }
     else if (a === 'mine') { S.calFilter = { ...S.calFilter, scope: 'mine', owner: '', bok: '' }; } else if (a === 'sync') return googleDialog();
     else if (a === 'add') return eventDialog({});
+    else if (a === 'vadd') return eventDialog({ type: 'video' });
     return renderView();
   }
   const cf = e.target.closest('[data-calf]');
@@ -189,7 +194,7 @@ document.addEventListener('click', async (e) => {
     return bulkDeleteEvents(list, () => S.csel.clear());
   }
   const ce = e.target.closest('[data-cev]');
-  if (ce) {
+  if (ce && !e.target.closest('[data-vjoin]')) {
     e.stopPropagation();
     const ev = JSON.parse(ce.dataset.cev);
     if (ev.type === 'meeting') return openMeeting(ev.id);
@@ -236,23 +241,31 @@ async function eventDialog({ day, clientId, type = 'meet', openAfter = false }) 
   const m = modal(day ? `Dodaj – ${base.toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' })}` : 'Dodaj', `
     <div class="seg full" role="tablist">
       <label><input type="radio" name="type" value="meet" ${type === 'meet' ? 'checked' : ''}> 🤝 Spotkanie</label>
+      <label><input type="radio" name="type" value="event" ${type === 'event' ? 'checked' : ''}> 📅 Wpis</label>
       <label><input type="radio" name="type" value="rem" ${type === 'rem' ? 'checked' : ''}> ⏰ Przypomnienie</label>
       <label><input type="radio" name="type" value="task" ${type === 'task' ? 'checked' : ''}> ✓ Zadanie</label>
+      ${VID.on ? `<label><input type="radio" name="type" value="video" ${type === 'video' ? 'checked' : ''}> 📹 Wideo</label>` : ''}
     </div>
-    <label class="field"><span>Klient</span><select name="client">${clientOpts(clientId, '— wybierz klienta z listy —')}</select></label>
+    <p class="m small" data-only="video">Zaproszeni dostaną powiadomienie. Po akceptacji wideorozmowa zapisze się w ich kalendarzu, a o wybranej godzinie wystarczy kliknąć „📹 Dołącz”.</p>
+    <label class="field" data-only="meet rem task"><span>Klient</span><select name="client">${clientOpts(clientId, '— wybierz klienta z listy —')}</select></label>
+    <label class="field" data-only="meet"><span>…albo wpisz klienta ręcznie <small class="m">(spoza listy, nie zapisuje się w bazie klientów)</small></span><input name="clientText" maxlength="120" placeholder="np. Piekarnia Nowak, Kraków" autocomplete="off"></label>
+    <p class="m small" data-only="event">Dowolny wpis w kalendarzu (urlop, lekarz, szkolenie…) – nie jest spotkaniem z klientem i nie liczy się do statystyk spotkań. Widzisz go tylko Ty (i osoby zaproszone).</p>
+    <label class="field" data-only="event"><span>Co wpisać do kalendarza *</span><input name="etitle" maxlength="200" placeholder="np. Szkolenie BHP, Dentysta, Urlop"></label>
     <label class="field"><span>Kiedy</span><input type="datetime-local" name="when" value="${toLocalInput(base)}" required></label>
-    <div data-only="meet">
+    <div data-only="meet video event">
       <div class="grid2"><label class="field"><span>Czas trwania</span><select name="duration">${optList(DURATIONS, 60)}</select></label>
       <label class="field"><span>Powiadomienie push</span><select name="mremind">${optList(MEET_REMIND, 30)}</select></label></div>
-      <label class="field"><span>Tytuł (opcjonalnie)</span><input name="title" maxlength="200" placeholder="np. Prezentacja próbek"></label>
-      <label class="field"><span>Miejsce (opcjonalnie)</span><input name="location" maxlength="300" placeholder="adres klienta, Teams…"></label>
-      ${inviteFieldHtml([])}
+      <label class="field" data-only="meet video"><span>Tytuł (opcjonalnie)</span><input name="title" maxlength="200" placeholder="np. Prezentacja próbek"></label>
+      <label class="field" data-only="meet event"><span>Miejsce (opcjonalnie)</span><input name="location" maxlength="300" placeholder="adres klienta, Teams…"></label>
+      ${inviteFieldHtml([], type === 'video')}
     </div>
     <div data-only="rem"><label class="field"><span>Czego dotyczy</span><input name="rtitle" maxlength="300" placeholder="np. Zadzwonić w sprawie oferty"></label></div>
     <div data-only="task">
       <label class="field"><span>Zadanie *</span><input name="ttext" maxlength="500" placeholder="np. Przygotować cennik"></label>
       <div class="grid2"><label class="field"><span>Przypomnienie</span><select name="tremind">${optList(REMIND_OPTS, 1440)}</select></label>
       <label class="field"><span>Gdzie zapisać</span><select name="tlist"><option value="client">u klienta (jego zadania)</option>${todoLists.map((l) => `<option value="${l.id}">lista: ${esc(l.title)}</option>`).join('')}</select></label></div>
+      <div data-tpeople hidden>${inviteFieldHtml([], false, TASK_PEOPLE)}</div>
+      <p class="m small" data-tclient-hint>Zadanie u klienta widzą osoby z dostępem do tego klienta. Wybierz swoją listę, żeby było prywatne (z oznaczonymi osobami).</p>
     </div>`, {
     submit: 'Zapisz',
     onSubmit: async (fd) => {
@@ -272,15 +285,26 @@ async function eventDialog({ day, clientId, type = 'meet', openAfter = false }) 
         if (where === 'client') {
           if (!cid) throw new Error('Wybierz klienta albo listę zadań');
           await api(`/api/clients/${cid}/checklist`, { method: 'POST', body: { text, dueAt: when.toISOString(), remindBefore: remind } });
-        } else await api(`/api/lists/${where}/items`, { method: 'POST', body: { text, clientId: cid, dueAt: when.toISOString(), remindBefore: remind } });
+        } else await api(`/api/lists/${where}/items`, { method: 'POST', body: { text, clientId: cid, dueAt: when.toISOString(), remindBefore: remind, people: fd.getAll('tp').map(Number) } });
         S.listsAt = 0;
         toast('Zadanie zapisane ✓');
-      } else {
-        const client = cid && S.clients.find((c) => c.id === cid);
-        const title = fd.get('title').trim() || `Spotkanie${client ? ' – ' + client.name : ''}`;
-        const r = await api(`/api/ws/${S.me.id}/meetings`, { method: 'POST', body: { title, clientId: cid, meetingAt: when.toISOString(), durationMin: Number(fd.get('duration')), location: fd.get('location').trim(), remindBefore: Number(fd.get('mremind')), attendees: fd.getAll('att').map(Number) } });
+      } else if (t === 'event') {
+        const title = String(fd.get('etitle') || '').trim();
+        if (!title) throw new Error('Wpisz, co dodać do kalendarza');
+        const r = await api(`/api/ws/${S.me.id}/meetings`, { method: 'POST', body: { event: true, title, clientId: null, meetingAt: when.toISOString(), durationMin: Number(fd.get('duration')), location: fd.get('location').trim(), remindBefore: Number(fd.get('mremind')), attendees: fd.getAll('att').map(Number) } });
         S.listsAt = 0;
-        toast(fd.getAll('att').length ? `Spotkanie zaplanowane 🤝 · wysłano zaproszenia: ${fd.getAll('att').length}` : 'Spotkanie zaplanowane 🤝');
+        toast('Zapisano w kalendarzu 📅');
+        if (openAfter) setTimeout(() => openMeeting(r.id), 100);
+      } else {
+        const vid = t === 'video';
+        if (vid && !fd.getAll('att').length) throw new Error('Zaproś przynajmniej jedną osobę');
+        const client = !vid && cid && S.clients.find((c) => c.id === cid);
+        const ctext = !vid && !cid ? String(fd.get('clientText') || '').trim() : '';
+        const tIn = fd.get('title').trim();
+        const title = vid ? (tIn || 'Wideorozmowa') : ctext ? (tIn ? `${tIn} – ${ctext}` : `Spotkanie – ${ctext}`) : (tIn || `Spotkanie${client ? ' – ' + client.name : ''}`);
+        const r = await api(`/api/ws/${S.me.id}/meetings`, { method: 'POST', body: { title, clientId: vid ? null : cid, meetingAt: when.toISOString(), durationMin: Number(fd.get('duration')), location: vid ? '' : fd.get('location').trim(), remindBefore: Number(fd.get('mremind')), attendees: fd.getAll('att').map(Number), ...(vid ? { video: true } : {}) } });
+        S.listsAt = 0;
+        toast(vid ? `Wideorozmowa zaplanowana 📹 · wysłano zaproszenia: ${fd.getAll('att').length}` : fd.getAll('att').length ? `Spotkanie zaplanowane 🤝 · wysłano zaproszenia: ${fd.getAll('att').length}` : 'Spotkanie zaplanowane 🤝');
         if (openAfter) setTimeout(() => openMeeting(r.id), 100);
       }
       maybeAskPush();
@@ -291,9 +315,18 @@ async function eventDialog({ day, clientId, type = 'meet', openAfter = false }) 
   });
   const sync = () => {
     const t = m.form.querySelector('input[name=type]:checked').value;
-    m.form.querySelectorAll('[data-only]').forEach((el) => { el.hidden = el.dataset.only !== t; });
+    m.form.querySelectorAll('[data-only]').forEach((el) => { el.hidden = !el.dataset.only.split(' ').includes(t); });
   };
   m.form.querySelectorAll('input[name=type]').forEach((r) => r.addEventListener('change', sync));
+  { // zadanie na mojej liście = prywatne, można oznaczyć osoby
+    const tl = m.form.querySelector('select[name=tlist]');
+    const tsync = () => { const priv = tl.value !== 'client'; m.form.querySelector('[data-tpeople]').hidden = !priv; m.form.querySelector('[data-tclient-hint]').hidden = priv; };
+    tl?.addEventListener('change', tsync); if (tl) tsync();
+  }
+  // klient z listy albo wpisany ręcznie – jedno wyklucza drugie
+  const cSel = m.form.querySelector('select[name=client]'); const cTxt = m.form.querySelector('input[name=clientText]');
+  cTxt?.addEventListener('input', () => { if (cTxt.value.trim()) cSel.value = ''; });
+  cSel?.addEventListener('change', () => { if (cSel.value && cTxt) cTxt.value = ''; });
   sync();
 }
 
@@ -325,8 +358,8 @@ async function renderTasks(v, sec) {
     <div class="toolbar">
       <div class="seg"><button data-tf="mode" data-v="all" class="${f.mode === 'all' ? 'on' : ''}">Wszystkie</button><button data-tf="mode" data-v="overdue" class="${f.mode === 'overdue' ? 'on' : ''}">Po terminie</button></div>
       <label class="chip-sel ${f.client ? 'on' : ''}"><span>Klient</span><select data-tsel="client">${clientOpts(f.client, 'wszyscy')}</select></label>
-      <label class="chip-sel ${f.owner ? 'on' : ''}"><span>Opiekun</span><select data-tsel="owner">${userOpts(f.owner, (u) => u.role !== 'bok', 'wszyscy')}</select></label>
-      <label class="chip-sel ${f.bok ? 'on' : ''}"><span>Opiekun BOK</span><select data-tsel="bok">${userOpts(f.bok, (u) => u.role === 'bok' || u.role === 'admin', 'wszyscy')}</select></label>
+      <label class="chip-sel ${f.owner ? 'on' : ''}" title="Filtr: pokaż tylko Twoje zadania przy klientach tego opiekuna. Nie wysyła zadań nikomu."><span>Klienci opiekuna</span><select data-tsel="owner">${userOpts(f.owner, (u) => u.role !== 'bok', 'wszyscy')}</select></label>
+      <label class="chip-sel ${f.bok ? 'on' : ''}" title="Filtr: pokaż tylko Twoje zadania przy klientach tej osoby z BOK. Nie wysyła zadań nikomu."><span>Klienci BOK</span><select data-tsel="bok">${userOpts(f.bok, (u) => u.role === 'bok' || u.role === 'admin', 'wszyscy')}</select></label>
       <span class="spacer"></span>
       <button class="btn sm" data-tnew="notebook">＋ Notatnik</button><button class="btn pri" data-tnew="todo">＋ Lista zadań</button>
     </div>
@@ -334,6 +367,7 @@ async function renderTasks(v, sec) {
       ${wins.map((l) => winHtml(l, filtering)).join('')}
       <button class="win add glass" data-tnew="todo">＋ Nowe okno (lista zadań lub notatnik)</button>
     </div>
+    ${sec.type === 'tasks' ? await taggedTasksHtml() : ''}
     ${sec.type === 'tasks' ? `<div class="sec-h"><h3>🤝 Spotkania</h3><span class="m">${IS_APP ? 'Dotknij spotkania, aby rozwinąć checklistę na cały ekran.' : 'Checklista i notatki ze spotkań.'}</span><span class="spacer"></span>
       <button class="btn sm" data-mbulk="all">☑ Zaznacz wszystkie</button><button class="btn sm" data-mbulk="past">☑ Zaznacz minione</button>
       <button class="btn sm danger" data-mbulk="del" id="mdel" ${S.msel?.size ? '' : 'hidden'}>🗑 Usuń zaznaczone (${S.msel?.size || 0})</button>
@@ -370,6 +404,7 @@ function litemHtml(i, canEdit) {
     <span class="tmeta">
       ${c ? `<button class="pill blue" ${ro ? 'disabled' : 'data-l="client"'}>👤 ${esc(c.name)}</button>` : ro ? '' : '<button class="icon-btn" data-l="client" title="Przypisz klienta">👤</button>'}
       ${i.dueAt ? `<button class="pill ${od ? 'red' : 'grey'}" ${ro ? 'disabled' : 'data-l="due"'}>📅 ${esc(fmtWhen(i.dueAt))}${i.remindBefore !== null && i.remindBefore !== undefined ? ' · ⏰' : ''}</button>` : ro ? '' : '<button class="icon-btn" data-l="due" title="Termin i przypomnienie">📅</button>'}
+      ${findList(i.list_id)?.kind === 'todo' ? (i.people?.length ? `<button class="pill grey" ${ro ? 'disabled' : 'data-l="people"'} title="Oznaczone osoby: ${esc(i.people.map(userName).join(', '))}">👥 ${i.people.length === 1 ? esc(userName(i.people[0]).split(' ')[0]) : i.people.length}</button>` : ro ? '' : '<button class="icon-btn" data-l="people" title="Oznacz osoby – tylko one zobaczą to zadanie">👥</button>') : ''}
       ${ro ? '' : `<button class="icon-btn ${i.note ? 'has' : ''}" data-l="note" title="Notatka">📝</button><button class="icon-btn del" data-l="del" title="Usuń">✕</button>`}
     </span>
     ${i.note || S.noteOpen?.has(i.id) ? `<textarea class="item-note" data-l="note-text" ${ro ? 'readonly' : ''} placeholder="Krótka notatka…">${esc(i.note)}</textarea>` : ''}
@@ -379,8 +414,23 @@ function listAddForm(listId, big) {
   return `<form class="inline-add ${big ? 'big' : ''}" data-ladd="${listId}">
     <input name="text" placeholder="Dopisz zadanie…" maxlength="500" enterkeyhint="send" autocomplete="off">
     ${big ? '' : `<select name="client" title="Klient">${clientOpts('', '👤 klient')}</select><input type="datetime-local" name="due" title="Termin"><select name="remind" title="Przypomnienie">${optList(REMIND_OPTS, '')}</select>`}
+    ${findList(listId)?.kind === 'todo' ? '<button type="button" class="btn sm lpeople" data-lpeople title="Oznacz osoby – tylko one (i Ty) zobaczą to zadanie">👥</button>' : ''}
     <button class="btn ${big ? 'pri' : 'sm'}" aria-label="Dodaj">＋</button></form>`;
 }
+/* 👥 w polu „Dopisz zadanie…”: osoby oznaczone w nowym zadaniu */
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-lpeople]'); if (!b) return;
+  e.preventDefault();
+  const form = b.closest('form'); const cur = (form.dataset.people || '').split(',').map(Number).filter(Boolean);
+  modal('Oznacz osoby w nowym zadaniu', `<p class="m small">Zadanie zobaczysz Ty i zaznaczone osoby. Dostaną powiadomienie i przypomnienie o terminie.</p>${inviteFieldHtml(cur, true, TASK_PEOPLE)}`, {
+    submit: 'Gotowe',
+    onSubmit: (fd) => {
+      const ids = fd.getAll('tp').map(Number); form.dataset.people = ids.join(',');
+      b.textContent = ids.length ? `👥 ${ids.length === 1 ? userName(ids[0]).split(' ')[0] : ids.length}` : '👥'; b.classList.toggle('on', !!ids.length);
+      form.querySelector('input[name=text]')?.focus();
+    },
+  });
+});
 function meetCardHtml(l) {
   const done = l.items.filter((i) => i.done).length;
   const c = l.clientId && S.clients.find((x) => x.id === l.clientId);
@@ -458,6 +508,11 @@ document.addEventListener('click', async (e) => {
     if (a === 'del') { await api(`/api/list-items/${item.id}`, { method: 'DELETE' }); l.items = l.items.filter((x) => x !== item); return rerenderListItems(lid); }
     if (a === 'note') { S.noteOpen ||= new Set(); S.noteOpen.has(item.id) ? S.noteOpen.delete(item.id) : S.noteOpen.add(item.id); rerenderListItems(lid); return document.querySelector(`[data-litem="${item.id}"] .item-note`)?.focus(); }
     if (a === 'due') return dueDialog(item, async (b) => { await api(`/api/list-items/${item.id}`, { method: 'PATCH', body: b }); await reloadList(lid); rerenderListItems(lid); });
+    if (a === 'people') {
+      return modal('Kto widzi to zadanie', `<p class="m small">Zadanie widzisz Ty i osoby, które tu zaznaczysz. Oznaczeni dostaną powiadomienie, przypomnienie o terminie i mogą je odhaczyć.</p>${inviteFieldHtml(item.people || [], true, TASK_PEOPLE)}`, {
+        onSubmit: async (fd) => { const people = fd.getAll('tp').map(Number); await api(`/api/list-items/${item.id}`, { method: 'PATCH', body: { people } }); item.people = people; rerenderListItems(lid); toast(people.length ? `Oznaczono: ${people.map(userName).join(', ')}` : 'Zadanie widzisz tylko Ty'); },
+      });
+    }
     if (a === 'client') {
       await loadClients();
       return modal('Klient zadania', `<label class="field"><span>Klient</span><select name="c">${clientOpts(item.clientId, '— bez klienta —')}</select></label>`, {
@@ -482,8 +537,8 @@ document.addEventListener('click', async (e) => {
       });
     }
     if (a === 'del-meeting') {
-      if (!(await confirmDialog(`Usunąć spotkanie „${l.title}” razem z checklistą i notatkami?`))) return;
-      await api(`/api/lists/${lid}`, { method: 'DELETE' }); S.listsAt = 0; closeFull(); toast('Usunięto spotkanie'); return;
+      if (!(await confirmDialog(`${l.isEvent ? `Usunąć „${l.title}” z kalendarza?` : `Usunąć spotkanie „${l.title}” razem z checklistą i notatkami?`}${l.fromGoogle ? ' Zniknie też z Kalendarza Google.' : ''}`))) return;
+      await api(`/api/lists/${lid}`, { method: 'DELETE' }); S.listsAt = 0; closeFull(); toast(l.isEvent ? 'Usunięto z kalendarza' : 'Usunięto spotkanie'); return;
     }
     if (a === 'to-client') {
       if (!l.clientId) throw new Error('Najpierw wybierz klienta spotkania.');
@@ -561,6 +616,8 @@ document.addEventListener('submit', async (e) => {
   if (form.client?.value) body.clientId = Number(form.client.value);
   if (form.due?.value) body.dueAt = new Date(form.due.value).toISOString();
   if (form.remind && form.remind.value !== '') body.remindBefore = Number(form.remind.value);
+  const people = (form.dataset.people || '').split(',').map(Number).filter(Boolean);
+  if (people.length) body.people = people;
   input.value = '';
   input.focus();
   try {
@@ -568,6 +625,7 @@ document.addEventListener('submit', async (e) => {
     findList(lid)?.items.push(item);
     rerenderListItems(lid);
     if (form.due) form.due.value = '';
+    if (people.length) { form.dataset.people = ''; const pb = form.querySelector('[data-lpeople]'); if (pb) { pb.textContent = '👥'; pb.classList.remove('on'); } toast(`Oznaczono: ${people.map(userName).join(', ')}`); }
     const body2 = form.closest('.fs')?.querySelector('.fs-body');
     if (body2) body2.scrollTop = body2.scrollHeight;
   } catch (er) { input.value = text; toast(er.message, true); }
@@ -616,14 +674,15 @@ function renderFull() {
           <div class="fs-meta">
             <input type="datetime-local" data-lf="meetingAt" value="${l.meetingAt ? toLocalInput(l.meetingAt) : ''}" ${ro || sro ? 'disabled' : ''}>
             <select data-lf="durationMin" ${ro || sro ? 'disabled' : ''}>${optList(DURATIONS, l.durationMin || 60)}</select>
-            <select data-lf="clientId" ${ro || sro ? 'disabled' : ''}>${clientOpts(l.clientId, '— bez klienta —')}</select>
+            ${l.isEvent ? '' : `<select data-lf="clientId" ${ro || sro ? 'disabled' : ''}>${clientOpts(l.clientId, '— bez klienta —')}</select>`}
             <input data-lf="location" value="${esc(l.location || '')}" placeholder="Miejsce" ${ro || sro ? 'readonly' : ''}>
             <select data-lf="remindBefore" ${ro || sro ? 'disabled' : ''}>${optList(MEET_REMIND, l.remindBefore ?? 30)}</select>
             <a class="btn sm" href="/api/lists/${l.id}/ics">📅 Dodaj do kalendarza</a>
-          </div></details>${meetPeopleHtml(l)}` : ''}
+            ${VID.on && !ro && !sro ? `<label class="chk"><input type="checkbox" data-lvideo ${l.video ? 'checked' : ''}> 📹 wideorozmowa</label>` : ''}
+          </div></details>${l.video ? meetVideoHtml(l) : ''}${meetPeopleHtml(l)}` : ''}
       </div>
       ${l.notebook ? '' : `<span class="pill grey" data-lcount="${l.id}">${done}/${l.items.length}</span>`}
-      ${meet && !ro && !sro ? '<button class="icon-btn del" data-l="del-meeting" title="Usuń spotkanie">🗑</button>' : ''}
+      ${meet && !ro && !sro ? `<button class="icon-btn del" data-l="del-meeting" title="Usuń ${l.isEvent ? 'z kalendarza' : 'spotkanie'}">🗑</button>` : ''}
     </div>
     <div class="fs-body">
       ${l.notebook ? `<textarea class="nb-area big" data-lf="note" placeholder="Notatki…">${esc(l.note)}</textarea>` : `
@@ -638,18 +697,51 @@ function renderFull() {
 
 /* ---------- Zaproszenia na spotkania (wspólne wydarzenia) ---------- */
 /** pole „Zaproś osoby”: lista użytkowników z zaznaczaniem */
-function inviteFieldHtml(selected, open) {
+function inviteFieldHtml(selected, open, { name = 'att', label = '👥 Zaproś osoby', hint = '– dostaną zaproszenie i przypomnienie o spotkaniu' } = {}) {
   const users = (S.cfg.users || []).filter((u) => u.id !== S.me.id);
   if (!users.length) return '';
   const sel = new Set(selected);
-  return `<details class="invite" ${open || sel.size ? 'open' : ''}><summary>👥 Zaproś osoby <span class="m small">– dostaną zaproszenie i przypomnienie o spotkaniu</span></summary>
+  return `<details class="invite" ${open || sel.size ? 'open' : ''}><summary>${label} <span class="m small">${hint}</span></summary>
     <input class="invite-q" placeholder="Szukaj osoby…" data-invite-q>
-    <div class="invite-list">${users.map((u) => `<label class="chk" data-invite-name="${esc(fold(u.name))}"><input type="checkbox" name="att" value="${u.id}" ${sel.has(u.id) ? 'checked' : ''}> ${avatar(u.id)} <span>${esc(u.name)}</span></label>`).join('')}</div></details>`;
+    <div class="invite-list">${users.map((u) => `<label class="chk" data-invite-name="${esc(fold(u.name))}"><input type="checkbox" name="${name}" value="${u.id}" ${sel.has(u.id) ? 'checked' : ''}> ${avatar(u.id)} <span>${esc(u.name)}</span></label>`).join('')}</div></details>`;
 }
+const TASK_PEOPLE = { name: 'tp', label: '👥 Oznacz osoby', hint: '– tylko one (i Ty) zobaczą to zadanie; dostaną powiadomienie i przypomnienie' };
+/** Zadania innych osób, w których mnie oznaczono (na stronie Zadania) */
+async function taggedTasksHtml() {
+  let rows = [];
+  try { rows = await api('/api/tagged-tasks'); } catch { return ''; }
+  S.tagged = rows;
+  if (!rows.length) return '';
+  const t = Date.now();
+  return `<div class="sec-h"><h3>👥 Oznaczono Cię</h3><span class="m">Zadania innych osób, w których Cię oznaczono – możesz je odhaczyć</span></div>
+    <div class="win glass tagged-win"><ul class="tasks">${rows.map((i) => `<li class="${i.done ? 'done' : ''}" data-tagged="${i.id}">
+      <input type="checkbox" data-tg="done" ${i.done ? 'checked' : ''}><span class="tx">${esc(i.text)}</span>
+      <span class="tmeta">${avatar(i.ownerId)}<span class="m small">od ${esc(i.ownerName)}</span>${i.clientName ? `<span class="pill blue">👤 ${esc(i.clientName)}</span>` : ''}${i.dueAt ? `<span class="pill ${!i.done && i.dueAt < t ? 'red' : 'grey'}">📅 ${esc(fmtWhen(i.dueAt))}</span>` : ''}</span>
+      ${i.note ? `<div class="m small" style="flex-basis:100%;white-space:pre-wrap">${esc(i.note)}</div>` : ''}</li>`).join('')}</ul></div>`;
+}
+document.addEventListener('change', async (e) => {
+  const c = e.target.closest?.('[data-tg="done"]'); if (!c) return;
+  const id = Number(c.closest('[data-tagged]').dataset.tagged);
+  try { await api(`/api/list-items/${id}`, { method: 'PATCH', body: { done: c.checked } }); c.closest('li').classList.toggle('done', c.checked); toast(c.checked ? 'Odhaczone – autor zadania dostał informację' : 'Przywrócono'); } catch (er) { c.checked = !c.checked; toast(er.message, true); }
+});
 document.addEventListener('input', (e) => {
   if (!e.target.matches?.('[data-invite-q]')) return;
   const q = fold(e.target.value.trim());
   e.target.closest('.invite').querySelectorAll('[data-invite-name]').forEach((l) => { l.hidden = q && !l.dataset.inviteName.includes(q) && !l.querySelector('input').checked; });
+});
+/** pasek wideorozmowy: „Dołącz” + własne przypomnienie uczestnika */
+function meetVideoHtml(l) {
+  const soon = l.meetingAt && Date.now() > l.meetingAt - 15 * 60e3 && Date.now() < l.meetingAt + (l.durationMin || 60) * 60e3;
+  const can = l.myStatus !== 'declined';
+  return `<div class="vbar"><span>📹 <b>Wideorozmowa</b> <small class="m">${soon ? 'trwa albo zaraz się zaczyna' : 'link aktywny cały czas – można wejść wcześniej'}</small></span>
+    ${l.myStatus ? `<label class="vrem">⏰ Moje przypomnienie <select data-myremind="${l.id}">${optList([['', 'jak u organizatora'], ...MEET_REMIND.map(([v, t]) => [String(v), t])], l.myRemind === null || l.myRemind === undefined ? '' : String(l.myRemind))}</select></label>` : ''}
+    ${can ? `<button class="btn ${soon ? 'pri' : ''} vjoin" data-vjoin="${esc(l.videoRoom)}">📹 Dołącz${soon ? ' teraz' : ''}</button>` : ''}</div>`;
+}
+document.addEventListener('change', async (e) => {
+  const s = e.target.closest('[data-myremind]');
+  if (s) { try { await api(`/api/lists/${s.dataset.myremind}/my-remind`, { method: 'POST', body: { remindBefore: s.value === '' ? null : Number(s.value) } }); toast('Przypomnienie ustawione ⏰'); } catch (er) { toast(er.message, true); } return; }
+  const v = e.target.closest('[data-lvideo]');
+  if (v && S.fullData) { try { await api(`/api/lists/${S.fullData.id}`, { method: 'PATCH', body: { video: v.checked } }); S.fullData.video = v.checked; toast(v.checked ? 'Spotkanie jest teraz wideorozmową 📹' : 'Wyłączono wideorozmowę'); S.fullData = await api(`/api/lists/${S.fullData.id}`); renderFull(); S.listsAt = 0; } catch (er) { toast(er.message, true); v.checked = !v.checked; } }
 });
 /** uczestnicy w szczegółach spotkania + odpowiedź na zaproszenie */
 function meetPeopleHtml(l) {
@@ -660,7 +752,8 @@ function meetPeopleHtml(l) {
     <span class="mp-h">👥 Uczestnicy:</span>
     <span class="mp-chip org" title="organizator">${avatar(l.ownerId)} ${esc(l.owner || userName(l.ownerId))} <small>organizator</small></span>
     ${att.map((a) => `<span class="mp-chip ${a.status}" title="${esc(a.name)} – ${st[a.status][1]}">${st[a.status][0]} ${esc(a.name)}</span>`).join('')}
+    <button class="btn sm" data-mailref="meeting|${l.id}|${esc((l.title || 'Spotkanie') + (l.meetingAt ? ' · ' + fmtDT(l.meetingAt) : ''))}" data-mailto="${[l.ownerId, ...att.map((a) => a.userId)].filter((x) => x && x !== S.me.id).join(',')}">✉️ Napisz w tej sprawie</button>
     ${l.canSchedule !== false ? `<button class="btn sm" data-l="invite">${att.length ? '✎ Zmień' : '＋ Zaproś osoby'}</button>` : ''}
-    ${l.myStatus ? `<span class="mp-rsvp">${l.myStatus === 'invited' ? '<b>Zaproszenie:</b> ' : ''}<button class="btn sm ${l.myStatus === 'accepted' ? 'pri' : ''}" data-l="rsvp" data-v="accepted">✅ Będę</button><button class="btn sm ${l.myStatus === 'declined' ? 'danger' : ''}" data-l="rsvp" data-v="declined">❌ Nie będę</button></span>` : ''}
+    ${l.myStatus ? `<span class="mp-rsvp">${l.myStatus === 'invited' ? '<b>Zaproszenie:</b> ' : ''}<button class="btn sm ${l.myStatus === 'accepted' ? 'pri' : ''}" data-l="rsvp" data-v="accepted">✅ ${l.video ? 'Akceptuję' : 'Będę'}</button><button class="btn sm ${l.myStatus === 'declined' ? 'danger' : ''}" data-l="rsvp" data-v="declined">❌ ${l.video ? 'Odrzucam' : 'Nie będę'}</button></span>` : ''}
   </div>`;
 }

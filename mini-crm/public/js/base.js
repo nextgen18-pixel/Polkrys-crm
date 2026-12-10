@@ -225,11 +225,73 @@ function confirmDialog(text, okLabel = 'Usuń') {
 function promptDialog(title, label, value = '', { submit = 'Zapisz', multiline = false, mention = false } = {}) {
   return new Promise((resolve) => {
     const mt = mention ? ' data-mention' : '';
-    const m = modal(title, `<label class="field"><span>${esc(label)}</span>${multiline ? `<textarea name="v" rows="4"${mt}>${esc(value)}</textarea>` : `<input type="text" name="v" value="${esc(value)}"${mt}>`}</label>`,
+    const m = modal(title, `<label class="field"><span>${esc(label)}</span>${multiline ? `<textarea name="v" rows="${value.length > 300 ? 10 : 5}"${mt}>${esc(value)}</textarea>` : `<input type="text" name="v" value="${esc(value)}"${mt}>`}</label>${multiline ? `<div class="btn-row">${dictateBtn()}</div>` : ''}`,
       { submit, onSubmit: (fd) => resolve(String(fd.get('v') || '').trim()) });
     m.form.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => resolve(null)));
   });
 }
+
+/* ---------------- Dyktowanie głosowe (mowa → tekst) ----------------
+ * Przycisk 🎤 z data-dictate wpisuje do najbliższego pola tekstowego (w tym samym .note-add / oknie).
+ * Rozpoznawanie mowy przeglądarki (Chrome, Edge, Safari, Android); polskie słowa „kropka”, „przecinek”,
+ * „znak zapytania”, „wykrzyknik”, „nowa linia” zamieniane na znaki. */
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+const dictateBtn = (extra = '') => `<button type="button" class="btn sm dict-btn ${extra}" data-dictate title="Dyktuj głosowo – kliknij, mów, kliknij ponownie, aby zakończyć">🎤 <span>Dyktuj</span></button>`;
+let DICT = null; // { rec, btn, ta }
+function dictPunct(s) {
+  return s.replace(/\s*\b(kropka)\b/gi, '.').replace(/\s*\b(przecinek)\b/gi, ',').replace(/\s*\bznak zapytania\b/gi, '?')
+    .replace(/\s*\bwykrzyknik\b/gi, '!').replace(/\s*\bdwukropek\b/gi, ':').replace(/\s*\b(nowa linia|nowy wiersz|enter)\b\s*/gi, '\n');
+}
+function dictInsert(ta, text) {
+  text = dictPunct(text.trim());
+  if (!text) return;
+  const v = ta.value; const pos = ta.selectionStart ?? v.length; const before = v.slice(0, pos); const after = v.slice(pos);
+  const start = !before.trim() || /[.!?\n]\s*$/.test(before);
+  if (start) text = text.charAt(0).toUpperCase() + text.slice(1);
+  const sep = before && !/[\s\n]$/.test(before) && !/^[.,!?:]/.test(text) ? ' ' : '';
+  ta.value = before + sep + text + after;
+  const np = (before + sep + text).length; try { ta.setSelectionRange(np, np); } catch { /* */ }
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+}
+function dictStop() {
+  if (!DICT) return;
+  const d = DICT; DICT = null;
+  try { d.rec.stop(); } catch { /* */ }
+  d.btn.classList.remove('rec'); d.btn.querySelector('span').textContent = 'Dyktuj';
+  d.ta.closest('.note-add, .field, .modal')?.querySelector('.dict-live')?.remove();
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-dictate]');
+  if (!b) return;
+  e.preventDefault();
+  if (DICT) { const same = DICT.btn === b; dictStop(); if (same) return; }
+  const ta = b.closest('.note-add, .modal, .dict-wrap')?.querySelector('textarea');
+  if (!ta) return;
+  if (!SpeechRec) return toast(isIOS ? 'Tu dyktowanie nie działa – użyj mikrofonu 🎤 na klawiaturze iPhone’a (obok spacji).' : 'Ta przeglądarka nie obsługuje dyktowania – użyj Chrome / Edge albo mikrofonu na klawiaturze telefonu.', true);
+  const rec = new SpeechRec();
+  rec.lang = 'pl-PL'; rec.continuous = true; rec.interimResults = true;
+  const live = document.createElement('div'); live.className = 'dict-live m small'; live.textContent = '🎙 Słucham… mów teraz';
+  ta.insertAdjacentElement('afterend', live);
+  rec.onresult = (ev) => {
+    let interim = '';
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const res = ev.results[i];
+      if (res.isFinal) dictInsert(ta, res[0].transcript); else interim += res[0].transcript;
+    }
+    live.textContent = interim ? `🎙 ${interim}` : '🎙 Słucham…';
+  };
+  rec.onerror = (ev) => {
+    if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') toast('Brak zgody na mikrofon – zezwól w ustawieniach przeglądarki (ikona kłódki przy adresie).', true);
+    else if (ev.error === 'network') toast('Dyktowanie wymaga internetu (rozpoznawanie mowy działa w chmurze przeglądarki).', true);
+    else if (ev.error !== 'no-speech' && ev.error !== 'aborted') toast(`Dyktowanie: ${ev.error}`, true);
+  };
+  rec.onend = () => { if (DICT?.rec === rec) dictStop(); };
+  try { rec.start(); } catch (er) { live.remove(); return toast(er.message, true); }
+  DICT = { rec, btn: b, ta };
+  b.classList.add('rec'); b.querySelector('span').textContent = 'Zakończ';
+  if (document.activeElement !== ta) { const e2 = ta.value.length; ta.focus(); try { ta.setSelectionRange(e2, e2); } catch { /* */ } } // dopisuj na końcu
+});
+document.addEventListener('click', (e) => { if (DICT && e.target.closest('[data-close], .modal .actions .btn.pri, [data-a="note-add"]')) dictStop(); }, true);
 
 /* ---------------- Tryb aplikacji ---------------- */
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -357,20 +419,25 @@ async function boot() {
   renderShell();
   const params = new URLSearchParams(location.search);
   const sec = params.get('section');
-  const fromHash = location.hash.replace(/^#\/?/, '');
+  const [fromHash, , cardFromHash] = location.hash.replace(/^#\/?/, '').split('/');
   const first = S.cfg.sections[0]?.id;
-  go(S.cfg.sections.some((s) => s.id === sec) ? sec : S.cfg.sections.some((s) => s.id === fromHash) ? fromHash : (localStorage.getItem('crm_view') || first), true);
+  if (sec === '__admin' && S.me.isAdmin) S.adminTab = 'users'; // powiadomienie o prośbie o konto → od razu lista do zatwierdzenia
+  go(sec === '__admin' && S.me.isAdmin ? '__admin' : S.cfg.sections.some((s) => s.id === sec) ? sec : S.cfg.sections.some((s) => s.id === fromHash) ? fromHash : (localStorage.getItem('crm_view') || first), true);
   const cl = Number(params.get('client'));
   if (cl) openClient(cl);
+  else if (Number(cardFromHash) && S.view === fromHash) openClientCard(Number(cardFromHash), true);
   const mt = Number(params.get('meeting'));
   if (mt) openMeeting(mt);
   const ch = Number(params.get('chat')); const cg = Number(params.get('chatgroup'));
   const cas = Number(params.get('as'));
   if (ch || cg) openChatWith(ch ? (cas ? { user: ch, as: cas } : { user: ch }) : { group: cg });
+  const vd = params.get('video');
+  if (vd && typeof vAsk === 'function') setTimeout(() => vAsk(vd, null), 400);
   const g = params.get('google');
   if (g) toast(g === 'ok' ? 'Połączono z Kalendarzem Google ✅' : 'Nie udało się połączyć z Google', g !== 'ok');
   if (params.get('security')) setTimeout(securityDialog, 300);
   if ([...params.keys()].length) history.replaceState(null, '', location.pathname + location.hash);
+  if (typeof vInit === 'function') vInit();
   registerSW();
   connectEvents();
   refreshUnread();
@@ -419,6 +486,7 @@ function themeDialog() {
 }
 /* ikony konturowe do menu (widoczne w nowych motywach; w „Klasycznym” zostają emoji) */
 document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="ti-projects" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/></symbol>
  <symbol id="ti-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></symbol>
  <symbol id="ti-team" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.4 3.3-5.5 6.5-5.5s5.9 2.1 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c2 .7 3.2 2.5 3.5 5.2"/></symbol>
  <symbol id="ti-clients" viewBox="0 0 24 24"><rect x="4" y="3" width="11" height="18"/><path d="M15 9h5v12h-5M8 7h3M8 11h3M8 15h3M3 21h18"/></symbol>
@@ -433,6 +501,7 @@ document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="
  <symbol id="ti-routes" viewBox="0 0 24 24"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h8.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H16"/></symbol>
  <symbol id="ti-complaints" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.01"/></symbol>
  <symbol id="ti-files" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v12H3z"/></symbol>
+ <symbol id="ti-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></symbol>
  <symbol id="ti-chat" viewBox="0 0 24 24"><path d="M4 4h16v12H9l-5 4z"/><path d="M8 9h8M8 12h5"/></symbol>
  <symbol id="ti-meet" viewBox="0 0 24 24"><path d="M4 5h11v8H8l-4 3z"/><path d="M15 9h5v8l-3-2.5h-6V13"/></symbol>
  <symbol id="ti-admin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
@@ -507,14 +576,15 @@ new MutationObserver((ms) => {
   for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) iconize(n); else if (n.nodeType === 3 && n.parentElement?.matches?.(EI_SEL)) { delete n.parentElement.dataset.ei; iconizeEl(n.parentElement); }
 }).observe(document.body, { childList: true, subtree: true });
 function navSvg(s) {
-  const ids = ['dashboard', 'team', 'clients', 'leads', 'offers', 'calendar', 'tasks', 'pubboard', 'board', 'routes', 'complaints', 'files', 'chat', 'admin'];
+  const ids = ['dashboard', 'team', 'clients', 'leads', 'offers', 'calendar', 'tasks', 'projects', 'pubboard', 'board', 'routes', 'complaints', 'files', 'chat', 'mail', 'admin'];
   const k = s.type === 'clientlist' ? (s.filter?.country ? 'globe' : 'list') : ids.includes(s.type) ? s.type : 'list';
   return `<svg class="ics" aria-hidden="true"><use href="#ti-${k}"/></svg>`;
 }
 
 /* ---------------- Szkielet: menu boczne + górny pasek ---------------- */
-function sectionById(id) { return S.cfg.sections.find((s) => s.id === id); }
+function sectionById(id) { return S.cfg.sections.find((s) => s.id === id) || (id === '__chat' ? { id: '__chat', type: 'chat', name: 'Czat', level: 'full' } : id === '__mail' ? { id: '__mail', type: 'mail', name: 'Wiadomości', level: 'full' } : undefined); }
 function renderShell() {
+  const sideTop = document.querySelector('.side')?.scrollTop || 0; // przewinięcie menu zostaje po odświeżeniu
   $app.innerHTML = `
     <div class="shell ${S.sideOpen ? 'side-open' : ''}">
       <div class="side-scrim" data-act="side-close"></div>
@@ -523,7 +593,7 @@ function renderShell() {
         <div class="navg">Główne</div>
         <nav class="nav" id="nav"></nav>
         <button class="nav-add" data-act="add-section">＋ Dodaj sekcję</button>
-        ${S.me.isAdmin ? '<div class="navg">Zarządzanie</div><nav class="nav"><a data-sec="__admin" href="#/__admin"><span class="ic">⚙</span>' + navSvg({ type: 'admin' }) + '<span class="nm">Administracja</span></a></nav>' : ''}
+        ${S.me.isAdmin ? '<div class="navg">Zarządzanie</div><nav class="nav"><a data-sec="__admin" href="#/__admin"><span class="ic">⚙</span>' + navSvg({ type: 'admin' }) + '<span class="nm">Administracja</span><span class="cnt red" id="adm-pend" title="Prośby o nowe konto – Administracja → Użytkownicy"' + (S.me.pendingUsers ? '' : ' hidden') + '>' + (S.me.pendingUsers || '') + '</span></a></nav>' : ''}
         <div class="side-bottom">
           <button class="me" data-act="me-menu">${avatar(S.me.id, false, 'on')}<span><b>${esc(S.me.name)}</b><small>${esc(ROLE_NAMES[S.me.role] || '')}</small></span><span class="dots">⋯</span></button>
           <div class="menu" id="me-menu">
@@ -547,6 +617,7 @@ function renderShell() {
           <h1 id="view-title"></h1>
           <div class="search"><span>⌕</span><input type="search" id="gsearch" placeholder="Szukaj klienta, miasta, osoby…" autocomplete="off"></div>
           <button class="ibtn" data-act="bell" title="Zaległe"><span class="ic-emo">🔔</span><svg class="ics" aria-hidden="true"><use href="#ti-bell"/></svg><span class="bd" id="bell-bd" hidden></span></button>
+          <button class="ibtn chatbtn mailbtn" data-act="mail" title="Wiadomości – wewnętrzna skrzynka" aria-label="Wiadomości"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm1.4 2L12 12.2 19.6 7H4.4zM20 8.6l-7.4 5.1a1 1 0 0 1-1.2 0L4 8.6V17h16V8.6z" fill="currentColor"/></svg><span class="cb-l">Wiadomości</span><span class="bd red" id="mail-bd" hidden></span></button>
           <button class="ibtn chatbtn" data-act="chat" title="Czat – wiadomości" aria-label="Czat"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="currentColor"/><circle cx="8" cy="11" r="1.4" fill="#fff"/><circle cx="12" cy="11" r="1.4" fill="#fff"/><circle cx="16" cy="11" r="1.4" fill="#fff"/></svg><span class="cb-l">Czat</span><span class="bd red" id="chat-bd" hidden></span><span class="dot-on" id="online-bd" hidden></span></button>
         </header>
         <main id="view" class="view"></main>
@@ -563,6 +634,7 @@ function renderShell() {
       if (target) go(target.id);
     } else renderClientRowsOnly();
   });
+  if (sideTop) { const sd = document.querySelector('.side'); if (sd) sd.scrollTop = sideTop; }
   refreshBell();
 }
 function renderNav() {
@@ -572,8 +644,9 @@ function renderNav() {
     const cnt = navCount(s);
     return `<a data-sec="${esc(s.id)}" href="#/${esc(s.id)}" draggable="true" class="${S.view === s.id ? 'act' : ''}">
       <span class="grip">⋮⋮</span><span class="ic">${esc(s.icon || '•')}</span>${navSvg(s)}<span class="nm">${esc(s.name)}</span>${cnt}<button class="nav-edit" data-nav-edit="${esc(s.id)}" title="Zmień nazwę / usuń" aria-label="Edytuj pozycję menu">✎</button></a>`;
-  }).join('');
+  }).join('') + `<a data-sec="__mail" href="#/__mail" class="${S.view === '__mail' ? 'act' : ''}"><span class="grip"></span><span class="ic">✉️</span>${navSvg({ type: 'mail' })}<span class="nm">Wiadomości</span>${typeof M !== 'undefined' && M.unread ? `<span class="cnt red">${M.unread}</span>` : ''}</a>`;
   document.querySelectorAll('[data-sec="__admin"]').forEach((a) => a.classList.toggle('act', S.view === '__admin'));
+  const ap = document.getElementById('adm-pend'); if (ap) { ap.hidden = !S.me?.pendingUsers; ap.textContent = S.me?.pendingUsers || ''; }
 }
 function navCount(s) {
   if (['clients', 'leads', 'clientlist'].includes(s.type)) {
@@ -582,10 +655,13 @@ function navCount(s) {
   }
   if (s.type === 'dashboard' && S.overdueCount) return `<span class="cnt red">${S.overdueCount}</span>`;
   if (s.type === 'chat' && C.unread) return `<span class="cnt red">${C.unread}</span>`;
+  if (s.type === 'files' && S.newFiles) return `<span class="cnt red" title="Nowe udostępnione pliki">${S.newFiles}</span>`;
   return '';
 }
 async function refreshBell() {
   try {
+    if (S.cfg.sections.some((s) => s.type === 'files') && typeof refreshNewFiles === 'function') refreshNewFiles();
+    if (typeof refreshMailUnread === 'function') refreshMailUnread();
     if (!S.cfg.sections.some((s) => s.type === 'dashboard')) return;
     const d = await api('/api/dashboard?days=1');
     S.overdueCount = d.kpis.overdue;
@@ -600,6 +676,7 @@ function go(id, replace) {
   if (id !== '__admin' && !sectionById(id)) id = S.cfg.sections[0]?.id;
   if (id === '__admin' && !S.me.isAdmin) id = S.cfg.sections[0]?.id;
   flushSaves();
+  S.cardId = null; // wyjście z karty klienta
   if (id !== S.view && sectionById(id)?.type === 'calendar' && typeof calDefault === 'function') S.calFilter = calDefault(); // wejście do kalendarza → mój kalendarz
   S.view = id;
   S.sideOpen = false;
@@ -611,8 +688,9 @@ function go(id, replace) {
   renderView();
 }
 window.addEventListener('popstate', () => {
-  const id = location.hash.replace(/^#\/?/, '');
-  if (id && id !== S.view && (sectionById(id) || id === '__admin')) { S.view = id; renderNav(); renderView(); }
+  const [id, , card] = location.hash.replace(/^#\/?/, '').split('/');
+  const cardId = Number(card) || null;
+  if (id && (id !== S.view || cardId !== (S.cardId || null)) && (sectionById(id) || id === '__admin')) { S.view = id; S.cardId = cardId; renderNav(); renderView(); }
 });
 function setTitle(html, editable) {
   const t = document.getElementById('view-title');
@@ -633,18 +711,21 @@ async function renderView() {
   setTitle(esc(sec.name), sec.type !== 'admin');
   document.body.dataset.view = sec.type;
   try {
+    if (S.cardId && ['clients', 'leads', 'clientlist'].includes(sec.type)) return await renderClientCard(v, S.cardId);
     switch (sec.type) {
       case 'dashboard': return await renderDashboard(v, sec);
       case 'team': return await renderTeam(v, sec);
       case 'clients': case 'leads': case 'clientlist': return await renderClients(v, sec);
       case 'calendar': return await renderCalendar(v, sec);
       case 'tasks': case 'board': return await renderTasks(v, sec);
+      case 'projects': return await renderProjects(v, sec);
       case 'pubboard': return await renderPubBoard(v, sec);
       case 'routes': return await renderRoutes(v, sec);
       case 'offers': return await renderOffers(v, sec);
       case 'complaints': return await renderComplaints(v, sec);
       case 'files': return await renderFiles(v, sec);
       case 'chat': return await renderChatPage(v, sec);
+      case 'mail': return await renderMail(v, sec);
       case 'admin': return await renderAdmin(v);
       default: v.innerHTML = '';
     }
@@ -667,7 +748,8 @@ document.addEventListener('click', async (e) => {
   else if (act === 'side-close') { S.sideOpen = false; document.querySelector('.shell').classList.remove('side-open'); }
   else if (act === 'me-menu') { e.stopPropagation(); document.getElementById('me-menu').classList.toggle('open'); }
   else if (act === 'bell') { const d = S.cfg.sections.find((s) => s.type === 'dashboard'); if (d) go(d.id); }
-  else if (act === 'chat') { const c = S.cfg.sections.find((s) => s.type === 'chat'); if (c) go(c.id); }
+  else if (act === 'mail') { M.open = null; go('__mail'); }
+  else if (act === 'chat') { const c = S.cfg.sections.find((s) => s.type === 'chat'); go(c ? c.id : '__chat'); } // czat działa także, gdy sekcji „Czat” nie ma w menu
   else if (act === 'add-section') addSectionDialog();
 });
 document.addEventListener('click', (e) => {

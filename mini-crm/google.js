@@ -3,6 +3,8 @@
  * Integracja z Kalendarzem Google
  *  1) OAuth2 + Google Calendar API: każde przypomnienie z CRM trafia jako wydarzenie
  *     do kalendarza Google osoby, która je utworzyła (dodanie / zmiana / usunięcie).
+ *     + w drugą stronę: wydarzenia dodane/zmienione/usunięte w Kalendarzu Google pojawiają się
+ *       jako spotkania w kalendarzu CRM (pobieranie przyrostowe co 3 min, syncToken).
  *  2) Kanał iCal (/ical/<token>.ics) – link do „subskrypcji” w Google/Apple/Outlook (bez konfiguracji API).
  */
 const crypto = require('crypto');
@@ -12,6 +14,8 @@ module.exports = function google({ app, db, auth, wrap, HttpError, now }) {
   const CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
   const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
   const configured = () => !!(CLIENT_ID && CLIENT_SECRET);
+  const APP_NAME = 'Polkrys CRM', MEET_KEY = 'polkrysMeetingId';
+  const api = {}; // zwracany obiekt; lists.js dopina onMeetingRemoved
   const baseUrl = (req) => PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
   const redirectUri = (req) => `${baseUrl(req)}/api/google/callback`;
 
@@ -29,12 +33,17 @@ module.exports = function google({ app, db, auth, wrap, HttpError, now }) {
   if (!rcols.includes('google_event_id')) db.exec('ALTER TABLE reminders ADD COLUMN google_event_id TEXT');
   if (!rcols.includes('google_user_id')) db.exec('ALTER TABLE reminders ADD COLUMN google_user_id INTEGER');
   const ucols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  const gcols = db.prepare('PRAGMA table_info(google_accounts)').all().map((c) => c.name);
+  if (!gcols.includes('sync_token')) db.exec('ALTER TABLE google_accounts ADD COLUMN sync_token TEXT');
+  if (!gcols.includes('pulled_at')) db.exec('ALTER TABLE google_accounts ADD COLUMN pulled_at INTEGER');
+  if (!gcols.includes('pull_from_google')) db.exec('ALTER TABLE google_accounts ADD COLUMN pull_from_google INTEGER NOT NULL DEFAULT 1');
   if (!ucols.includes('ical_token')) db.exec('ALTER TABLE users ADD COLUMN ical_token TEXT');
 
   /* ---------- OAuth ---------- */
   app.get('/api/google/status', auth, (req, res) => {
     const acc = db.prepare('SELECT connected_at FROM google_accounts WHERE user_id=?').get(req.user.id);
-    res.json({ configured: configured(), connected: !!acc, connectedAt: acc?.connected_at || null });
+    const a2 = acc && db.prepare('SELECT pulled_at, pull_from_google FROM google_accounts WHERE user_id=?').get(req.user.id);
+    res.json({ configured: configured(), connected: !!acc, connectedAt: acc?.connected_at || null, pull: a2 ? !!a2.pull_from_google : false, pulledAt: a2?.pulled_at || null });
   });
 
   app.get('/api/google/connect', auth, (req, res) => {
@@ -74,7 +83,7 @@ module.exports = function google({ app, db, auth, wrap, HttpError, now }) {
     db.prepare(`INSERT INTO google_accounts (user_id,refresh_token,access_token,expires_at,connected_at) VALUES (?,?,?,?,?)
       ON CONFLICT(user_id) DO UPDATE SET refresh_token=excluded.refresh_token, access_token=excluded.access_token, expires_at=excluded.expires_at, connected_at=excluded.connected_at`)
       .run(req.user.id, t.refresh_token, t.access_token, now() + (t.expires_in - 60) * 1000, now());
-    syncAllForUser(req.user.id).catch((e) => console.error('google sync', e.message));
+    syncAllForUser(req.user.id).then(() => pullUser(req.user.id)).catch((e) => console.error('google sync', e.message));
     res.redirect('/?google=ok');
   }));
 
@@ -84,13 +93,24 @@ module.exports = function google({ app, db, auth, wrap, HttpError, now }) {
       fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(acc.refresh_token)}`, { method: 'POST' }).catch(() => {});
       db.prepare('DELETE FROM google_accounts WHERE user_id=?').run(req.user.id);
       db.prepare('UPDATE reminders SET google_event_id=NULL, google_user_id=NULL WHERE google_user_id=?').run(req.user.id);
+      db.prepare('UPDATE lists SET google_event_id=NULL, google_user_id=NULL WHERE google_user_id=?').run(req.user.id);
     }
     res.json({ ok: true });
   }));
 
   app.post('/api/google/sync', auth, wrap(async (req, res) => {
     const n = await syncAllForUser(req.user.id);
-    res.json({ ok: true, synced: n });
+    const p1 = await pullUser(req.user.id).catch((e) => { console.error('google pull', e.message); return null; });
+    const p2 = await pullUser(req.user.id, true).catch((e) => { console.error('google pull', e.message); return null; });
+    const p = p1 || p2 ? ['added', 'updated', 'deleted'].reduce((o, k) => ({ ...o, [k]: (p1?.[k] || 0) + (p2?.[k] || 0) }), {}) : null;
+    res.json({ ok: true, synced: n, pulled: p });
+  }));
+  /** Włącz / wyłącz pobieranie wydarzeń z Google do CRM */
+  app.post('/api/google/pull', auth, wrap(async (req, res) => {
+    const on = req.body?.on ? 1 : 0;
+    db.prepare('UPDATE google_accounts SET pull_from_google=?, sync_token=CASE WHEN ? THEN sync_token ELSE NULL END WHERE user_id=?').run(on, on, req.user.id);
+    const p = on ? await pullUser(req.user.id, true).catch((e) => { console.error('google pull', e.message); return null; }) : null;
+    res.json({ ok: true, pulled: p });
   }));
 
   async function accessToken(userId) {
@@ -174,6 +194,15 @@ module.exports = function google({ app, db, auth, wrap, HttpError, now }) {
     const start = m.meeting_at || m.created_at;
     const end = start + (m.duration_min || 60) * 60e3;
     const link = PUBLIC_URL ? `\n${PUBLIC_URL}/?ws=${m.owner_id}&meeting=${m.id}` : '';
+    if (m.is_event) {
+      return {
+        summary: m.title, location: m.location || undefined,
+        description: `Z kalendarza ${APP_NAME}${link}`,
+        start: { dateTime: new Date(start).toISOString() }, end: { dateTime: new Date(end).toISOString() },
+        reminders: m.remind_before > 0 ? { useDefault: false, overrides: [{ method: 'popup', minutes: m.remind_before }] } : { useDefault: true },
+        extendedProperties: { private: { [MEET_KEY]: String(m.id) } },
+      };
+    }
     return {
       summary: `🤝 ${m.title}`,
       location: m.location || m.client_address || undefined,
@@ -190,6 +219,15 @@ module.exports = function google({ app, db, auth, wrap, HttpError, now }) {
     if (!m) return;
     const userId = m.google_user_id || m.created_by;
     if (!userId || !db.prepare('SELECT 1 FROM google_accounts WHERE user_id=?').get(userId)) return;
+    if (m.google_origin && m.google_event_id) {
+      // wydarzenie założone w Google – zmieniamy tylko termin, tytuł i miejsce (opis i goście w Google zostają)
+      const start = m.meeting_at || m.created_at;
+      await gcal(userId, 'PATCH', `/${encodeURIComponent(m.google_event_id)}`, {
+        summary: m.title, location: m.location || '',
+        ...(m.all_day ? {} : { start: { dateTime: new Date(start).toISOString() }, end: { dateTime: new Date(start + (m.duration_min || 60) * 60e3).toISOString() } }),
+      });
+      return;
+    }
     const body = meetingBody(m);
     try {
       if (m.google_event_id) { await gcal(userId, 'PUT', `/${encodeURIComponent(m.google_event_id)}`, body); return; }
@@ -210,6 +248,132 @@ module.exports = function google({ app, db, auth, wrap, HttpError, now }) {
     for (const { id } of ms) { await syncMeeting(id); n++; }
     return n;
   }
+
+  /* ---------- Google → CRM: pobieranie wydarzeń ---------- */
+  let colsOk = false;
+  function ensureCols() {
+    if (colsOk) return true;
+    const cols = db.prepare('PRAGMA table_info(lists)').all().map((c) => c.name);
+    if (!cols.includes('google_event_id') || !cols.includes('is_event')) return false; // tabela spotkań jeszcze nie gotowa
+    if (!cols.includes('google_origin')) db.exec('ALTER TABLE lists ADD COLUMN google_origin INTEGER NOT NULL DEFAULT 0');
+    if (!cols.includes('all_day')) db.exec('ALTER TABLE lists ADD COLUMN all_day INTEGER NOT NULL DEFAULT 0');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_lists_gevent ON lists(google_user_id, google_event_id)');
+    db.exec('UPDATE lists SET is_event=1 WHERE google_origin=1 AND is_event=0'); // z Google = wydarzenie, nie spotkanie
+    return (colsOk = true);
+  }
+  ensureCols();
+  /** Północ danego dnia (RRRR-MM-DD) w czasie polskim, w ms */
+  function plMidnight(d) {
+    const [y, mo, da] = d.split('-').map(Number);
+    const utc = Date.UTC(y, mo - 1, da);
+    const pl = new Date(new Date(utc).toLocaleString('en-US', { timeZone: 'Europe/Warsaw' }));
+    const asUtc = new Date(new Date(utc).toLocaleString('en-US', { timeZone: 'UTC' }));
+    return utc - (pl - asUtc);
+  }
+  const isCrmEvent = (ev) => Object.keys(ev.extendedProperties?.private || {}).some((k) => /MeetingId$|ReminderId$/.test(k));
+  function evTimes(ev) {
+    if (ev.start?.dateTime) {
+      const s = Date.parse(ev.start.dateTime), e = Date.parse(ev.end?.dateTime || ev.start.dateTime);
+      return { at: s, dur: Math.min(24 * 60, Math.max(5, Math.round((e - s) / 60e3) || 60)), allDay: 0 };
+    }
+    if (ev.start?.date) {
+      const s = plMidnight(ev.start.date), e = ev.end?.date ? plMidnight(ev.end.date) : s + 864e5;
+      return { at: s, dur: Math.min(24 * 60, Math.max(5, Math.round((e - s) / 60e3))), allDay: 1 };
+    }
+    return null;
+  }
+  /** Zastosuj jedno wydarzenie z Google; zwraca 'add' | 'upd' | 'del' | null */
+  function applyEvent(userId, ev) {
+    const row = db.prepare("SELECT * FROM lists WHERE kind='meeting' AND google_user_id=? AND google_event_id=?").get(userId, ev.id);
+    if (ev.status === 'cancelled') {
+      // usunięte w Google = usuwamy też w CRM (wydarzenia z Google, spotkania i przypomnienia z CRM)
+      if (row) {
+        if (!row.google_origin) try { api.onMeetingRemoved?.(row); } catch (e) { console.error('google onMeetingRemoved', e.message); }
+        db.prepare('DELETE FROM lists WHERE id=?').run(row.id);
+        return 'del';
+      }
+      const rem = db.prepare('SELECT id FROM reminders WHERE google_user_id=? AND google_event_id=?').get(userId, ev.id);
+      if (rem) { db.prepare('DELETE FROM reminders WHERE id=?').run(rem.id); return 'del'; }
+      return null;
+    }
+    if (!row && (isCrmEvent(ev) || db.prepare('SELECT 1 FROM reminders WHERE google_event_id=?').get(ev.id))) return null; // nasze wydarzenie (np. z drugiego CRM)
+    const tm = evTimes(ev);
+    if (!tm) return null;
+    const title = String(ev.summary || '(bez tytułu)').replace(/^🤝\s*/, '').slice(0, 200).trim() || '(bez tytułu)';
+    const loc = String(ev.location || '').slice(0, 300);
+    const t = now();
+    if (row) {
+      if (row.title === title && row.meeting_at === tm.at && row.duration_min === tm.dur && row.location === loc) return null;
+      const moved = row.meeting_at !== tm.at;
+      db.prepare('UPDATE lists SET title=?, meeting_at=?, duration_min=?, location=?, all_day=?, updated_at=?' + (moved ? ', remind_sent=?, start_sent=0' : '') + ' WHERE id=?')
+        .run(...[title, tm.at, tm.dur, loc, tm.allDay, t, ...(moved ? [tm.at <= t ? 1 : 0] : []), row.id]);
+      return 'upd';
+    }
+    // tylko bieżące i przyszłe (do 7 dni wstecz) – bez zaśmiecania starą historią;
+    // wydarzenia cykliczne (np. co tydzień bez końca) – kolejne wystąpienia na rok do przodu
+    if (tm.at + tm.dur * 60e3 < t - 7 * 864e5) return null;
+    if (ev.recurringEventId && tm.at > t + 366 * 864e5) return null;
+    db.prepare(`INSERT INTO lists (owner_id,kind,client_id,title,meeting_at,duration_min,location,remind_before,remind_sent,created_by,created_at,updated_at,google_event_id,google_user_id,google_origin,all_day,is_event)
+      VALUES (?,'meeting',NULL,?,?,?,?,0,?,?,?,?,?,?,1,?,1)`)
+      .run(userId, title, tm.at, tm.dur, loc, tm.at <= t ? 1 : 0, userId, t, t, ev.id, userId, tm.allDay);
+    return 'add';
+  }
+  const pulling = new Set();
+  /** full=true: pełne pobranie wszystkich bieżących i przyszłych wydarzeń + usunięcie z CRM tych, których w Google już nie ma */
+  async function pullUser(userId, full = false) {
+    if (!configured() || !ensureCols() || pulling.has(userId)) return null;
+    const acc = db.prepare('SELECT * FROM google_accounts WHERE user_id=?').get(userId);
+    if (!acc || !acc.pull_from_google) return null;
+    pulling.add(userId);
+    const res = { added: 0, updated: 0, deleted: 0 };
+    try {
+      let token = full ? null : acc.sync_token, page = null, next = null;
+      const seen = new Set();
+      for (let i = 0; i < 40; i++) {
+        const q = new URLSearchParams({ singleEvents: 'true', showDeleted: 'true', maxResults: '250' });
+        if (token) q.set('syncToken', token); else q.set('timeMin', new Date(now() - 7 * 864e5).toISOString());
+        if (page) q.set('pageToken', page);
+        let data;
+        try { data = await gcal(userId, 'GET', `?${q}`); } catch (e) {
+          if (e.status === 410 && token) { token = null; page = null; continue; } // token wygasł – pełna synchronizacja od nowa
+          throw e;
+        }
+        if (!data) break;
+        db.transaction(() => (data.items || []).forEach((ev) => {
+          if (!token && ev.status !== 'cancelled') seen.add(ev.id);
+          const r = applyEvent(userId, ev);
+          if (r === 'add') res.added++; else if (r === 'upd') res.updated++; else if (r === 'del') res.deleted++;
+        }))();
+        if (data.nextPageToken) { page = data.nextPageToken; continue; }
+        next = data.nextSyncToken || null;
+        break;
+      }
+      if (!token && next) {
+        // pełne pobranie zakończone: wydarzenia z Google, których już tam nie ma, znikają z CRM
+        // (z Google: od 7 dni wstecz; założone w CRM: tylko przyszłe, które na pewno były w pobranym zakresie)
+        const t0 = now();
+        const gone = db.prepare("SELECT * FROM lists WHERE kind='meeting' AND google_user_id=? AND google_event_id IS NOT NULL AND meeting_at>? AND (google_origin=1 OR (meeting_at>? AND updated_at<?))")
+          .all(userId, t0 - 7 * 864e5, t0, t0 - 60e3).filter((l) => !seen.has(l.google_event_id));
+        gone.forEach((l) => {
+          if (!l.google_origin) try { api.onMeetingRemoved?.(l); } catch (e) { console.error('google onMeetingRemoved', e.message); }
+          db.prepare('DELETE FROM lists WHERE id=?').run(l.id);
+        });
+        const goneR = db.prepare('SELECT id, google_event_id FROM reminders WHERE google_user_id=? AND google_event_id IS NOT NULL AND remind_at>? AND created_at<?')
+          .all(userId, t0, t0 - 60e3).filter((x) => !seen.has(x.google_event_id));
+        goneR.forEach((x) => db.prepare('DELETE FROM reminders WHERE id=?').run(x.id));
+        res.deleted += gone.length + goneR.length;
+      }
+      db.prepare('UPDATE google_accounts SET sync_token=?, pulled_at=? WHERE user_id=?').run(next, now(), userId);
+    } finally { pulling.delete(userId); }
+    return res;
+  }
+  async function pullAll() {
+    if (!configured()) return;
+    for (const { user_id } of db.prepare('SELECT user_id FROM google_accounts WHERE pull_from_google=1').all()) {
+      await pullUser(user_id).catch((e) => console.error('google pull', user_id, e.message));
+    }
+  }
+  if (configured()) { setTimeout(pullAll, 20e3); setInterval(pullAll, 3 * 60e3).unref?.(); }
 
   /* ---------- Kanał iCal (subskrypcja) ---------- */
   app.get('/api/ical', auth, (req, res) => {
@@ -281,5 +445,6 @@ module.exports = function google({ app, db, auth, wrap, HttpError, now }) {
     return m ? buildIcs([meetingEvent(m, host)], m.title) : null;
   }
 
-  return { syncReminder, deleteReminder, syncMeeting, deleteMeeting, meetingIcs, configured };
+  Object.assign(api, { syncReminder, deleteReminder, syncMeeting, deleteMeeting, meetingIcs, configured });
+  return api;
 };

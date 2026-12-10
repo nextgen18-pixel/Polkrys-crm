@@ -20,3 +20,21 @@
 	}
 	reverse_proxy panel-centralny:3000
 }
+
+# Wideorozmowy (własny serwer Jitsi, folder wideo/) – np. wideo.polkrys-crm.pl
+{$VIDEO_DOMAIN} {
+	# rozmowa wyświetla się w okienku w CRM-ach i panelu – zezwalamy tylko naszym domenom
+	reverse_proxy wideo-web:8000 {
+		header_down -X-Frame-Options
+		header_down Content-Security-Policy "frame-ancestors 'self' https://polkrys-crm.pl https://*.polkrys-crm.pl https://rtm-crm.pl https://*.rtm-crm.pl"
+	}
+}
+
+# Adresy z „www” – przekierowanie na adres bez www (certyfikat tworzy się sam)
+www.{$POLKRYS_DOMAIN} {
+	redir https://{$POLKRYS_DOMAIN}{uri} permanent
+}
+
+www.{$RTM_DOMAIN} {
+	redir https://{$RTM_DOMAIN}{uri} permanent
+}

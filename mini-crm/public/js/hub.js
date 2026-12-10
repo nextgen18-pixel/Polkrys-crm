@@ -73,36 +73,40 @@ document.addEventListener('click', async (e) => {
 async function hubDash() {
   const box = document.getElementById('hub-cards'); if (!box) return;
   let d;
-  try { d = await api('/api/hub-me'); } catch { return; }
+  try { d = await api('/api/hub-me'); } catch { box.innerHTML = await regBanner(); return; }
   S.hubMe = d;
   await hubAbsLoad();
-  const who = esc(d.hubName);
+  // od kogo: jedna osoba z panelu → jej imię, kilka osób → „kierownictwa” i imię przy każdej pozycji
+  const whoOf = (list) => { const n = [...new Set(list.map((x) => x.from || d.hubName))]; return n.length === 1 ? esc(n[0]) : 'kierownictwa'; };
+  const many = (list) => new Set(list.map((x) => x.from || d.hubName)).size > 1;
+  const reqMany = many(d.requests); const taskMany = many(d.tasks);
+  const who = whoOf(d.requests);
   const banner = d.unacked.map((n) => `<div class="hub-ann card"><div class="grow"><b>📢 ${esc(n.title || 'Ogłoszenie')}</b> <small class="m">· ${esc(n.author)} · ${fmtDate(n.at)}</small><div>${noteRich(n.body)}</div></div>
     <button class="btn pri" data-hub-ack="${n.id}">✓ Przeczytałem</button></div>`).join('');
   const away = d.away.filter((a) => a.from <= d.today).map((a) => `<div class="hub-ann card abs-b"><b>${ABS_T[a.type] || 'Nieobecność'}</b> do ${dmy(a.to)}. Kalendarz w tych dniach jest wygaszony, nikt nie umówi Ci spotkania. <button class="btn sm" data-m-away>Zmień</button></div>`).join('');
   const when = (q) => (q.mode === 'range' ? `${dayName(q.d1)} – ${dayName(q.d2)} <span class="m">(wybierz dzień)</span>` : `${dayName(q.d1)}${q.time ? ', ' + q.time : ''}`);
   const reqs = d.requests.map((q) => {
     const open = q.status === 'pending';
-    const st = { pending: '', counter: `<span class="pill orange">zaproponowano ${dayName(q.finDay)} ${q.finTime || ''} · czeka na ${who}</span>`, accepted: `<span class="pill green">✓ ${dayName(q.finDay)} ${q.finTime || ''}</span>`, declined: '<span class="pill grey">odrzucono</span>', cancelled: '<span class="pill grey">odwołana</span>' }[q.status] || '';
-    return `<div class="hub-req ${open ? '' : 'faded'}" data-hreq="${q.id}"><div><b>${esc(q.kindName)}</b> · ${when(q)} ${st}</div>
+    const st = { pending: '', counter: `<span class="pill orange">zaproponowano ${dayName(q.finDay)} ${q.finTime || ''} · czeka na ${esc(q.from || d.hubName)}</span>`, accepted: `<span class="pill green">✓ ${dayName(q.finDay)} ${q.finTime || ''}</span>`, declined: '<span class="pill grey">odrzucono</span>', cancelled: '<span class="pill grey">odwołana</span>' }[q.status] || '';
+    return `<div class="hub-req ${open ? '' : 'faded'}" data-hreq="${q.id}"><div><b>${esc(q.kindName)}</b> · ${when(q)} ${st}</div>${reqMany ? `<div class="m small">od: ${esc(q.from || d.hubName)}</div>` : ''}
       ${q.client ? `<div>👤 ${esc(q.client)}</div>` : ''}${q.note ? `<div class="m">„${esc(q.note)}”</div>` : ''}
-      ${open ? `<div class="btn-row"><button class="btn sm pri" data-hreq-a="accept">✓ ${q.mode === 'range' ? 'Wybieram dzień' : 'Akceptuję'}</button><button class="btn sm" data-hreq-a="counter">↔ Proponuję inny termin</button><button class="btn sm" data-hreq-a="decline">✕ Nie mogę</button></div>` : ''}</div>`;
+      ${open ? `<div class="btn-row"><button class="btn sm pri" data-hreq-a="accept">✓ ${q.mode === 'range' ? 'Wybieram dzień' : 'Akceptuję'}</button><button class="btn sm" data-hreq-a="counter">↔ Proponuję inny termin</button><button class="btn sm" data-hreq-a="decline">✕ Nie mogę</button></div>` : ''}<div class="btn-row"><button class="btn sm" data-mailref="request|${q.id}|${esc(q.kindName + ' · ' + (q.mode === 'range' ? dayName(q.d1) + ' – ' + dayName(q.d2) : dayName(q.d1) + (q.time ? ', ' + q.time : '')) + (q.client ? ' · ' + q.client : ''))}" data-mailto="${q.fromId || ''}">✉️ Napisz w tej sprawie</button></div></div>`;
   }).join('');
   const tasks = d.tasks.map((tk) => {
     const n = tk.items.filter((i) => i.doneAt).length; const od = !tk.doneAt && tk.due && tk.due < d.today;
-    return `<div class="hub-task ${tk.doneAt ? 'faded' : ''}"><div class="hub-th"><b>${esc(tk.title)}</b>${tk.due ? ` <span class="pill ${od ? 'red' : 'blue'}">do ${dayName(tk.due)}</span>` : ''} <span class="m">${n}/${tk.items.length}</span></div>
+    return `<div class="hub-task ${tk.doneAt ? 'faded' : ''}" data-htask="${tk.id}"><div class="hub-th"><b>${esc(tk.title)}</b>${tk.due ? ` <span class="pill ${od ? 'red' : 'blue'}">do ${dayName(tk.due)}</span>` : ''} <span class="m">${n}/${tk.items.length}</span>${taskMany ? ` <span class="m small">· od: ${esc(tk.from || d.hubName)}</span>` : ''}</div>
       ${tk.note ? `<div class="m small">${esc(tk.note)}</div>` : ''}
-      <div class="hub-items">${tk.items.map((i) => `<label class="chk"><input type="checkbox" data-hti="${i.id}" ${i.doneAt ? 'checked' : ''}> <span>${esc(i.text)}</span></label>`).join('')}</div></div>`;
+      <div class="hub-items">${tk.items.map((i) => `<label class="chk"><input type="checkbox" data-hti="${i.id}" ${i.doneAt ? 'checked' : ''}> <span>${esc(i.text)}</span></label>`).join('')}</div><div class="btn-row"><button class="btn sm" data-mailref="task|${tk.id}|${esc(tk.title)}" data-mailto="${tk.fromId || ''}">✉️ Napisz w tej sprawie</button></div></div>`;
   }).join('');
   const goal = (g) => { const p = g.target ? Math.min(100, Math.round((g.current / g.target) * 100)) : 0;
     return `<div class="hub-goal"><div><b>${esc(g.title)}</b> <span class="m">${g.target ? `${+g.current.toFixed(1)} / ${+g.target} ${esc(g.unit)}` : ''}${g.due ? ` · do ${dmy(g.due)}` : ''}</span></div><span class="prog wide"><i style="width:${p}%"></i></span></div>`; };
   const team = d.goals.filter((g) => g.scope === 'team'); const mine = d.goals.filter((g) => g.scope === 'user');
   const cards = [
     d.requests.length ? `<div class="card glass hub-c"><div class="ch"><h3>📅 Do akceptacji · ${who}</h3><span class="pill ${d.requests.some((q) => q.status === 'pending') ? 'red' : 'grey'}">${d.requests.filter((q) => q.status === 'pending').length}</span></div><div class="dcol-b">${reqs}</div></div>` : '',
-    d.tasks.length ? `<div class="card glass hub-c"><div class="ch"><h3>✓ Zadania od ${who}</h3><span class="pill blue">${d.tasks.filter((x) => !x.doneAt).length}</span></div><div class="dcol-b">${tasks}</div></div>` : '',
+    d.tasks.length ? `<div class="card glass hub-c"><div class="ch"><h3>✓ Zadania od ${whoOf(d.tasks)}</h3><span class="pill blue">${d.tasks.filter((x) => !x.doneAt).length}</span></div><div class="dcol-b">${tasks}</div></div>` : '',
     d.goals.length ? `<div class="card glass hub-c"><div class="ch"><h3>🎯 Moje cele</h3></div><div class="dcol-b">${mine.length ? `<h4 class="hub-sub">Moje</h4>${mine.map(goal).join('')}` : ''}${team.length ? `<h4 class="hub-sub">Cały zespół</h4>${team.map(goal).join('')}` : ''}</div></div>` : '',
   ].filter(Boolean).join('');
-  box.innerHTML = away + banner + (cards ? `<div class="hub-cards">${cards}</div>` : '');
+  box.innerHTML = (await regBanner()) + away + banner + (cards ? `<div class="hub-cards">${cards}</div>` : '');
 }
 function hubReqDialog(q, act) {
   const t = hubDay(new Date());
@@ -158,3 +162,20 @@ document.addEventListener('change', async (e) => {
 });
 // odśwież nieobecności przy starcie
 setTimeout(() => { if (S.me) hubAbsLoad(true); }, 1500);
+
+/* ---------- prośby o nowe konto: baner dla administratora, dopóki ich nie obsłuży ---------- */
+async function regBanner() {
+  if (!S.me?.isAdmin) return '';
+  let l = [];
+  try { l = await api('/api/pending-users'); } catch { return ''; }
+  S.me.pendingUsers = l.length; renderNav?.();
+  if (!l.length) return '';
+  const ago = (ms) => { const h = Math.floor((Date.now() - ms) / 3600e3); return h < 1 ? 'przed chwilą' : h < 24 ? `od ${h} godz.` : `od ${Math.floor(h / 24)} dni`; };
+  return `<div class="hub-ann card reg-b"><div class="grow"><b>⏳ ${l.length === 1 ? 'Prośba o nowe konto czeka' : `${l.length} prośby o nowe konto czekają`} na Twoją decyzję</b>
+    <div>${l.map((u) => `${esc(u.name)} <small class="m">(${esc(u.login)}${u.email ? ' · ' + esc(u.email) : ''}, ${ago(u.createdAt)})</small>`).join('<br>')}</div>
+    <small class="m">Dopóki nie zatwierdzisz albo nie odrzucisz, co kilka godzin dostaniesz przypomnienie.</small></div>
+    <button class="btn pri" data-reg-go>Zatwierdź / odrzuć</button></div>`;
+}
+document.addEventListener('click', (e) => { if (e.target.closest('[data-reg-go]')) { S.adminTab = 'users'; go('__admin'); } });
+// licznik przy „Administracja” odświeża się co 5 minut (bez przeładowania strony)
+setInterval(() => { if (!S.me?.isAdmin) return; api('/api/pending-users').then((l) => { if (S.me.pendingUsers !== l.length) { S.me.pendingUsers = l.length; renderNav(); } }).catch(() => {}); }, 5 * 60e3);

@@ -1,0 +1,83 @@
+SERWER WIDEO (Jitsi) – Polkrys CRM, RTM CRM i panel centralny
+================================================================
+
+Co to jest: własny serwer wideorozmów na Twoim VPS pod adresem https://wideo.polkrys-crm.pl.
+Wejść do rozmowy można tylko z CRM-u albo z panelu, bo każdy link jest podpisanym biletem ważnym 8 godzin.
+Obcy z internetu nie wejdzie. Rozmowy idą tylko przez Twój serwer.
+
+Zawartość folderu:
+  docker-compose.yml           oficjalny plik Jitsi (nie zmieniać)
+  docker-compose.override.yml  nasze ustawienia: sieć bramy Caddy i tła
+  .env.example                 wzór ustawień (bez haseł)
+  gen-passwords.sh             wpisuje hasła wewnętrzne do .env
+  tla/                         6 teł „pokoje biznesowe” + branding.json
+                               (rozmycie tła jest wbudowane w Jitsi)
+
+KROK 1. DNS (raz)
+  W panelu domeny polkrys-crm.pl dodaj rekord:
+    typ A,  nazwa: wideo,  wartość: 178.250.46.95
+  Sprawdzenie (po kilku minutach):  ping wideo.polkrys-crm.pl
+
+KROK 2. Otwórz port UDP 10000 (obraz i dźwięk)
+  a) W panelu dostawcy VPS (jeśli ma zaporę): dodaj regułę „UDP 10000, przychodzące”.
+  b) Na serwerze:
+     firewalld:  firewall-cmd --permanent --add-port=10000/udp && firewall-cmd --reload
+     ufw:        ufw allow 10000/udp
+     (Sprawdź, której używasz: systemctl is-active firewalld ; ufw status)
+
+KROK 3. Wgraj folder i ustaw .env
+  Wgraj folder wideo/ na serwer jako /opt/wideo, potem:
+    cd /opt/wideo
+    cp .env.example .env
+    chmod +x gen-passwords.sh && ./gen-passwords.sh
+    openssl rand -hex 32          <- skopiuj wynik (to jest WSPÓLNY SEKRET)
+    nano .env                      <- wklej go w JWT_APP_SECRET=
+  Sekret jest tylko w plikach .env na serwerze. Nie wysyłaj go mailem ani na czacie.
+
+KROK 4. Uruchom serwer wideo
+    cd /opt/wideo
+    mkdir -p config && chown -R 1000:1000 config   <- Jitsi działa jako użytkownik 1000 (bez tego Prosody: „not writable”, w rozmowie „Nastąpiło rozłączenie”)
+    docker compose pull
+    docker compose up -d
+    docker compose ps              <- 4 kontenery: web, prosody, jicofo, jvb (Up)
+
+KROK 5. Brama Caddy (/opt/proxy)
+  W /opt/proxy/.env dopisz linię:
+    VIDEO_DOMAIN=wideo.polkrys-crm.pl
+  Podmień /opt/proxy/Caddyfile na nowy z paczki RTM (folder proxy/), potem:
+    cd /opt/proxy && docker compose up -d --force-recreate
+  Certyfikat HTTPS utworzy się sam w ciągu minuty.
+
+KROK 6. Włącz wideo w CRM-ach i panelu
+  W KAŻDYM z trzech plików .env:
+    /opt/polkrys-crm/.env,  /opt/rtm-crm/.env,  /opt/panel-centralny/.env
+  dopisz:
+    VIDEO_URL=https://wideo.polkrys-crm.pl
+    VIDEO_SECRET=<ten sam sekret co JWT_APP_SECRET z kroku 3>
+  i przeładuj każdą aplikację:  docker compose up -d --force-recreate
+  W CRM-ach i w panelu pojawią się przyciski „📹 Połącz wideo” i „📹 Zaplanuj wideorozmowę”.
+
+SPRAWDZENIE
+  https://wideo.polkrys-crm.pl/static/tla/branding.json  -> lista 6 teł
+  W CRM: Czat -> wybierz osobę -> „📹 Połącz wideo”. Otworzy się rozmowa, a druga osoba usłyszy dzwonek.
+  Brak obrazu lub dźwięku u rozmówcy z innej sieci = zamknięty port UDP 10000 (krok 2).
+
+TŁA
+  W rozmowie: „…” (więcej) -> „Wybierz tło”. Do wyboru:
+    rozmycie lekkie / mocne, 6 teł firmowych, albo własne zdjęcie z dysku.
+  Żeby dodać tło dla wszystkich:
+    1. Wgraj plik JPG 1920×1080 do /opt/wideo/tla/.
+    2. Dopisz jego adres w tla/branding.json.
+    3. Przeładuj:  docker compose up -d --force-recreate web
+
+WYGLĄD I PRYWATNOŚĆ ROZMÓW
+  custom-config.js            ustawienia rozmów: polski, tylko potrzebne przyciski, podgląd siebie,
+                              bez rozmów bezpośrednich (P2P) i bez zewnętrznych serwerów (STUN, statystyki)
+  custom-interface_config.js  wygląd: bez logo i napisów Jitsi, nazwa „Wideorozmowa”
+  W .env: ENABLE_P2P=false, P2P_STUN_SERVERS=, JVB_DISABLE_STUN=true
+  Po zmianie któregoś z tych plików:  cd /opt/wideo && docker compose up -d --force-recreate
+
+AKTUALIZACJA JITSI (rzadko, gdy dostaniesz nową paczkę)
+    cd /opt/wideo && docker compose pull && docker compose up -d
+
+ZASOBY: ok. 1–1,5 GB RAM w trakcie rozmów. Przy rozmowie 10-osobowej łącze serwera ok. 20–30 Mb/s.
