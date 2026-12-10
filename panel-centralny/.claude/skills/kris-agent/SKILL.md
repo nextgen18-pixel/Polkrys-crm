@@ -31,8 +31,12 @@ description: Plan budowy asystenta AI „Kris” dla Grupy Polkrys (Panel centra
   video_ring, login_events; widoki TEMP `lists`/`list_items` bez `todo`, `files` tylko `visibility='all'`; słowa `main`/`temp` zabronione w SQL.
 - Panel `agent.js`: `who` = {kind:'panel'|'crm', co, uid, name, level, view}; `mount('/api/agent', auth)` i `mount('/api/kris', extAuth)` (klucz POLKRYS_KEY/RTM_KEY → firma, IP prywatne, bez XFF).
   `KRIS` (AsyncLocalStorage) – każde `crm()` do firmy tej osoby dostaje `X-Kris-As`. Rozmowy: `agent_conv.ext_co/ext_uid`; dziennik `agent_log.who`.
-  Narzędzia: panel – wszystko; CRM full – odczyt obu CRM-ów + internet + leady (bez panel_data, Plików panelu, add_leads), akcje: add_client_note, send_chat (jako osoba), send_email (zawsze zatwierdzenie);
-  CRM basic – `crm_get` (clients, client, dashboard, calendar, my_lists, offers, offer, complaints, files – zwykłe API CRM jako osoba), `read_file`, `add_client_note`; prompt odmawia tematów spoza CRM.
+  Poziomy (decyzja klienta 10.12): brak / podstawowy / rozszerzony (klucz `full`).
+  Narzędzia: panel – wszystko; CRM rozszerzony – odczyt obu CRM-ów + internet + leady (bez panel_data, Plików panelu, add_leads) i rozmowa na każdy temat;
+  CRM podstawowy – `crm_get` (clients, client, dashboard, calendar, my_lists, offers, offer, complaints, files – zwykłe API CRM jako osoba), `read_file`, web_search/web_fetch,
+  social_search i leady (find_new_companies, find_tenders, google_places) – prompt: internet tylko do szukania/sprawdzania klientów i spraw sprzedaży, inne tematy – odmowa.
+  Akcje na obu poziomach (`CRM_ACTS`, w CRM-ie tej osoby, `X-Kris-As`): add_client (domyślnie lead, POST /clients + notatka), add_client_note, add_reminder (POST clients/:id/reminders),
+  add_meeting (POST ws/:id/meetings, przypomnienie 30 min), send_chat, send_email (zawsze zatwierdzenie). Ofert Kris nie zapisuje (treść + wyliczenia).
   Konto panelu „Tylko podgląd” (role view) – rozmowa bez akcji.
 - Front: ten sam `public/agent.js` + `agent.css` w panelu i w CRM-ach (`data-api="/api/kris" data-key="j"`, klasa `ag-crm` mapuje kolory motywu CRM). Treść powitania/podpowiedzi z `/status`.
 

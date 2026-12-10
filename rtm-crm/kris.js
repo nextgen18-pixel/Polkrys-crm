@@ -10,8 +10,10 @@
  *  Poziom dostępu (kolumna users.kris_level, ustawia administrator CRM-u w oknie asystenta → „👥 Dostęp”):
  *   ''    = domyślnie: administrator → full, pozostali → none
  *   none  = brak asystenta (przycisk ukryty)
- *   basic = tylko sprawy z CRM-u, tylko dane widoczne dla tej osoby, bez internetu
- *   full  = jak w panelu (oba CRM-y, pliki, internet), dla kierownictwa
+ *   basic = podstawowy: wszystko, co dotyczy pracy w CRM-ie i sprzedaży (dane widoczne dla tej osoby, dodawanie klientów,
+ *           notatki, przypomnienia, spotkania, oferty, e-maile); internet, media społecznościowe i nowe firmy/przetargi
+ *           tylko do tych spraw; inne tematy – odmowa
+ *   full  = rozszerzony: rozmowa na każdy temat + oba CRM-y, pliki, internet (dla kierownictwa)
  *
  *  API (sesja CRM):
  *   GET  /api/kris/access          (administrator) lista osób z poziomami
@@ -23,7 +25,7 @@
 const { Readable } = require('stream');
 
 const LEVELS = ['none', 'basic', 'full'];
-const NAMES = { none: 'Brak', basic: 'Podstawowy (tylko CRM)', full: 'Pełny' };
+const NAMES = { none: 'Brak', basic: 'Podstawowy (CRM i sprzedaż)', full: 'Rozszerzony (każdy temat)' };
 
 module.exports = function kris({ app, db, auth, wrap, HttpError, isAdmin }) {
   if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'kris_level')) db.exec("ALTER TABLE users ADD COLUMN kris_level TEXT NOT NULL DEFAULT ''");

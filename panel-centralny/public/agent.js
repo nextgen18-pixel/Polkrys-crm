@@ -175,8 +175,8 @@
     body().innerHTML = '<div class="ag-think"><i></i><i></i><i></i></div>';
     try {
       const j = await api('/api/kris/access');
-      const opt = (u) => `<select data-lvl="${u.id}" style="max-width:100%"><option value="">Domyślny (${u.admin ? 'administrator: pełny' : 'brak'})</option>${j.levels.map((l) => `<option value="${l.key}" ${u.set === l.key ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>`;
-      body().innerHTML = `<div class="ag-hello" style="padding-bottom:6px"><b>Poziomy:</b> <b>Brak</b> – nie widzi asystenta; <b>Podstawowy</b> – tylko sprawy z CRM-u i tylko dane, które ta osoba widzi w CRM-ie, bez internetu; <b>Pełny</b> – oba CRM-y, pliki i internet (dla kierownictwa). Zmiana działa od następnego pytania.</div>
+      const opt = (u) => `<select data-lvl="${u.id}" style="max-width:100%"><option value="">Domyślny (${u.admin ? 'administrator: rozszerzony' : 'brak'})</option>${j.levels.map((l) => `<option value="${l.key}" ${u.set === l.key ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>`;
+      body().innerHTML = `<div class="ag-hello" style="padding-bottom:6px"><b>Poziomy:</b> <b>Brak</b> – nie widzi asystenta; <b>Podstawowy</b> – wszystko, co dotyczy pracy w CRM-ie i sprzedaży (dane, które ta osoba widzi w CRM-ie, dodawanie klientów, oferty, spotkania, e-maile; internet i media społecznościowe tylko do szukania i sprawdzania klientów), bez innych tematów; <b>Rozszerzony</b> – rozmowa na każdy temat, oba CRM-y, pliki i internet (dla kierownictwa). Zmiana działa od następnego pytania.</div>
         <table class="ag-log">${j.users.map((u) => `<tr><td><b>${esc(u.name)}</b><br><small style="color:var(--mut)">${esc(u.login)}${u.admin ? ' · administrator' : ''}</small></td><td style="width:48%">${opt(u)}</td></tr>`).join('')}</table>`;
       body().querySelectorAll('[data-lvl]').forEach((sel) => sel.addEventListener('change', async () => {
         sel.disabled = true;

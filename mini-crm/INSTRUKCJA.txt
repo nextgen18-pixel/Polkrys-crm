@@ -115,5 +115,6 @@ Przycisk „✨ Kris” w prawym dolnym rogu (skrót Ctrl+J). Asystent działa p
 jest tylko w panelu, CRM łączy się z nim tym samym HUB_KEY. Adres panelu: PANEL_URL w .env
 (domyślnie http://panel-centralny:3000 – nie trzeba nic zmieniać, jeśli panel działa na tym serwerze).
 Kto ma asystenta i na jakim poziomie, ustawia administrator: Kris → ☰ → „👥 Dostęp do asystenta”
-(Brak / Podstawowy – tylko sprawy z CRM-u i dane widoczne dla tej osoby / Pełny – dla kierownictwa).
+(Brak / Podstawowy – wszystko o pracy w CRM-ie i sprzedaży, internet tylko do szukania klientów /
+Rozszerzony – rozmowa na każdy temat, dla kierownictwa).
 Domyślnie asystenta mają tylko administratorzy. Szczegóły: INSTRUKCJA.txt Panelu centralnego.
