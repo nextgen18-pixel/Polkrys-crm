@@ -21,6 +21,22 @@ description: Plan budowy asystenta AI „Kris” dla Grupy Polkrys (Panel centra
 - Akcje do zatwierdzenia (`agent_actions`), raport tygodniowy, e-mail (SMTP).
 - Model: `claude-opus-5-5`, adaptive thinking, effort medium.
 
+## Pliki, głos i oferty (panel v1.19, Polkrys v7.07, RTM v1.24 – 10.12.2026)
+
+- `agent-files.js`: tabela `agent_files` (właściciel `pk:uid` / `rtm:uid` / `panel:uid`), pliki w `uploads/kris`, kasowane po 60 dniach.
+  Załącznik: `POST {base}/files` z surowymi bajtami (X-File-Name, X-File-Type; maks. 20 MB). W rozmowie zapisany jako blok `kris_file`,
+  który `forModel()` zamienia przy każdym zapytaniu na dokument / obraz / tekst (xlsx/docx/csv – tekst wyciągnięty przy wysyłce).
+  Pobieranie: `GET {base}/files/:id` (`?view=1` = inline). CRM (`kris.js`) przekazuje oba w obie strony.
+- Narzędzie `create_file` (każdy poziom, nie wymaga zatwierdzenia): pdf (markdown → HTML → Chromium/puppeteer-core w kontenerze panelu,
+  nagłówek firmy wg `brandOf`), xlsx (exceljs), csv (średnik + BOM), txt, md, html. SSE `file` → przycisk „Pobierz”. Prompt zabrania
+  wymyślania linków (wcześniej Kris „tworzył” PDF-y i linki, których nie było).
+- Akcja `create_offer` (tylko Polkrys CRM): `POST offers` jako ta osoba + PDF z `offers/:id/pdf` zapisany jako plik akcji
+  (`actShape.files`). `crm_get offer_products` = katalog produktów; poziom rozszerzony też ma `crm_get`.
+- `find_client` + `fuzzy.js`: dopasowanie „na ucho” (klucz fonetyczny + Levenshtein, także do pojedynczych słów nazwy).
+  Okno czatu wysyła `voice: { alts }` (warianty rozpoznania, maxAlternatives=5), serwer dopisuje do kontekstu, że wiadomość była dyktowana.
+- Głos w oknie: pytanie zadane 🎤 → odpowiedź czytana na głos; 🔇/🔊 = zawsze; 🔊 pod odpowiedzią = jedna. Mowa odblokowywana przy
+  geście (iOS), czytanie dzielone na zdania. Brak lepszego głosu (TTS z chmury) – ewentualnie później.
+
 ## Kris w oknie czatu CRM-ów (panel v1.18, Polkrys v7.06, RTM v1.23 – 10.12.2026)
 - Bazą są wersje od klienta (panel v1.17, Polkrys v7.05, RTM v1.22 – rozwijane osobno, bez agenta) scalone z agentem z repo.
 - CRM: `kris.js` (identyczny w obu) – kolumna `users.kris_level` (''=domyślnie: admin→full, reszta→none | none | basic | full), `GET/PUT /api/kris/access` (admin CRM),

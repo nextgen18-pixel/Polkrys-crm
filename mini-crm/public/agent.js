@@ -8,7 +8,16 @@
   const IN_CRM = BASE !== '/api/agent';
   const $ = (s, r = document) => r.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const st = { conv: null, busy: false, status: null, speak: localStorage.getItem('ag_speak') === '1', wide: localStorage.getItem('ag_wide') === '1', view: 'chat' };
+  const st = { conv: null, busy: false, status: null, speak: localStorage.getItem('ag_speak') === '1', wide: localStorage.getItem('ag_wide') === '1', view: 'chat', att: [], voice: null };
+  const kb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+  const ficon = (f) => (/pdf/.test(f.mime) ? '📕' : /sheet|csv/.test(f.mime) ? '📊' : /image/.test(f.mime) ? '🖼️' : /word/.test(f.mime) ? '📘' : '📄');
+  /** plik do pobrania (utworzony przez asystenta) */
+  const fileCard = (f) => `<div class="ag-file"><span class="ag-fi">${ficon(f)}</span><span class="ag-fn"><b>${esc(f.name)}</b><small>${kb(f.size)}</small></span>
+    ${/pdf|image|html|text\/plain/.test(f.mime) ? `<a class="ag-btn sec" href="${BASE}/files/${f.id}?view=1" target="_blank" rel="noopener">Otwórz</a>` : ''}<a class="ag-btn" href="${BASE}/files/${f.id}" download="${esc(f.name)}">⬇ Pobierz</a></div>`;
+  const filesHtml = (fs) => (fs && fs.length ? `<div class="ag-files">${fs.map(fileCard).join('')}</div>` : '');
+  /** załączniki w dymku użytkownika */
+  const attHtml = (fs) => (fs && fs.length ? `<div class="ag-att">${fs.map((f) => `<span>${ficon(f)} ${esc(f.name)}</span>`).join('')}</div>` : '');
+  const SAY_BTN = '<button type="button" class="ag-say" data-say title="Przeczytaj na głos">🔊</button>';
   const SUG0 = [
     'Kto z handlowców nie miał w tym tygodniu żadnej wizyty?',
     'Pokaż klientów RTM z Mazowsza bez kontaktu od 45 dni.',
@@ -76,13 +85,16 @@
     <button class="ag-ib" data-ag="list" title="Rozmowy">☰</button>
     <b><span id="agTitle">${esc(st.status?.name || 'Asystent AI')}</span><small id="agSub">${esc(st.status?.sub || 'Polkrys · RTM · panel · internet')}</small></b>
     <button class="ag-ib" data-ag="new" title="Nowa rozmowa">＋</button>
-    <button class="ag-ib" data-ag="speak" title="Czytaj odpowiedzi na głos">🔈</button>
+    <button class="ag-ib" data-ag="speak" title="Czytaj wszystkie odpowiedzi na głos (wł./wył.)">🔇</button>
     <button class="ag-ib" data-ag="wide" title="Szerzej / węziej">⇔</button>
     <button class="ag-ib" data-ag="close" title="Zamknij">✕</button>
   </div>
   <div class="ag-body" id="agBody"></div>
+  <div class="ag-pend" id="agPend"></div>
   <form class="ag-ft" id="agForm">
-    <button type="button" class="ag-ib ag-mic" data-ag="mic" title="Mów (polski)">🎤</button>
+    <button type="button" class="ag-ib ag-mic" data-ag="mic" title="Mów (polski) – odpowiedź zostanie przeczytana na głos">🎤</button>
+    <button type="button" class="ag-ib" data-ag="attach" title="Dołącz plik (PDF, zdjęcie, Excel, Word) – maks. 20 MB">📎</button>
+    <input type="file" id="agFile" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.xlsx,.xlsm,.docx,.txt,.csv,.md,.json,application/pdf,image/*">
     <textarea id="agIn" rows="1" placeholder="Zapytaj o cokolwiek…"></textarea>
     <button class="ag-btn" id="agSend" title="Wyślij">➤</button>
   </form>
@@ -90,12 +102,17 @@
     if (IN_CRM) { $('#agFab').classList.add('ag-crm'); $('#ag').classList.add('ag-crm'); }
     $('#agFab').onclick = () => toggle(true);
     $('#ag').addEventListener('click', onClick);
-    $('#agForm').addEventListener('submit', (e) => { e.preventDefault(); send(); });
+    $('#agForm').addEventListener('submit', (e) => { e.preventDefault(); unlockSpeech(); send(); });
     const ta = $('#agIn');
-    ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+    ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); unlockSpeech(); send(); } });
     ta.addEventListener('input', grow);
     document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === HOTKEY) { e.preventDefault(); toggle(!document.body.classList.contains('ag-open')); } if (e.key === 'Escape' && document.body.classList.contains('ag-open') && !st.busy) toggle(false); });
-    $('[data-ag=speak]').classList.toggle('on', st.speak);
+    speakBtn();
+    $('#agFile').addEventListener('change', (e) => { [...e.target.files].forEach(upload); e.target.value = ''; });
+    $('#ag').addEventListener('paste', (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); fs.forEach(upload); } });
+    $('#ag').addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
+    $('#ag').addEventListener('drop', (e) => { const fs = [...(e.dataTransfer?.files || [])]; if (fs.length) { e.preventDefault(); fs.forEach(upload); } });
+    if ('speechSynthesis' in window) { speechSynthesis.getVoices(); speechSynthesis.addEventListener?.('voiceschanged', () => speechSynthesis.getVoices()); }
     $('#ag').classList.toggle('wide', st.wide);
     if (!('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) $('[data-ag=mic]').style.display = 'none';
   }
@@ -129,7 +146,7 @@
   const actHtml = (a) => {
     const stTxt = { pending: '', running: '⏳ Wykonuję…', done: `✅ Wykonano${a.result ? `: ${esc(a.result)}` : ''}`, error: `⚠️ Błąd: ${esc(a.result)}`, cancelled: '✕ Anulowano' }[a.status] || esc(a.status);
     return `<div class="ag-act ${a.status}" data-act="${a.id}"><h5>${a.icon} ${esc(a.label)} <small style="color:var(--mut)">#${a.id}</small></h5><pre>${esc(a.summary)}</pre>
-      ${a.status === 'pending' ? `<div class="ag-btns"><button class="ag-btn" data-run="${a.id}">Wykonaj</button><button class="ag-btn sec" data-cancel="${a.id}">Anuluj</button></div>` : `<div class="ag-res">${stTxt}</div>`}</div>`;
+      ${filesHtml(a.files)}${a.status === 'pending' ? `<div class="ag-btns"><button class="ag-btn" data-run="${a.id}">Wykonaj</button><button class="ag-btn sec" data-cancel="${a.id}">Anuluj</button></div>` : `<div class="ag-res">${stTxt}</div>`}</div>`;
   };
   const putAct = (a) => { const old = body().querySelector(`[data-act="${a.id}"]`); if (old) old.outerHTML = actHtml(a); else body().insertAdjacentHTML('beforeend', actHtml(a)); };
   const toolsHtml = (t) => (t && t.length ? `<div class="ag-tools">${[...new Set(t)].map((x) => `<span class="ag-chip">${esc(x)}</span>`).join('')}</div>` : '');
@@ -140,8 +157,8 @@
     try {
       const j = await api(`/api/agent/convs/${id}`);
       st.conv = j.conv.id; setTitle(j.conv.title);
-      body().innerHTML = j.items.map((x) => (x.role === 'user' ? `<div class="ag-m ag-u">${esc(x.text)}</div>`
-        : x.role === 'action' ? actHtml(x.action) : `<div class="ag-m ag-a">${toolsHtml(x.tools)}${md(x.text)}</div>`)).join('')
+      body().innerHTML = j.items.map((x) => (x.role === 'user' ? `<div class="ag-m ag-u">${attHtml(x.files)}${esc(x.text)}</div>`
+        : x.role === 'action' ? actHtml(x.action) : `<div class="ag-m ag-a">${toolsHtml(x.tools)}${md(x.text)}${filesHtml(x.files)}${x.text.trim() ? SAY_BTN : ''}</div>`)).join('')
         + (j.conv.full ? '<div class="ag-err">Ta rozmowa jest już bardzo długa. Zacznij nową (＋), żeby asystent działał szybko.</div>' : '');
       scroll();
     } catch (e) { body().innerHTML = `<div class="ag-err">${esc(e.message)}</div>`; }
@@ -190,20 +207,24 @@
   async function send(textArg) {
     const ta = $('#agIn');
     const text = (textArg ?? ta.value).trim();
-    if (!text || st.busy) return;
+    if (st.att.some((a) => !a.id)) { flash('Poczekaj, aż załącznik się wyśle…'); return; }
+    const att = st.att.filter((a) => a.id);
+    if ((!text && !att.length) || st.busy) return;
+    const voice = textArg === undefined && st.voice ? st.voice : null; st.voice = null;
+    st.att = []; pend();
     if (st.view !== 'chat') { st.view = 'chat'; if (!st.conv) body().innerHTML = ''; }
     $('.ag-list')?.remove();
     if (!st.conv) body().innerHTML = '';
     ta.value = ''; grow();
     st.busy = true; $('#agSend').disabled = true;
-    body().insertAdjacentHTML('beforeend', `<div class="ag-m ag-u">${esc(text)}</div>`);
-    let cur = null; let raw = ''; let tools = [];
-    const newBubble = () => { raw = ''; tools = []; body().insertAdjacentHTML('beforeend', '<div class="ag-m ag-a"><div class="ag-think"><i></i><i></i><i></i> myślę…</div></div>'); cur = body().lastElementChild; };
-    const paint = (thinking) => { if (cur) cur.innerHTML = toolsHtml(tools) + md(raw) + (thinking ? '<div class="ag-think"><i></i><i></i><i></i></div>' : ''); scroll(); };
+    body().insertAdjacentHTML('beforeend', `<div class="ag-m ag-u">${attHtml(att)}${esc(text)}</div>`);
+    let cur = null; let raw = ''; let tools = []; let files = [];
+    const newBubble = () => { raw = ''; tools = []; files = []; body().insertAdjacentHTML('beforeend', '<div class="ag-m ag-a"><div class="ag-think"><i></i><i></i><i></i> myślę…</div></div>'); cur = body().lastElementChild; };
+    const paint = (thinking) => { if (cur) cur.innerHTML = toolsHtml(tools) + md(raw) + filesHtml(files) + (thinking ? '<div class="ag-think"><i></i><i></i><i></i></div>' : raw.trim() ? SAY_BTN : ''); scroll(); };
     newBubble(); scroll();
     let all = '';
     try {
-      const r = await fetch(`${BASE}/chat`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conv: st.conv, text }) });
+      const r = await fetch(`${BASE}/chat`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conv: st.conv, text, files: att.map((a) => a.id), ...(voice ? { voice } : {}) }) });
       if (!r.ok || !r.body) { const j = await r.json().catch(() => ({})); throw new Error(j.error || `Błąd ${r.status}`); }
       const rd = r.body.getReader(); const dec = new TextDecoder(); let buf = '';
       for (;;) {
@@ -219,6 +240,7 @@
           if (ev === 'conv') { st.conv = d.id; setTitle(d.title); }
           else if (ev === 'text') { raw += d.delta; all += d.delta; paint(true); }
           else if (ev === 'tool') { tools.push(d.label); paint(true); }
+          else if (ev === 'file') { files.push(d); paint(true); }
           else if (ev === 'action') {
             if (body().querySelector(`[data-act="${d.id}"]`)) putAct(d);
             else { paint(false); putAct(d); newBubble(); paint(true); }
@@ -229,20 +251,52 @@
       body().insertAdjacentHTML('beforeend', `<div class="ag-err">${esc(e.message)}</div>`);
     } finally {
       paint(false);
-      if (cur && !raw.trim() && !tools.length) cur.remove();
+      if (cur && !raw.trim() && !tools.length && !files.length) cur.remove();
       st.busy = false; $('#agSend').disabled = false; scroll();
-      if (st.speak && all.trim()) say(all);
+      // pytanie zadane głosem → odpowiedź też głosem (albo zawsze, gdy włączony głośnik)
+      if ((st.speak || voice) && all.trim()) say(all);
     }
   }
 
   /* ---------- głos ---------- */
+  const speakBtn = () => { const b = $('[data-ag=speak]'); if (!b) return; b.classList.toggle('on', st.speak); b.textContent = st.speak ? '🔊' : '🔇'; };
+  /** iOS/Safari pozwala mówić tylko po geście użytkownika – „odblokowanie” przy kliknięciu */
+  function unlockSpeech() {
+    if (!('speechSynthesis' in window) || st.unlocked) return;
+    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); st.unlocked = true; } catch { /* bez głosu */ }
+  }
+  const plVoice = () => { const vs = speechSynthesis.getVoices().filter((x) => /^pl/i.test(x.lang)); return vs.find((x) => /enhanced|premium|natural|neural|google|zosia|ewa|paulina/i.test(x.name)) || vs[0]; };
+  /** tekst do czytania: bez znaczników, linków i tabel; dzielony na zdania (długie wypowiedzi przeglądarki ucinają) */
   function say(t) {
-    if (!('speechSynthesis' in window)) return;
+    if (!('speechSynthesis' in window)) { flash('Ta przeglądarka nie umie czytać na głos'); return; }
     speechSynthesis.cancel();
-    const plain = t.replace(/```[\s\S]*?```/g, '').replace(/\|/g, ' ').replace(/[#*_`>]/g, '').replace(/https?:\/\/\S+/g, 'link').slice(0, 3000);
-    const u = new SpeechSynthesisUtterance(plain); u.lang = 'pl-PL';
-    const v = speechSynthesis.getVoices().find((x) => /^pl/i.test(x.lang)); if (v) u.voice = v;
-    speechSynthesis.speak(u);
+    const plain = String(t || '').replace(/```[\s\S]*?```/g, ' ').replace(/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, ' ').replace(/\|/g, ', ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/https?:\/\/\S+/g, 'link').replace(/[#*_`>•]/g, '').replace(/\n+/g, '. ').replace(/\s*\.\s*\./g, '.').replace(/\s+/g, ' ').trim().slice(0, 6000);
+    const parts = []; let cur = '';
+    for (const s of plain.split(/(?<=[.!?…;:])\s+/)) { if ((cur + ' ' + s).length > 220 && cur) { parts.push(cur); cur = s; } else cur = cur ? `${cur} ${s}` : s; }
+    if (cur) parts.push(cur);
+    const v = plVoice();
+    parts.forEach((p) => { const u = new SpeechSynthesisUtterance(p); u.lang = 'pl-PL'; u.rate = 1.05; if (v) u.voice = v; speechSynthesis.speak(u); });
+  }
+  const flash = (m) => { const el = $('#agPend'); if (!el) return; const n = document.createElement('span'); n.className = 'ag-flash'; n.textContent = m; el.appendChild(n); setTimeout(() => n.remove(), 3500); };
+
+  /* ---------- załączniki ---------- */
+  function pend() {
+    const el = $('#agPend'); if (!el) return;
+    el.innerHTML = st.att.map((a, k) => `<span class="ag-chipf ${a.id ? '' : 'up'}">${ficon(a)} ${esc(a.name)}${a.id ? '' : ' ⏳'}<i data-unatt="${k}" title="Usuń">✕</i></span>`).join('');
+  }
+  async function upload(file) {
+    if (st.att.length >= 10) { flash('Maksymalnie 10 plików naraz'); return; }
+    if (file.size > 20 * 1024 * 1024) { flash(`${file.name}: plik jest większy niż 20 MB`); return; }
+    const a = { name: file.name || 'plik', mime: file.type || '', size: file.size, id: null };
+    st.att.push(a); pend();
+    try {
+      const r = await fetch(`${BASE}/files`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(a.name), 'X-File-Type': file.type || '' }, body: file });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || `Błąd ${r.status}`);
+      Object.assign(a, j);
+    } catch (e) { st.att = st.att.filter((x) => x !== a); flash(`${a.name}: ${e.message}`); }
+    pend();
   }
   let rec = null;
   function mic() {
@@ -250,9 +304,18 @@
     if (rec) { rec.stop(); return; }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) return;
-    rec = new SR(); rec.lang = 'pl-PL'; rec.interimResults = true; rec.continuous = false;
+    unlockSpeech();
+    rec = new SR(); rec.lang = 'pl-PL'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 5;
     const base = $('#agIn').value ? `${$('#agIn').value.trim()} ` : '';
-    rec.onresult = (e) => { $('#agIn').value = base + [...e.results].map((x) => x[0].transcript).join(''); grow(); };
+    rec.onresult = (e) => {
+      const res = [...e.results];
+      const best = res.map((x) => x[0].transcript).join('');
+      $('#agIn').value = base + best; grow();
+      // inne warianty rozpoznania (pomagają odgadnąć źle usłyszane nazwy klientów)
+      const alts = [];
+      res.forEach((r, k) => { for (let j = 1; j < r.length && alts.length < 5; j++) alts.push(base + res.map((x, m) => (m === k ? r[j].transcript : x[0].transcript)).join('')); });
+      st.voice = { alts: [...new Set(alts.map((x) => x.trim()))].filter((x) => x && x !== (base + best).trim()).slice(0, 5) };
+    };
     rec.onend = () => { btn.classList.remove('rec'); const auto = rec?.autoSend; rec = null; if (auto && $('#agIn').value.trim()) send(); };
     rec.onerror = () => { btn.classList.remove('rec'); };
     rec.autoSend = true;
@@ -261,8 +324,16 @@
 
   /* ---------- kliknięcia ---------- */
   async function onClick(e) {
-    const t = e.target.closest('[data-ag],[data-sug],[data-conv],[data-del],[data-run],[data-cancel]');
+    const t = e.target.closest('[data-ag],[data-sug],[data-conv],[data-del],[data-run],[data-cancel],[data-say],[data-unatt]');
     if (!t) return;
+    if (t.dataset.unatt !== undefined) { st.att.splice(Number(t.dataset.unatt), 1); pend(); return; }
+    if (t.dataset.say !== undefined) {
+      unlockSpeech();
+      if ('speechSynthesis' in window && speechSynthesis.speaking && t.classList.contains('on')) { speechSynthesis.cancel(); t.classList.remove('on'); return; }
+      const c = t.closest('.ag-m').cloneNode(true); c.querySelectorAll('.ag-tools,.ag-files,.ag-say').forEach((x) => x.remove());
+      body().querySelectorAll('.ag-say.on').forEach((x) => x.classList.remove('on')); t.classList.add('on');
+      say(c.innerText); return;
+    }
     if (t.dataset.del) {
       e.stopPropagation();
       if (!confirm('Usunąć tę rozmowę?')) return;
@@ -285,7 +356,11 @@
     else if (a === 'log') showLog();
     else if (a === 'access') showAccess();
     else if (a === 'mic') mic();
-    else if (a === 'speak') { st.speak = !st.speak; localStorage.setItem('ag_speak', st.speak ? '1' : '0'); t.classList.toggle('on', st.speak); if (!st.speak && 'speechSynthesis' in window) speechSynthesis.cancel(); }
+    else if (a === 'attach') $('#agFile').click();
+    else if (a === 'speak') {
+      st.speak = !st.speak; localStorage.setItem('ag_speak', st.speak ? '1' : '0'); speakBtn();
+      if (st.speak) { unlockSpeech(); flash('🔊 Odpowiedzi będą czytane na głos'); } else if ('speechSynthesis' in window) speechSynthesis.cancel();
+    }
     else if (a === 'wide') { st.wide = !st.wide; localStorage.setItem('ag_wide', st.wide ? '1' : '0'); $('#ag').classList.toggle('wide', st.wide); }
     else if (a === 'report') {
       $('.ag-list')?.remove(); body().innerHTML = '<div class="ag-hello">📊 Przygotowuję raport tygodniowy (może potrwać 1–3 minuty)…</div><div class="ag-think"><i></i><i></i><i></i></div>';

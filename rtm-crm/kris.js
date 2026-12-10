@@ -23,6 +23,7 @@
  *  .env: PANEL_URL (domyślnie http://panel-centralny:3000), HUB_KEY (ten sam co do połączenia z panelem).
  */
 const { Readable } = require('stream');
+const express = require('express');
 
 const LEVELS = ['none', 'basic', 'full'];
 const NAMES = { none: 'Brak', basic: 'Podstawowy (CRM i sprzedaż)', full: 'Rozszerzony (każdy temat)' };
@@ -56,13 +57,16 @@ module.exports = function kris({ app, db, auth, wrap, HttpError, isAdmin }) {
 
   /* ---------- przekazywanie do panelu ---------- */
   const userHdr = (u, level) => Buffer.from(JSON.stringify({ id: u.id, name: u.name, login: u.login, isAdmin: isAdmin(u), role: u.role, level })).toString('base64');
-  async function toPanel(req, path, method, body, signal) {
+  async function toPanel(req, path, method, body, signal, extra = {}) {
+    const raw = Buffer.isBuffer(body);
     return fetch(`${PANEL}/api/kris/${path}`, {
       method, signal,
-      headers: { 'X-Hub-Key': KEY, 'X-Kris-User': userHdr(req.user, req.krisLevel), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      headers: { 'X-Hub-Key': KEY, 'X-Kris-User': userHdr(req.user, req.krisLevel), ...(body !== undefined ? { 'Content-Type': raw ? 'application/octet-stream' : 'application/json' } : {}), ...extra },
+      body: body !== undefined ? (raw ? body : JSON.stringify(body)) : undefined,
     });
   }
+  // załącznik do asystenta: surowe bajty (nazwa i typ w nagłówkach), maks. 20 MB
+  const rawUpload = express.raw({ type: () => true, limit: 21 * 1024 * 1024 });
   const gate = (req, res, next) => {
     if (req.hub) return res.status(403).json({ error: 'Niedostępne dla panelu' });
     req.krisLevel = levelOf(req.user);
@@ -84,7 +88,7 @@ module.exports = function kris({ app, db, auth, wrap, HttpError, isAdmin }) {
     res.json({ ...st, level: req.krisLevel, canManage });
   }));
 
-  app.all(/^\/api\/kris\/(convs(\/\d+)?|chat|actions\/\d+\/(run|cancel))$/, auth, gate, wrap(async (req, res) => {
+  app.all(/^\/api\/kris\/(convs(\/\d+)?|chat|files(\/\d+)?|actions\/\d+\/(run|cancel))$/, auth, gate, (req, res, next) => (req.method === 'POST' && req.path === '/api/kris/files' ? rawUpload(req, res, next) : next()), wrap(async (req, res) => {
     if (req.krisLevel === 'none') throw new HttpError(403, 'Nie masz dostępu do asystenta – poproś administratora CRM-u');
     if (!on()) throw new HttpError(503, 'CRM nie jest połączony z Panelem centralnym (brak HUB_KEY)');
     if (!['GET', 'POST', 'DELETE'].includes(req.method)) throw new HttpError(405, 'Niedozwolone');
@@ -93,7 +97,9 @@ module.exports = function kris({ app, db, auth, wrap, HttpError, isAdmin }) {
     res.on('close', () => ac.abort());
     let r;
     try {
-      r = await toPanel(req, path, req.method, req.method === 'POST' ? (req.body || {}) : undefined, ac.signal);
+      const up = req.method === 'POST' && path === 'files';
+      r = await toPanel(req, `${path}${req.query.view ? '?view=1' : ''}`, req.method, req.method === 'POST' ? (up ? (Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)) : (req.body || {})) : undefined, ac.signal,
+        up ? { 'X-File-Name': String(req.get('x-file-name') || '').slice(0, 600), 'X-File-Type': String(req.get('x-file-type') || '').slice(0, 120) } : {});
     } catch (e) {
       if (ac.signal.aborted) return;
       throw new HttpError(502, `Panel centralny nie odpowiada (${e.cause?.code || e.message})`);
@@ -105,6 +111,8 @@ module.exports = function kris({ app, db, auth, wrap, HttpError, isAdmin }) {
       Readable.fromWeb(r.body).on('error', () => res.end()).pipe(res);
       return;
     }
+    for (const h of ['content-disposition', 'content-security-policy', 'x-content-type-options']) { const v = r.headers.get(h); if (v) res.setHeader(h, v); }
+    if (r.headers.get('content-disposition')) res.setHeader('Cache-Control', 'private, no-store');
     res.status(r.status).type(ct).send(Buffer.from(await r.arrayBuffer()));
   }));
 

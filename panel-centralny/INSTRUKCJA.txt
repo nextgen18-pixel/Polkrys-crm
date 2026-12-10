@@ -126,12 +126,23 @@ wewnętrznej (ten sam HUB_KEY co do połączenia z panelem). Nic dodatkowego nie
                     internet (dla kierownictwa).
    Na obu poziomach Kris może zaproponować: nowego klienta (domyślnie potencjalnego), notatkę,
    przypomnienie, spotkanie w kalendarzu, wiadomość na czacie i e-mail – zawsze w imieniu tej osoby.
-   Ofert nie zapisuje sam: przygotowuje treść i wyliczenia, które handlowiec przenosi do sekcji Oferty.
+   W Polkrys CRM Kris może też przygotować prawdziwą ofertę (sekcja Oferty, z numerem) – po „Wykonaj”
+   zapisuje ją w imieniu tej osoby i daje PDF do pobrania.
    Administratorzy CRM-u mają domyślnie poziom „Rozszerzony”. Zmiana działa od następnego pytania.
 4. Każda zmiana (klient, notatka, przypomnienie, spotkanie, wiadomość, e-mail) zapisuje się dopiero po „Wykonaj” albo „tak” – w imieniu
    osoby, która rozmawia z asystentem. Każdy widzi tylko swoje rozmowy. Dziennik wszystkich akcji
    (z informacją, kto je zatwierdził) jest w panelu: Kris → ☰ → „Dziennik wykonanych akcji”.
 5. Koszt rozmów w CRM-ach idzie z tego samego klucza AI co w panelu (limit wydatków ustaw w konsoli Anthropic).
+6. Pliki (od panelu v1.19):
+   - 📎 obok mikrofonu – dołączanie plików do pytania (PDF, zdjęcia, Excel, Word, tekst/CSV; maks. 20 MB,
+     do 10 naraz; można też wkleić lub przeciągnąć). Kris je czyta.
+   - Kris tworzy pliki do pobrania (PDF z nagłówkiem firmy, Excel, CSV, tekst) – pod odpowiedzią pojawia się
+     przycisk „⬇ Pobierz” (i „Otwórz” dla PDF). Każdy widzi tylko swoje pliki; pliki są przechowywane 60 dni
+     w data/uploads/kris na serwerze panelu.
+   - PDF-y tworzy Chromium wbudowany w kontener panelu (przy pierwszym wgraniu v1.19 budowanie trwa dłużej).
+7. Głos: 🎤 = mów zamiast pisać; pytanie zadane głosem Kris czyta odpowiedź na głos. 🔇/🔊 w nagłówku = czytaj
+   wszystkie odpowiedzi; 🔊 pod odpowiedzią = przeczytaj tę jedną. Gdy nazwa klienta zostanie źle rozpoznana
+   (np. „Baster” zamiast „Bagstar”), Kris szuka podobnie brzmiących nazw w CRM-ie i pyta, o którą chodzi.
 
 NOWI POTENCJALNI KLIENCI (od panelu v1.03) – pytaj asystenta np. „nowe pizzerie w kujawsko-pomorskim
 z tego tygodnia” albo „otwarte przetargi na opakowania”:

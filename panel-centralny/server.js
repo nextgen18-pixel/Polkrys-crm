@@ -285,7 +285,7 @@ const auth = (req, res, next) => { const u = userBySession(req); if (!u) return 
 const adminOnly = (req, res, next) => (req.user.role === 'admin' ? next() : res.status(403).json({ error: 'Konta panelu zakłada tylko administrator panelu' }));
 const meShape = (u) => u && { id: u.id, login: u.login, name: u.name, title: u.title || '', kind: u.kind || 'dyrektor', kindName: KINDS[u.kind] || KINDS.dyrektor, role: u.role, roleName: ROLES[u.role] || '', admin: u.role === 'admin', view: u.role === 'view' };
 // konto „Tylko podgląd”: może czytać, zmieniać swoje hasło, imię, prywatne notatki i ustawienia – nic nie wysyła do CRM-ów
-const VIEW_OK = [/^\/(login|logout|setup|me|me\/password|notif\/read)$/, /^\/agent\/(chat|actions\/\d+\/cancel)$/, /^\/store\/(priv|mycl|chatg|prefs)$/, /^\/crm\/(pk|rtm)\/chat\/\d+\/read$/];
+const VIEW_OK = [/^\/(login|logout|setup|me|me\/password|notif\/read)$/, /^\/agent\/(chat|files|actions\/\d+\/cancel)$/, /^\/store\/(priv|mycl|chatg|prefs)$/, /^\/crm\/(pk|rtm)\/chat\/\d+\/read$/];
 app.use('/api', (req, res, next) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   const u = userBySession(req);
