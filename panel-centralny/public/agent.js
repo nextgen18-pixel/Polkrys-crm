@@ -257,7 +257,9 @@
     const text = (textArg ?? ta.value).trim();
     if (st.att.some((a) => !a.id)) { flash('Poczekaj, aż załącznik się wyśle…'); return; }
     const att = st.att.filter((a) => a.id);
-    if ((!text && !att.length) || st.busy) return;
+    if (!text && !att.length) return;
+    // Kris jeszcze odpowiada → wiadomość czeka w kolejce i wyśle się sama zaraz po odpowiedzi
+    if (st.busy) { if (text) { st.queue = [...(st.queue || []), text]; ta.value = ''; grow(); body().insertAdjacentHTML('beforeend', `<div class="ag-m ag-u ag-q">${esc(text)}<small>wyślę po odpowiedzi</small></div>`); scroll(); } return; }
     const voice = textArg === undefined && st.voice ? st.voice : null; st.voice = null;
     if (text && !att.length && READ_ONLY_RE.test(text) && !st.busy) {
       const last = lastAnswer();
@@ -269,7 +271,7 @@
     $('.ag-list')?.remove();
     if (!st.conv) body().innerHTML = '';
     ta.value = ''; grow();
-    st.busy = true; $('#agSend').disabled = true;
+    st.busy = true;
     body().insertAdjacentHTML('beforeend', `<div class="ag-m ag-u">${attHtml(att)}${esc(text)}</div>`);
     let cur = null; let raw = ''; let tools = []; let files = [];
     const newBubble = () => { raw = ''; tools = []; files = []; body().insertAdjacentHTML('beforeend', '<div class="ag-m ag-a"><div class="ag-think"><i></i><i></i><i></i> myślę…</div></div>'); cur = body().lastElementChild; };
@@ -306,6 +308,7 @@
       paint(false);
       if (cur && !raw.trim() && !tools.length && !files.length) cur.remove();
       st.busy = false; $('#agSend').disabled = false; scroll();
+      if (st.queue?.length) { const nx = st.queue.shift(); body().querySelector('.ag-q')?.remove(); setTimeout(() => send(nx), 50); return; }
       // pytanie zadane głosem → odpowiedź też głosem (albo zawsze, gdy włączony głośnik)
       // tryb jazdy: po odpowiedzi na pytanie głosowe słucham dalej
       const again = st.car && voice ? () => { if (!st.busy && !vs && document.body.classList.contains('ag-open')) startVoice(); } : null;

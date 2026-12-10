@@ -6,13 +6,48 @@
 const fs = require('fs');
 const path = require('path');
 const P = require('./crm-paths');
+const dns = require('dns').promises;
+const net = require('net');
 let DOC = { pk: [], rtm: [] };
 try { DOC = require('./crm-api.json'); } catch { /* brak opisu – działa bez podpowiedzi */ }
 
 module.exports = function agentCrm({ crm, HttpError, str, out, coOf, coName, invalidate, FILES, UPLOAD_DIR, S }) {
   const words = (s) => String(s || '').toLowerCase().split(/[^\p{L}\d]+/u).filter((w) => w.length > 2);
   const SYN = { klient: 'clients', klienta: 'clients', notatk: 'notes', przypomn: 'reminders', reklamac: 'complaints', list: 'lists', projekt: 'projects', tras: 'routes', ofert: 'offers', plik: 'files', spotkan: 'meetings', urlop: 'absences', nieobecn: 'absences', zadani: 'checklist', cennik: 'pricelist', pomys: 'ideas', cel: 'goals' };
+  /* link do firmy (też skrócony / „share” z Facebooka): przekierowania + publiczne znaczniki strony (tytuł, opis, kontakt) */
+  const privIp = (ip) => /^(127\.|10\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|f[cd]|fe80|::ffff:(127|10|192\.168)\.)/i.test(ip);
+  async function safeUrl(u) {
+    let x; try { x = new URL(String(u).trim()); } catch { throw new HttpError(400, 'url: pełny adres http(s)://…'); }
+    if (!/^https?:$/.test(x.protocol) || /^(localhost|.*\.local|.*\.internal)$/i.test(x.hostname)) throw new HttpError(400, 'Nieobsługiwany adres');
+    const ips = net.isIP(x.hostname) ? [x.hostname] : (await dns.lookup(x.hostname, { all: true })).map((a) => a.address);
+    if (!ips.length || ips.some(privIp)) throw new HttpError(400, 'Adres sieci wewnętrznej – niedozwolony');
+    return x;
+  }
+  const dec = (t) => String(t || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;|&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCodePoint(parseInt(n, 16))).replace(/\s+/g, ' ').trim();
+  async function openLink(url) {
+    let u = await safeUrl(url); const hops = [];
+    let html = ''; let status = 0;
+    for (let i = 0; i < 6; i++) {
+      const r = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(12000), headers: { 'User-Agent': 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)', 'Accept-Language': 'pl-PL,pl;q=0.9' } });
+      status = r.status;
+      const loc = r.headers.get('location');
+      if (status >= 300 && status < 400 && loc) { hops.push(String(u)); u = await safeUrl(new URL(loc, u)); continue; }
+      if (/text\/html|xhtml/i.test(r.headers.get('content-type') || '')) {
+        const rd = r.body.getReader(); const chunks = []; let n = 0;
+        while (n < 1.5e6) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); n += value.length; }
+        rd.cancel().catch(() => {}); html = Buffer.concat(chunks).toString('utf8');
+      }
+      break;
+    }
+    const meta = (k) => dec((html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${k}["'][^>]*content=["']([^"']*)`, 'i')) || html.match(new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]*(?:property|name)=["']${k}["']`, 'i')) || [])[1]);
+    const text = dec(html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ')).slice(0, 4000);
+    const phones = [...new Set((text.match(/(?:\+48[\s-]?)?(?:\d{3}[\s-]?\d{3}[\s-]?\d{3}|\(?\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2})/g) || []))].slice(0, 5);
+    const emails = [...new Set((html.match(/[\w.+-]+@[\w-]+\.[\w.-]+/g) || []).filter((e) => !/\.(png|jpg|gif|webp)$/i.test(e)))].slice(0, 5);
+    return { final_url: String(u), redirects: hops, status, title: dec((html.match(/<title[^>]*>([^<]*)/i) || [])[1]), og_title: meta('og:title'), og_description: meta('og:description') || meta('description'), og_url: meta('og:url'),
+      phones, emails, text_start: text.slice(0, 1500), note: /facebook\.com|instagram\.com/i.test(String(u)) ? 'Facebook/Instagram pokazuje bez logowania zwykle tylko nazwę i opis profilu – resztę danych (adres, telefon, NIP) znajdź przez web_search po nazwie i w rejestrach.' : '' };
+  }
   const READ = {
+    async open_link({ url }) { return out(await openLink(url)); },
     async crm_api_doc({ company, query }) {
       const co = coOf(company);
       const list = DOC[co] || [];
@@ -106,6 +141,7 @@ module.exports = function agentCrm({ crm, HttpError, str, out, coOf, coName, inv
 
   const CO = { type: 'string', enum: ['pk', 'rtm'], description: 'pk = Polkrys, rtm = RTM' };
   const TOOLS = [
+    { name: 'open_link', description: 'Otwiera link podany przez użytkownika (strona firmy, skrócony link, link „share” z Facebooka/Instagrama): idzie za przekierowaniami i zwraca adres docelowy, tytuł, opis profilu, telefony i e-maile ze strony. Użyj NAJPIERW dla linków z mediów społecznościowych i skróconych – potem web_fetch/web_search po nazwie firmy.', input_schema: S({ url: { type: 'string' } }, ['url']) },
     { name: 'crm_api_doc', description: 'Spis wszystkiego, co można zrobić w CRM-ie (trasy API), a z query – kod wybranych tras, żeby zobaczyć, jakich pól oczekują. Użyj PRZED crm_action/crm_read, gdy nie znasz pól.',
       input_schema: S({ company: CO, query: { type: 'string', description: 'np. „reklamacja”, „PATCH /clients/:id”, „przenieść spotkanie”' } }, ['company']) },
     { name: 'crm_read', description: 'Odczyt dowolnych danych z CRM-u, które ta osoba widzi (GET), np. clients/12, complaints, lists/mine, projects, routes, calendar?from=…&to=… (ms), offers/products. Spis tras: crm_api_doc.',

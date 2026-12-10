@@ -174,6 +174,11 @@ Wiele punktów (14, 15, 16, 18, 19) realizuje mechanizm zadań cyklicznych + pol
 - Frontend: przycisk Zdjęcie (capture=environment, gotowe polecenie „wizytówka → klient”), tryb jazdy (localStorage `ag_car`), lista zadań i pamięci w ⚙ Ustawieniach, czerwona kropka nieprzeczytanych wyników (status.unread, odpytywanie co 2 min).
 - Naturalny głos (Google Chirp 3 HD / ElevenLabs): czeka na decyzję klienta i zgodę na wysyłanie tekstu odpowiedzi do dostawcy – nie wdrażać bez niej.
 
+## Linki z Facebooka i kolejka wiadomości (panel v1.25, Polkrys v7.11, RTM v1.28)
+- `open_link` (agent-crm.js): przekierowania (np. facebook.com/share/…) + og:title/og:description/telefony/e-maile; UA facebookexternalhit (FB pokazuje wtedy nazwę i opis profilu); blokada adresów wewnętrznych (DNS + prywatne IP).
+- Sam link bez polecenia → Kris mówi, co to za firma, i proponuje dodanie jako potencjalnego klienta.
+- Frontend: wiadomość wysłana, gdy Kris jeszcze odpowiada, czeka w kolejce („wyślę po odpowiedzi”) i wysyła się sama; przycisk Wyślij nie jest blokowany.
+
 ## Oferty zawsze z szablonu CRM (panel v1.23)
 - `create_offer` działa w oknie Polkrys CRM (w imieniu tej osoby) i w Panelu centralnym (autor = konto panelu w Polkrys CRM, przez hub). W RTM nie ma modułu ofert.
 - `create_file` odrzuca pliki wyglądające na ofertę Polkrys (tytuł/nazwa „Oferta …” albo numer „OF/RRRR/”) – model ma użyć `create_offer`; numerów ofert nie wymyśla.

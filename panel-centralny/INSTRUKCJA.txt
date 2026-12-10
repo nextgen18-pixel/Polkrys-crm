@@ -166,7 +166,7 @@ KRIS ROBI WSZYSTKO W CRM-IE, PAMIĘĆ, ZADANIA CYKLICZNE, RAPORTY Z EXCELA (od p
    reklamacje, trasy, listy, projekty, zapis pliku w Plikach CRM lub w załącznikach klienta.
    Zawsze po „Wykonaj” / „tak”. Nigdy: usuwanie klientów i notatek, użytkownicy, hasła, uprawnienia, ustawienia.
 2. Z panelu: ofertę i nowego klienta można od razu przypisać handlowcowi („zrób ofertę dla Bagstar na Jana”).
-3. Link do strony firmy + „dodaj do potencjalnych” → Kris czyta stronę i rejestry, proponuje klienta z danymi.
+3. Link do strony firmy albo profilu na Facebooku/Instagramie (także link „Udostępnij”) – sam albo z „dodaj do potencjalnych” → Kris czyta stronę i rejestry, proponuje klienta z danymi.
    Przycisk „Zdjęcie” → zdjęcie wizytówki/szyldu → Kris odczytuje i proponuje dodanie firmy.
 4. Pamięć: „zapamiętaj, że Bagstar ma 5% rabatu” – Kris pamięta to w każdej rozmowie (lista: ⚙ Ustawienia).
 5. Zadania cykliczne: wystarczy powiedzieć, np. „codziennie o 8:00 znajdź mi 3 nowe pizzerie w Olsztynie”,
