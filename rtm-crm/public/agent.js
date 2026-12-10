@@ -9,15 +9,37 @@
   const $ = (s, r = document) => r.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const st = { conv: null, busy: false, status: null, speak: localStorage.getItem('ag_speak') === '1', wide: localStorage.getItem('ag_wide') === '1', view: 'chat', att: [], voice: null };
+  /* ikony liniowe (SVG, kolor z tekstu) – zamiast emotek */
+  const P = {
+    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>', plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    vol: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/>', volOff: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M16 9l5 6M21 9l-5 6"/>',
+    wide: '<path d="M8 4H4v4M16 4h4v4M8 20H4v-4M16 20h4v-4"/>', clip: '<path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l7.9-7.9"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3M8 21h8"/>', send: '<path d="M5 12h13M12 5l7 7-7 7"/>',
+    down: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', open: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/>',
+    file: '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0M16 4.5a3.5 3.5 0 010 7M21.5 20a6.5 6.5 0 00-4-6"/>', book: '<path d="M4 4h11a3 3 0 013 3v13H7a3 3 0 01-3-3z"/><path d="M4 17a3 3 0 013-3h11"/>',
+    chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', check: '<path d="M5 12.5l4.5 4.5L19 7"/>', alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>', play: '<path d="M7 5l12 7-12 7z"/>',
+    task: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12l2.5 2.5 4.5-5"/>', cal: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    chat: '<path d="M4 5h16v11H9l-5 4z"/>', note: '<path d="M5 4h14v16H5z"/><path d="M8.5 9h7M8.5 13h7M8.5 17h4"/>', mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5L12 13l8.5-6.5"/>',
+    person: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>', megaphone: '<path d="M3 10v4h4l8 5V5L7 10z"/><path d="M19 9a4 4 0 010 6"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>', globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/>',
+  };
+  const ic = (n, cls = '') => `<svg class="ag-i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.file}</svg>`;
+  /** emotki z tekstów serwera i modelu → usuwane (styl biznesowy) */
+  const noEmo = (t) => String(t ?? '').replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\uFE0F\u200D\u20E3]+[ \t]?/gu, '').replace(/^\s+/, '');
+  const ACT_IC = { add_task: 'task', post_announcement: 'megaphone', request_slot: 'clock', add_meeting: 'cal', send_chat: 'chat', add_note: 'note', send_email: 'mail', add_client: 'person', add_reminder: 'clock', add_event: 'cal', create_offer: 'file', add_leads: 'person' };
   const kb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-  const ficon = (f) => (/pdf/.test(f.mime) ? '📕' : /sheet|csv/.test(f.mime) ? '📊' : /image/.test(f.mime) ? '🖼️' : /word/.test(f.mime) ? '📘' : '📄');
+  const ftype = (f) => (/pdf/.test(f.mime) ? 'PDF' : /sheet|excel/.test(f.mime) ? 'XLS' : /csv/.test(f.mime) ? 'CSV' : /image/.test(f.mime) ? 'IMG' : /word/.test(f.mime) ? 'DOC' : 'TXT');
+  const ficon = (f) => `<span class="ag-ft-t t-${ftype(f)}">${ftype(f)}</span>`;
   /** plik do pobrania (utworzony przez asystenta) */
   const fileCard = (f) => `<div class="ag-file"><span class="ag-fi">${ficon(f)}</span><span class="ag-fn"><b>${esc(f.name)}</b><small>${kb(f.size)}</small></span>
-    ${/pdf|image|html|text\/plain/.test(f.mime) ? `<a class="ag-btn sec" href="${BASE}/files/${f.id}?view=1" target="_blank" rel="noopener">Otwórz</a>` : ''}<a class="ag-btn" href="${BASE}/files/${f.id}" download="${esc(f.name)}">⬇ Pobierz</a></div>`;
+    ${/pdf|image|html|text\/plain/.test(f.mime) ? `<a class="ag-btn sec" href="${BASE}/files/${f.id}?view=1" target="_blank" rel="noopener">${ic('open')}<span>Otwórz</span></a>` : ''}<a class="ag-btn" href="${BASE}/files/${f.id}" download="${esc(f.name)}">${ic('down')}<span>Pobierz</span></a></div>`;
   const filesHtml = (fs) => (fs && fs.length ? `<div class="ag-files">${fs.map(fileCard).join('')}</div>` : '');
   /** załączniki w dymku użytkownika */
-  const attHtml = (fs) => (fs && fs.length ? `<div class="ag-att">${fs.map((f) => `<span>${ficon(f)} ${esc(f.name)}</span>`).join('')}</div>` : '');
-  const SAY_BTN = '<button type="button" class="ag-say" data-say title="Przeczytaj na głos">🔊</button>';
+  const attHtml = (fs) => (fs && fs.length ? `<div class="ag-att">${fs.map((f) => `<span>${ic('file')} ${esc(f.name)}</span>`).join('')}</div>` : '');
+  const SAY_BTN = `<button type="button" class="ag-say" data-say title="Przeczytaj na głos">${P.vol ? `<svg class="ag-i" viewBox="0 0 24 24" aria-hidden="true">${P.vol}</svg>` : ''}<span>Przeczytaj</span></button>`;
   const SUG0 = [
     'Kto z handlowców nie miał w tym tygodniu żadnej wizyty?',
     'Pokaż klientów RTM z Mazowsza bez kontaktu od 45 dni.',
@@ -37,7 +59,7 @@
       .replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,!?:;]|$)/g, '$1<i>$2</i>')
       .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
       .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
-    const L = String(src || '').replace(/\r/g, '').split('\n');
+    const L = noEmo(src).replace(/\r/g, '').split('\n');
     const h = []; let i = 0;
     while (i < L.length) {
       const l = L[i];
@@ -79,25 +101,27 @@
     if ($('#ag')) return;
     document.head.insertAdjacentHTML('beforeend', '<meta name="ag" content="1">');
     document.body.insertAdjacentHTML('beforeend', `
-<button class="ag-fab" id="agFab" title="${esc(st.status?.name || 'Asystent AI')} (Ctrl+${HOTKEY.toUpperCase()})"><span>✨</span><span class="ag-lbl" id="agFabLbl">${esc(st.status?.name || 'Asystent')}</span><i class="ag-dot"></i></button>
+<button class="ag-fab" id="agFab" title="${esc(st.status?.name || 'Asystent AI')} (Ctrl+${HOTKEY.toUpperCase()})"><i class="ag-mono" id="agFabMono">${esc(mono())}</i><span class="ag-lbl"><b id="agFabLbl">${esc(st.status?.name || 'Asystent')}</b><small>Asystent AI</small></span></button>
 <aside class="ag" id="ag" aria-label="Asystent AI">
   <div class="ag-hd">
-    <button class="ag-ib" data-ag="list" title="Rozmowy">☰</button>
-    <i class="ag-av">✨</i><b><span id="agTitle">${esc(st.status?.name || 'Asystent AI')}</span><small id="agSub">${esc(st.status?.sub || 'Polkrys · RTM · panel · internet')}</small></b>
-    <button class="ag-ib" data-ag="new" title="Nowa rozmowa">＋</button>
-    <button class="ag-ib" data-ag="speak" title="Czytaj wszystkie odpowiedzi na głos (wł./wył.)">🔇</button>
-    <button class="ag-ib" data-ag="wide" title="Szerzej / węziej">⇔</button>
-    <button class="ag-ib" data-ag="close" title="Zamknij">✕</button>
+    <button class="ag-ib" data-ag="list" title="Rozmowy i menu">${ic('menu')}</button>
+    <i class="ag-av" id="agMono">${esc(mono())}</i><b><span id="agTitle">${esc(st.status?.name || 'Asystent AI')}</span><small id="agSub">${esc(st.status?.sub || 'Polkrys · RTM · panel · internet')}</small></b>
+    <button class="ag-ib" data-ag="new" title="Nowa rozmowa">${ic('plus')}</button>
+    <button class="ag-ib" data-ag="speak" title="Czytaj wszystkie odpowiedzi na głos (wł./wył.)">${ic('volOff')}</button>
+    <button class="ag-ib" data-ag="settings" title="Imię i głos asystenta">${ic('gear')}</button>
+    <button class="ag-ib" data-ag="wide" title="Szerzej / węziej">${ic('wide')}</button>
+    <button class="ag-ib" data-ag="close" title="Zamknij">${ic('x')}</button>
   </div>
   <div class="ag-body" id="agBody"></div>
+  <div class="ag-sbar" id="agSbar" hidden>${ic('vol')}<b>Czytam na głos…</b><button type="button" class="ag-btn" data-ag="shush">${ic('stop')}<span>Zatrzymaj</span></button></div>
   <div class="ag-vbar" id="agVbar" hidden><i class="ag-vdot"></i><b id="agVtxt">Słucham…</b><button type="button" class="ag-btn" data-ag="vsend">Wyślij teraz</button><button type="button" class="ag-btn sec" data-ag="vcancel">Anuluj</button></div>
   <div class="ag-pend" id="agPend"></div>
   <form class="ag-ft" id="agForm">
-    <button type="button" class="ag-ib ag-att-b" data-ag="attach" title="Dołącz plik (PDF, zdjęcie, Excel, Word) – maks. 20 MB">📎</button>
-    <button type="button" class="ag-ib ag-mic" data-ag="mic" title="Mów – wyślę sam po 5 s przerwy, odpowiedź przeczytam na głos"><span>🎤</span><small>Mów</small></button>
+    <button type="button" class="ag-ib ag-att-b" data-ag="attach" title="Dołącz plik (PDF, zdjęcie, Excel, Word) – maks. 20 MB">${ic('clip')}<small>Plik</small></button>
+    <button type="button" class="ag-ib ag-mic" data-ag="mic" title="Mów – wyślę sam po 5 s przerwy, odpowiedź przeczytam na głos">${ic('mic')}<small>Mów</small></button>
     <input type="file" id="agFile" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.xlsx,.xlsm,.docx,.txt,.csv,.md,.json,application/pdf,image/*">
     <textarea id="agIn" rows="1" placeholder="Zapytaj o cokolwiek…"></textarea>
-    <button class="ag-btn" id="agSend" title="Wyślij">➤</button>
+    <button class="ag-btn" id="agSend" title="Wyślij">${ic('send')}<small>Wyślij</small></button>
   </form>
 </aside>`);
     if (IN_CRM) { $('#agFab').classList.add('ag-crm'); $('#ag').classList.add('ag-crm'); }
@@ -125,6 +149,12 @@
   const body = () => $('#agBody');
   const scroll = () => { const b = body(); b.scrollTop = b.scrollHeight; };
   const aname = () => st.status?.name || 'Asystent AI';
+  function mono() { return (st.status?.name || 'K').trim().charAt(0).toUpperCase(); }
+  /** po zmianie imienia: nagłówek, przycisk, powitanie */
+  function rename() {
+    $('#agMono').textContent = mono(); $('#agFabMono').textContent = mono(); $('#agFabLbl').textContent = aname();
+    $('#agFab').title = `${aname()} (Ctrl+${HOTKEY.toUpperCase()})`; if (!st.conv && st.view === 'chat') hello();
+  }
   const setTitle = (t) => { $('#agTitle').textContent = t || aname(); };
 
   /** powitanie po imieniu z konta panelu, zależne od pory dnia */
@@ -145,12 +175,12 @@
 
   /* ---------- renderowanie ---------- */
   const actHtml = (a) => {
-    const stTxt = { pending: '', running: '⏳ Wykonuję…', done: `✅ Wykonano${a.result ? `: ${esc(a.result)}` : ''}`, error: `⚠️ Błąd: ${esc(a.result)}`, cancelled: '✕ Anulowano' }[a.status] || esc(a.status);
-    return `<div class="ag-act ${a.status}" data-act="${a.id}"><h5>${a.icon} ${esc(a.label)} <small style="color:var(--mut)">#${a.id}</small></h5><pre>${esc(a.summary)}</pre>
+    const stTxt = { pending: '', running: `${ic('clock')} Wykonuję…`, done: `${ic('check')} Wykonano${a.result ? `: ${esc(noEmo(a.result))}` : ''}`, error: `${ic('alert')} Błąd: ${esc(noEmo(a.result))}`, cancelled: `${ic('x')} Anulowano` }[a.status] || esc(a.status);
+    return `<div class="ag-act ${a.status}" data-act="${a.id}"><h5><span class="ag-acti">${ic(ACT_IC[a.tool] || 'task')}</span>${esc(noEmo(a.label))} <small>#${a.id}</small></h5><pre>${esc(noEmo(a.summary))}</pre>
       ${filesHtml(a.files)}${a.status === 'pending' ? `<div class="ag-btns"><button class="ag-btn" data-run="${a.id}">Wykonaj</button><button class="ag-btn sec" data-cancel="${a.id}">Anuluj</button></div>` : `<div class="ag-res">${stTxt}</div>`}</div>`;
   };
   const putAct = (a) => { const old = body().querySelector(`[data-act="${a.id}"]`); if (old) old.outerHTML = actHtml(a); else body().insertAdjacentHTML('beforeend', actHtml(a)); };
-  const toolsHtml = (t) => (t && t.length ? `<div class="ag-tools">${[...new Set(t)].map((x) => `<span class="ag-chip">${esc(x)}</span>`).join('')}</div>` : '');
+  const toolsHtml = (t) => (t && t.length ? `<div class="ag-tools">${[...new Set(t)].map((x) => `<span class="ag-chip">${esc(noEmo(x))}</span>`).join('')}</div>` : '');
 
   async function openConv(id) {
     st.view = 'chat'; $('.ag-list')?.remove();
@@ -160,7 +190,7 @@
       st.conv = j.conv.id; setTitle(j.conv.title);
       body().innerHTML = j.items.map((x) => (x.role === 'user' ? `<div class="ag-m ag-u">${attHtml(x.files)}${esc(x.text)}</div>`
         : x.role === 'action' ? actHtml(x.action) : `<div class="ag-m ag-a">${toolsHtml(x.tools)}${md(x.text)}${filesHtml(x.files)}${x.text.trim() ? SAY_BTN : ''}</div>`)).join('')
-        + (j.conv.full ? '<div class="ag-err">Ta rozmowa jest już bardzo długa. Zacznij nową (＋), żeby asystent działał szybko.</div>' : '');
+        + (j.conv.full ? '<div class="ag-err">Ta rozmowa jest już bardzo długa. Zacznij nową (przycisk +), żeby asystent działał szybko.</div>' : '');
       scroll();
     } catch (e) { body().innerHTML = `<div class="ag-err">${esc(e.message)}</div>`; }
   }
@@ -172,11 +202,12 @@
     try {
       const list = await api('/api/agent/convs');
       const d = (ms) => new Date(ms).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
-      wrap.innerHTML = `<button class="ag-c" data-ag="new"><span>＋ Nowa rozmowa</span></button>
-        ${st.status?.canManage ? '<button class="ag-c" data-ag="access"><span>👥 Dostęp do asystenta (kto i jaki poziom)</span></button>' : ''}
-        ${st.status?.log ? '<button class="ag-c" data-ag="log"><span>📒 Dziennik wykonanych akcji</span></button>' : ''}
-        ${st.status?.email && st.status?.report && !st.status?.readOnly ? '<button class="ag-c" data-ag="report"><span>📊 Raport tygodniowy teraz (e-mail)</span></button>' : ''}
-        <h4>Rozmowy</h4>${list.length ? list.map((c) => `<button class="ag-c ${c.id === st.conv ? 'cur' : ''}" data-conv="${c.id}"><span>${esc(c.title || 'Rozmowa')}</span><small>${d(c.updatedAt)}</small><i class="ag-ib" data-del="${c.id}" title="Usuń">🗑</i></button>`).join('') : '<p class="ag-hello" style="padding:0 10px">Brak rozmów.</p>'}`;
+      wrap.innerHTML = `<button class="ag-c" data-ag="new">${ic('plus')}<span>Nowa rozmowa</span></button>
+        <button class="ag-c" data-ag="settings">${ic('gear')}<span>Imię i głos asystenta</span></button>
+        ${st.status?.canManage ? `<button class="ag-c" data-ag="access">${ic('users')}<span>Dostęp do asystenta (kto i jaki poziom)</span></button>` : ''}
+        ${st.status?.log ? `<button class="ag-c" data-ag="log">${ic('book')}<span>Dziennik wykonanych akcji</span></button>` : ''}
+        ${st.status?.email && st.status?.report && !st.status?.readOnly ? `<button class="ag-c" data-ag="report">${ic('chart')}<span>Raport tygodniowy teraz (e-mail)</span></button>` : ''}
+        <h4>Rozmowy</h4>${list.length ? list.map((c) => `<button class="ag-c ${c.id === st.conv ? 'cur' : ''}" data-conv="${c.id}"><span>${esc(noEmo(c.title) || 'Rozmowa')}</span><small>${d(c.updatedAt)}</small><i class="ag-ib" data-del="${c.id}" title="Usuń">${ic('trash')}</i></button>`).join('') : '<p class="ag-hello" style="padding:0 10px">Brak rozmów.</p>'}`;
     } catch (e) { wrap.innerHTML = `<div class="ag-err">${esc(e.message)}</div>`; }
   }
   async function showLog() {
@@ -213,6 +244,11 @@
     const att = st.att.filter((a) => a.id);
     if ((!text && !att.length) || st.busy) return;
     const voice = textArg === undefined && st.voice ? st.voice : null; st.voice = null;
+    if (text && !att.length && READ_ONLY_RE.test(text) && !st.busy) {
+      const last = lastAnswer();
+      if (last) { ta.value = ''; grow(); unlockSpeech(); say(last); const b = [...body().querySelectorAll('.ag-say')].pop(); b?.classList.add('on'); return; }
+    }
+    const readIt = READ_RE.test(text);
     st.att = []; pend();
     if (st.view !== 'chat') { st.view = 'chat'; if (!st.conv) body().innerHTML = ''; }
     $('.ag-list')?.remove();
@@ -256,36 +292,112 @@
       if (cur && !raw.trim() && !tools.length && !files.length) cur.remove();
       st.busy = false; $('#agSend').disabled = false; scroll();
       // pytanie zadane głosem → odpowiedź też głosem (albo zawsze, gdy włączony głośnik)
-      if ((st.speak || voice) && all.trim()) say(all);
+      if ((st.speak || voice || readIt) && all.trim()) say(all);
     }
   }
 
   /* ---------- głos ---------- */
-  const speakBtn = () => { const b = $('[data-ag=speak]'); if (!b) return; b.classList.toggle('on', st.speak); b.textContent = st.speak ? '🔊' : '🔇'; };
+  const speakBtn = () => { const b = $('[data-ag=speak]'); if (!b) return; b.classList.toggle('on', st.speak); b.innerHTML = ic(st.speak ? 'vol' : 'volOff'); };
   /** iOS/Safari pozwala mówić tylko po geście użytkownika – „odblokowanie” przy kliknięciu */
   function unlockSpeech() {
     if (!('speechSynthesis' in window) || st.unlocked) return;
     try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); st.unlocked = true; } catch { /* bez głosu */ }
   }
-  const plVoice = () => { const vs = speechSynthesis.getVoices().filter((x) => /^pl/i.test(x.lang)); return vs.find((x) => /enhanced|premium|natural|neural|google|zosia|ewa|paulina/i.test(x.name)) || vs[0]; };
+  /* Głosy: każdy użytkownik wybiera swój (zapisany na koncie). Brzmienie = polski głos urządzenia (damski/męski)
+     + wysokość i tempo. Głos urządzenia można też wskazać ręcznie (zapamiętany na tym telefonie/komputerze). */
+  const VOICES = [
+    { k: 'f-calm', g: 'f', n: 'Anna', d: 'spokojna, rzeczowa', pitch: 1, rate: 1.02 },
+    { k: 'f-soft', g: 'f', n: 'Ola', d: 'łagodna, ciepła', pitch: 1.12, rate: 0.9 },
+    { k: 'f-warm', g: 'f', n: 'Ewa', d: 'niska, zmysłowa', pitch: 0.82, rate: 0.84 },
+    { k: 'f-bright', g: 'f', n: 'Zuza', d: 'energiczna, wesoła', pitch: 1.3, rate: 1.12 },
+    { k: 'f-fun', g: 'f', n: 'Basia', d: 'zabawna, piskliwa', pitch: 1.75, rate: 1.2 },
+    { k: 'm-pro', g: 'm', n: 'Marek', d: 'rzeczowy, biznesowy', pitch: 0.95, rate: 1.02 },
+    { k: 'm-deep', g: 'm', n: 'Tomasz', d: 'głęboki, spokojny', pitch: 0.7, rate: 0.9 },
+    { k: 'm-rough', g: 'm', n: 'Jacek', d: 'bardzo niski, chropowaty', pitch: 0.45, rate: 0.9 },
+    { k: 'm-cheer', g: 'm', n: 'Bartek', d: 'wesoły, szybki', pitch: 1.2, rate: 1.15 },
+    { k: 'x-robot', g: 'm', n: 'Robot', d: 'śmieszny, mechaniczny', pitch: 0.05, rate: 0.95 },
+    { k: 'x-squirrel', g: 'f', n: 'Wiewiórka', d: 'śmieszna, bardzo wysoka', pitch: 2, rate: 1.35 },
+  ];
+  const MALE = /krzysztof|adam|marek|jacek|jan\b|piotr|tomasz|male|mężczy|bmg|jmk|\bm\d\b/i;
+  const FEMALE = /zosia|ewa|paulina|agnieszka|zofia|maja|female|kobiet|afb|oda|zfg|\bf\d\b/i;
+  const plVoices = () => ('speechSynthesis' in window ? speechSynthesis.getVoices().filter((x) => /^pl/i.test(x.lang)) : []);
+  const good = (vs) => vs.find((x) => /enhanced|premium|natural|neural|rozszerz/i.test(x.name)) || vs.find((x) => /google/i.test(x.name)) || vs[0];
+  const preset = () => VOICES.find((v) => v.k === st.status?.voice) || null;
+  /** głos urządzenia + wysokość/tempo dla wybranego profilu */
+  function voiceFor(p) {
+    const vs = plVoices(); const dev = localStorage.getItem('ag_dev_voice');
+    const pick = dev && vs.find((x) => x.voiceURI === dev);
+    if (pick) return { v: pick, pitch: p?.pitch ?? 1, rate: p?.rate ?? 1.05 };
+    if (!p) return { v: good(vs), pitch: 1, rate: 1.05 };
+    const male = vs.filter((x) => MALE.test(x.name)); const fem = vs.filter((x) => FEMALE.test(x.name) && !MALE.test(x.name));
+    const list = p.g === 'm' ? male : fem.length ? fem : vs.filter((x) => !MALE.test(x.name));
+    // brak polskiego głosu męskiego na tym urządzeniu → głos ogólny, obniżony
+    if (p.g === 'm' && !male.length) return { v: good(vs), pitch: Math.max(0, p.pitch * 0.62), rate: p.rate };
+    return { v: good(list.length ? list : vs), pitch: p.pitch, rate: p.rate };
+  }
+  const sbar = (on) => { const b = $('#agSbar'); if (b) b.hidden = !on; };
   /** tekst do czytania: bez znaczników, linków i tabel; dzielony na zdania (długie wypowiedzi przeglądarki ucinają) */
-  function say(t) {
+  function say(t, p = preset()) {
     if (!('speechSynthesis' in window)) { flash('Ta przeglądarka nie umie czytać na głos'); return; }
     speechSynthesis.cancel();
-    const plain = String(t || '').replace(/```[\s\S]*?```/g, ' ').replace(/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, ' ').replace(/\|/g, ', ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-      .replace(/https?:\/\/\S+/g, 'link').replace(/[#*_`>•]/g, '').replace(/\n+/g, '. ').replace(/\s*\.\s*\./g, '.').replace(/\s+/g, ' ').trim().slice(0, 6000);
+    const plain = noEmo(String(t || '')).replace(/```[\s\S]*?```/g, ' ').replace(/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, ' ').replace(/\|/g, ', ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/https?:\/\/\S+/g, 'link').replace(/[#*_`>•]/g, '').replace(/\n+/g, '. ').replace(/\s*\.\s*\./g, '.').replace(/\s+/g, ' ').trim().slice(0, 40000);
+    if (!plain) return;
     const parts = []; let cur = '';
     for (const s of plain.split(/(?<=[.!?…;:])\s+/)) { if ((cur + ' ' + s).length > 220 && cur) { parts.push(cur); cur = s; } else cur = cur ? `${cur} ${s}` : s; }
     if (cur) parts.push(cur);
-    const v = plVoice();
-    parts.forEach((p) => { const u = new SpeechSynthesisUtterance(p); u.lang = 'pl-PL'; u.rate = 1.05; if (v) u.voice = v; speechSynthesis.speak(u); });
+    const { v, pitch, rate } = voiceFor(p);
+    const tok = (st.sayTok = (st.sayTok || 0) + 1);
+    parts.forEach((x, k) => {
+      const u = new SpeechSynthesisUtterance(x); u.lang = 'pl-PL'; u.rate = rate; u.pitch = pitch; if (v) u.voice = v;
+      if (k === parts.length - 1) u.onend = u.onerror = () => { if (st.sayTok === tok) { sbar(false); body().querySelectorAll('.ag-say.on').forEach((b) => b.classList.remove('on')); } };
+      speechSynthesis.speak(u);
+    });
+    sbar(true);
+  }
+  function shush() { if ('speechSynthesis' in window) speechSynthesis.cancel(); st.sayTok = (st.sayTok || 0) + 1; sbar(false); body().querySelectorAll('.ag-say.on').forEach((b) => b.classList.remove('on')); }
+  /** „przeczytaj to na głos”, „przeczytaj głośno” – sama komenda czyta ostatnią odpowiedź (bez pytania AI) */
+  const READ_ONLY_RE = /^\s*(proszę\s+|kris\s*,?\s*)?(prz?eczytaj|czytaj|powiedz|powtórz)(\s+(mi|nam))?(\s+(to|tę|tą|tamto|ostatni[aąe]?|poprzedni[aąe]?|całość|cał[aąy]|swoj[aąą]|odpowiedź|wiadomość|tekst|ofertę|maila|e-maila|wszystko))*(\s+(na\s+głos|głośno|na\s+głośno|jeszcze\s+raz))+\s*(proszę)?[.!?]*\s*$/i;
+  const READ_RE = /(prz?eczytaj|czytaj|powiedz)[^.?!]*(na\s+głos|głośno)|przeczytaj\s+mi\b/i;
+  function lastAnswer() { const a = [...body().querySelectorAll('.ag-m.ag-a')].pop(); if (!a) return null; const c = a.cloneNode(true); c.querySelectorAll('.ag-tools,.ag-files,.ag-say,.ag-think').forEach((x) => x.remove()); return c.innerText.trim() || null; }
+
+  /* ---------- ustawienia: imię i głos ---------- */
+  function showSettings() {
+    $('.ag-list')?.remove(); st.view = 'settings'; setTitle('Imię i głos asystenta');
+    const s = st.status || {}; const cur = s.voice || '';
+    const row = (v) => `<label class="ag-vo ${cur === v.k ? 'cur' : ''}"><input type="radio" name="agVoice" value="${v.k}" ${cur === v.k ? 'checked' : ''}><span><b>${esc(v.n)}</b><small>${esc(v.d)}</small></span><button type="button" class="ag-btn sec" data-try="${v.k}">${ic('play')}<span>Posłuchaj</span></button></label>`;
+    const grp = (t, list) => `<h4>${t}</h4><div class="ag-vos">${list.map(row).join('')}</div>`;
+    const dev = plVoices(); const devSel = localStorage.getItem('ag_dev_voice') || '';
+    body().innerHTML = `<div class="ag-set">
+      <h4>Imię asystenta</h4>
+      ${s.customNames === false ? `<p class="ag-hello">Administrator ustawił wspólne imię: <b>${esc(s.defaultName)}</b>.</p>` : `<div class="ag-row"><input id="agName" maxlength="20" value="${esc(s.name && s.name !== s.defaultName ? s.name : '')}" placeholder="${esc(s.defaultName || 'Kris')}" autocomplete="off"><button type="button" class="ag-btn" data-ag="savename">Zapisz</button></div>
+      <p class="ag-hello">Tylko dla Ciebie – inni widzą swoje imię asystenta. Puste pole = ${esc(s.defaultName || 'Kris')}.</p>`}
+      ${grp('Głosy damskie', VOICES.filter((v) => v.k.startsWith('f-')))}
+      ${grp('Głosy męskie', VOICES.filter((v) => v.k.startsWith('m-')))}
+      ${grp('Zabawne', VOICES.filter((v) => v.k.startsWith('x-')))}
+      <label class="ag-vo ${cur === '' ? 'cur' : ''}"><input type="radio" name="agVoice" value="" ${cur === '' ? 'checked' : ''}><span><b>Domyślny</b><small>najlepszy polski głos tego urządzenia</small></span><button type="button" class="ag-btn sec" data-try="">${ic('play')}<span>Posłuchaj</span></button></label>
+      <h4>Głos urządzenia (opcjonalnie)</h4>
+      <select id="agDev"><option value="">Dobierz automatycznie (damski / męski)</option>${dev.map((v) => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === devSel ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>
+      <p class="ag-hello">${dev.length ? `Polskie głosy na tym urządzeniu: ${dev.length}.` : 'To urządzenie nie ma polskiego głosu – zainstaluj go w ustawieniach telefonu.'} Brzmienie zależy od głosów zainstalowanych w telefonie lub komputerze. iPhone: Ustawienia → Dostępność → Treść mówiona → Głosy → Polski (np. „Zosia – rozszerzony”, „Krzysztof”). Android: Ustawienia → Zamiana tekstu na mowę → Google → Polski.</p>
+    </div>`;
+    body().querySelectorAll('input[name=agVoice]').forEach((r) => r.addEventListener('change', () => savePrefs({ voice: r.value }, 'Głos zapisany')));
+    $('#agDev').addEventListener('change', (e) => { if (e.target.value) localStorage.setItem('ag_dev_voice', e.target.value); else localStorage.removeItem('ag_dev_voice'); unlockSpeech(); say('Tak będę brzmieć na tym urządzeniu.'); });
+    $('#agName')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveName(); } });
+  }
+  async function savePrefs(p, msg) {
+    try { st.status = { ...st.status, ...(await api('/api/agent/prefs', { method: 'POST', body: JSON.stringify(p) })) }; rename(); flash(msg); if (st.view === 'settings') { const y = body().scrollTop; showSettings(); body().scrollTop = y; } } catch (e) { flash(e.message); }
+  }
+  const saveName = () => savePrefs({ name: $('#agName').value.trim() }, 'Imię zapisane');
+  function tryVoice(k) {
+    unlockSpeech(); const p = VOICES.find((v) => v.k === k) || null;
+    say(`Cześć${st.status?.user?.first ? `, ${st.status.user.first}` : ''}! Jestem ${aname()}. Tak brzmi głos ${p ? p.n : 'domyślny'}.`, p);
   }
   const flash = (m) => { const el = $('#agPend'); if (!el) return; const n = document.createElement('span'); n.className = 'ag-flash'; n.textContent = m; el.appendChild(n); setTimeout(() => n.remove(), 3500); };
 
   /* ---------- załączniki ---------- */
   function pend() {
     const el = $('#agPend'); if (!el) return;
-    el.innerHTML = st.att.map((a, k) => `<span class="ag-chipf ${a.id ? '' : 'up'}">${ficon(a)} ${esc(a.name)}${a.id ? '' : ' ⏳'}<i data-unatt="${k}" title="Usuń">✕</i></span>`).join('');
+    el.innerHTML = st.att.map((a, k) => `<span class="ag-chipf ${a.id ? '' : 'up'}">${ficon(a)} ${esc(a.name)}${a.id ? '' : ' (wysyłam…)'}<i data-unatt="${k}" title="Usuń">${ic('x')}</i></span>`).join('');
   }
   async function upload(file) {
     if (st.att.length >= 10) { flash('Maksymalnie 10 plików naraz'); return; }
@@ -344,14 +456,14 @@
   function startVoice() {
     if (!SR()) { flash('Ta przeglądarka nie obsługuje dyktowania – użyj Chrome albo Safari'); return; }
     unlockSpeech();
-    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    shush();
     const v = $('#agIn').value.trim();
     vs = { base: v ? `${v} ` : '', acc: '', cur: '', alts: [], heard: false, t0: Date.now(), last: 0, starts: 1 };
     try { rec = listen(); } catch (e) { vs = null; flash(`Mikrofon: ${e.message}`); return; }
     vs.iv = setInterval(() => {
       if (!vs) return;
       const idle = Date.now() - (vs.last || vs.t0);
-      if (!vs.heard && idle > 12000) { flash('Nic nie usłyszałem – dotknij 🎤 i powiedz jeszcze raz'); stopVoice(false); return; }
+      if (!vs.heard && idle > 12000) { flash('Nic nie usłyszałem – dotknij „Mów” i powiedz jeszcze raz'); stopVoice(false); return; }
       if (vs.heard && idle >= SILENCE_MS) { stopVoice(true); return; }
       vbar();
     }, 250);
@@ -371,12 +483,13 @@
 
   /* ---------- kliknięcia ---------- */
   async function onClick(e) {
-    const t = e.target.closest('[data-ag],[data-sug],[data-conv],[data-del],[data-run],[data-cancel],[data-say],[data-unatt]');
+    const t = e.target.closest('[data-ag],[data-sug],[data-conv],[data-del],[data-run],[data-cancel],[data-say],[data-unatt],[data-try]');
     if (!t) return;
+    if (t.dataset.try !== undefined) { e.preventDefault(); tryVoice(t.dataset.try); return; }
     if (t.dataset.unatt !== undefined) { st.att.splice(Number(t.dataset.unatt), 1); pend(); return; }
     if (t.dataset.say !== undefined) {
       unlockSpeech();
-      if ('speechSynthesis' in window && speechSynthesis.speaking && t.classList.contains('on')) { speechSynthesis.cancel(); t.classList.remove('on'); return; }
+      if ('speechSynthesis' in window && speechSynthesis.speaking && t.classList.contains('on')) { shush(); return; }
       const c = t.closest('.ag-m').cloneNode(true); c.querySelectorAll('.ag-tools,.ag-files,.ag-say').forEach((x) => x.remove());
       body().querySelectorAll('.ag-say.on').forEach((x) => x.classList.remove('on')); t.classList.add('on');
       say(c.innerText); return;
@@ -397,22 +510,25 @@
       return;
     }
     const a = t.dataset.ag;
-    if (a === 'close') { stopVoice(false); toggle(false); }
+    if (a === 'close') { stopVoice(false); shush(); toggle(false); }
     else if (a === 'new') { if (!st.busy) hello(); }
     else if (a === 'list') showList();
     else if (a === 'log') showLog();
     else if (a === 'access') showAccess();
+    else if (a === 'settings') showSettings();
+    else if (a === 'savename') saveName();
+    else if (a === 'shush') shush();
     else if (a === 'mic') mic();
     else if (a === 'attach') $('#agFile').click();
     else if (a === 'vsend') stopVoice(true);
     else if (a === 'vcancel') stopVoice(false);
     else if (a === 'speak') {
       st.speak = !st.speak; localStorage.setItem('ag_speak', st.speak ? '1' : '0'); speakBtn();
-      if (st.speak) { unlockSpeech(); flash('🔊 Odpowiedzi będą czytane na głos'); } else if ('speechSynthesis' in window) speechSynthesis.cancel();
+      if (st.speak) { unlockSpeech(); flash('Odpowiedzi będą czytane na głos'); } else shush();
     }
     else if (a === 'wide') { st.wide = !st.wide; localStorage.setItem('ag_wide', st.wide ? '1' : '0'); $('#ag').classList.toggle('wide', st.wide); }
     else if (a === 'report') {
-      $('.ag-list')?.remove(); body().innerHTML = '<div class="ag-hello">📊 Przygotowuję raport tygodniowy (może potrwać 1–3 minuty)…</div><div class="ag-think"><i></i><i></i><i></i></div>';
+      $('.ag-list')?.remove(); body().innerHTML = '<div class="ag-hello">Przygotowuję raport tygodniowy (może potrwać 1–3 minuty)…</div><div class="ag-think"><i></i><i></i><i></i></div>';
       try { const j = await api('/api/agent/report', { method: 'POST' }); if (j.conv) openConv(j.conv); } catch (x) { body().innerHTML = `<div class="ag-err">${esc(x.message)}</div>`; }
     }
   }

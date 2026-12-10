@@ -130,7 +130,9 @@ jest tylko w panelu, CRM łączy się z nim tym samym HUB_KEY. Adres panelu: PAN
 Kto ma asystenta i na jakim poziomie, ustawia administrator: Kris → ☰ → „👥 Dostęp do asystenta”
 (Brak / Podstawowy – wszystko o pracy w CRM-ie i sprzedaży, internet tylko do szukania klientów /
 Rozszerzony – rozmowa na każdy temat, dla kierownictwa). Asystent w tym CRM-ie widzi tylko tę firmę –
-oba CRM-y naraz widzi tylko w Panelu centralnym. 🎤 „Mów”: po 5 s ciszy pytanie wysyła się samo.
+oba CRM-y naraz widzi tylko w Panelu centralnym. „Mów”: po 5 s ciszy pytanie wysyła się samo.
+Każdy użytkownik ustawia sobie imię i głos asystenta (menu ☰ → Imię i głos asystenta: głosy damskie,
+męskie i zabawne, przycisk „Posłuchaj”). Komenda „przeczytaj to na głos” czyta ostatnią odpowiedź.
 Domyślnie asystenta mają tylko administratorzy. 📎 = dołącz plik (PDF, zdjęcie, Excel, Word); pliki od Krisa
 (PDF, Excel) pobiera się przyciskiem „⬇ Pobierz” pod odpowiedzią. Pytanie zadane głosem (🎤) Kris czyta
 odpowiedź na głos. Szczegóły: INSTRUKCJA.txt Panelu centralnego.

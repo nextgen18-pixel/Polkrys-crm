@@ -142,11 +142,19 @@ wewnętrznej (ten sam HUB_KEY co do połączenia z panelem). Nic dodatkowego nie
      przycisk „⬇ Pobierz” (i „Otwórz” dla PDF). Każdy widzi tylko swoje pliki; pliki są przechowywane 60 dni
      w data/uploads/kris na serwerze panelu.
    - PDF-y tworzy Chromium wbudowany w kontener panelu (przy pierwszym wgraniu v1.19 budowanie trwa dłużej).
-7. Głos: 🎤 „Mów” = mów zamiast pisać; po 5 s przerwy w mówieniu pytanie wysyła się samo (pasek „Wyślę za … s”
+7. Głos: „Mów” = mów zamiast pisać; po 5 s przerwy w mówieniu pytanie wysyła się samo (pasek „Wyślę za … s”
    – „Wyślij teraz” / „Anuluj”; pisanie w polu też przerywa). Pytanie zadane głosem Kris czyta odpowiedź na głos.
-   Na telefonie przyciski są duże (wygodne w samochodzie), kolory okna jak w danym CRM-ie. 🔇/🔊 w nagłówku = czytaj
-   wszystkie odpowiedzi; 🔊 pod odpowiedzią = przeczytaj tę jedną. Gdy nazwa klienta zostanie źle rozpoznana
-   (np. „Baster” zamiast „Bagstar”), Kris szuka podobnie brzmiących nazw w CRM-ie i pyta, o którą chodzi.
+   Na telefonie przyciski są duże (wygodne w samochodzie), kolory okna jak w danym CRM-ie. Ikona głośnika w nagłówku
+   = czytaj wszystkie odpowiedzi; „Przeczytaj” pod odpowiedzią = przeczytaj tę jedną; pasek „Czytam na głos…
+   Zatrzymaj” przerywa. Komenda „przeczytaj to na głos” / „przeczytaj głośno” czyta całą ostatnią odpowiedź
+   (bez pytania AI); „przeczytaj mi ofertę/maila …” – Kris pisze pełny tekst i czyta go w całości.
+   Gdy nazwa klienta zostanie źle rozpoznana (np. „Baster” zamiast „Bagstar”), Kris szuka podobnie brzmiących nazw.
+8. Imię i głos (od v1.21): każdy użytkownik (panel i oba CRM-y osobno) ustawia w menu ☰ → „Imię i głos asystenta”
+   własne imię asystenta i głos: damskie (Anna, Ola, Ewa, Zuza, Basia), męskie (Marek, Tomasz, Jacek, Bartek)
+   i zabawne (Robot, Wiewiórka), z przyciskiem „Posłuchaj”. Brzmienie powstaje z polskich głosów zainstalowanych
+   w telefonie/komputerze (wysokość i tempo); można też wskazać konkretny głos urządzenia. Wspólne imię dla
+   wszystkich: AGENT_NAME w .env; AGENT_CUSTOM_NAMES=0 wyłącza własne imiona.
+   Wygląd okna: styl biznesowy, ikony liniowe, bez emotek (Kris nie używa też emotek w odpowiedziach).
 
 NOWI POTENCJALNI KLIENCI (od panelu v1.03) – pytaj asystenta np. „nowe pizzerie w kujawsko-pomorskim
 z tego tygodnia” albo „otwarte przetargi na opakowania”:

@@ -1,5 +1,5 @@
 /* Polkrys CRM – service worker: działanie jako aplikacja, powiadomienia push */
-const CACHE = 'polkrys-crm-v142';
+const CACHE = 'polkrys-crm-v143';
 const SHELL = ['/', '/style.css', '/intro.css', '/themes.css', '/js/theme.js', '/js/intro.js', '/js/base.js', '/js/clients.js', '/js/work.js', '/js/boards.js', '/js/projects.js', '/js/team.js', '/js/routes.js', '/js/offers.js', '/js/calcparse.js', '/js/calc.js', '/js/lita.js', '/js/viz3d.js', '/js/ngpdf.js', '/js/emoji.js', '/js/more.js', '/js/hub.js', '/js/mail.js', '/agent.js', '/agent.css', '/vendor/leaflet/leaflet.js', '/vendor/leaflet/leaflet.css', '/manifest.webmanifest', '/icons/icon-192.png', '/brand/logo.svg', '/brand/golabek-blekitny.svg', '/brand/key-visual-03.svg', '/brand/key-visual-04.svg'];
 
 self.addEventListener('install', (e) => {

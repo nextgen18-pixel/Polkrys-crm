@@ -155,3 +155,9 @@ Wiele punktów (14, 15, 16, 18, 19) realizuje mechanizm zadań cyklicznych + pol
 - Slack: czy i kiedy.
 - Telefony zespołu (iPhone/Android).
 - Dokument bezpieczeństwa dla IT – klient odłożył („na razie nie”).
+
+## Imię, głos i wygląd (panel v1.21, Polkrys v7.09, RTM v1.26)
+- Tabela `agent_prefs` (owner `panel:uid` / `pk:uid` / `rtm:uid`, name, voice). POST `{base}/prefs` (w CRM-ach przez proxy `kris.js`). `nameOf(who)` podmienia „Masz na imię …” w prompcie; `AGENT_CUSTOM_NAMES=0` wyłącza własne imiona.
+- Głosy = profile w `public/agent.js` (VOICES: f-calm, f-soft, f-warm, f-bright, f-fun, m-pro, m-deep, m-rough, m-cheer, x-robot, x-squirrel): polski głos urządzenia (damski/męski po nazwie) + pitch/rate; konkretny głos urządzenia w localStorage `ag_dev_voice`. Prawdziwe głosy „z charakterem” (zachrypnięty, uwodzicielski) wymagałyby zewnętrznej usługi TTS (np. ElevenLabs) – tekst odpowiedzi wychodziłby wtedy do kolejnego dostawcy, więc tylko za zgodą klienta.
+- „Przeczytaj to na głos / głośno” (READ_ONLY_RE) czyta ostatnią odpowiedź lokalnie, bez AI; inne prośby o czytanie (READ_RE) → odpowiedź czytana w całości; STYLE_RULES w prompcie: bez emotek, pełny tekst do czytania.
+- Wygląd: ikony SVG (`P`/`ic()`), monogram imienia zamiast awatara, emotki z serwera i modelu usuwane (`noEmo`).

@@ -55,7 +55,14 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
     CREATE TABLE IF NOT EXISTS agent_actions (id INTEGER PRIMARY KEY, conv_id INTEGER, tool_use_id TEXT, tool TEXT NOT NULL, input TEXT NOT NULL, summary TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'pending', result TEXT NOT NULL DEFAULT '', reported INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, done_at INTEGER);
     CREATE TABLE IF NOT EXISTS agent_log (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, prompt TEXT NOT NULL DEFAULT '', action TEXT NOT NULL, result TEXT NOT NULL DEFAULT '');
+    CREATE TABLE IF NOT EXISTS agent_prefs (owner TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', voice TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL);
   `);
+  /* własne imię i głos asystenta – osobno dla każdego użytkownika (panel:id, pk:id, rtm:id) */
+  const CUSTOM_NAMES = !/^(0|nie|no|false|off)$/i.test(String(process.env.AGENT_CUSTOM_NAMES || '1').trim());
+  const VOICES = ['f-calm', 'f-soft', 'f-warm', 'f-bright', 'f-fun', 'm-pro', 'm-deep', 'm-rough', 'm-cheer', 'x-robot', 'x-squirrel'];
+  const prefKey = (who) => (who?.kind === 'crm' ? `${who.co}:${who.uid}` : `panel:${who?.uid ?? 0}`);
+  const prefsOf = (who) => db.prepare('SELECT name, voice FROM agent_prefs WHERE owner=?').get(prefKey(who)) || { name: '', voice: '' };
+  const nameOf = (who) => (CUSTOM_NAMES && prefsOf(who).name) || AGENT_NAME;
   db.pragma('foreign_keys = ON');
   // rozmowy przypisane do konta panelu (każdy widzi swoje; NULL = wspólne, np. raport tygodniowy)
   if (!db.prepare('PRAGMA table_info(agent_conv)').all().some((c) => c.name === 'user_id')) db.exec('ALTER TABLE agent_conv ADD COLUMN user_id INTEGER');
@@ -648,6 +655,13 @@ Zasady:
   }
   const allowed = (who, name) => setFor(who, false).tools.some((t) => t.name === name);
 
+  /** wspólne dla wszystkich poziomów: styl biznesowy i czytanie na głos */
+  const STYLE_RULES = `
+
+Styl i głos:
+- Styl biznesowy: nie używaj emotek ani ikon w odpowiedziach (także w nagłówkach i listach).
+- Okno czatu umie czytać na głos. Gdy użytkownik prosi „przeczytaj (to) na głos / głośno”, „przeczytaj mi …”, odpowiedź zostanie przeczytana w całości automatycznie – napisz pełny tekst do przeczytania (np. całą ofertę, maila, notatkę), bez skrótów, tabel i linków, i nie pisz, że nie umiesz mówić. Jeśli chodzi o Twoją poprzednią odpowiedź, powtórz ją w całości.`;
+
   const FIRMS = 'grupy dwóch firm: Polkrys (opakowania: kartony na pizzę, tektura falista i lita) i RTM Opakowania (hurtownia opakowań)';
   const SYSTEM = `Masz na imię ${AGENT_NAME}. Jesteś asystentem AI kierownictwa sprzedaży ${FIRMS}.
 Działasz w panelu centralnym i masz dostęp do wszystkiego: oba CRM-y w całości (Polkrys i RTM – pełny odczyt baz: klienci, notatki, oferty, pliki), dane panelu, pliki i internet. Migawka get_snapshot może mieć klientów bez nazw (gdy CRM pokazuje panelowi tylko dane ogólne) – wtedy szczegóły bierz z crm_query / get_client / search, które działają zawsze.
@@ -742,7 +756,9 @@ Zmiany:
   async function runAgent(cid, emit, opts = {}) {
     const messages = forModel(loadMsgs(cid));
     const who = opts.who || { kind: 'panel' };
-    const { tools, system } = setFor(who, opts.readOnly);
+    const set = setFor(who, opts.readOnly);
+    const tools = set.tools;
+    const system = (nameOf(who) === AGENT_NAME ? set.system : set.system.split(`Masz na imię ${AGENT_NAME}.`).join(`Masz na imię ${nameOf(who)} (to imię nadał Ci użytkownik – przedstawiaj się nim).`)) + STYLE_RULES;
     let retries = 0; let final = '';
     for (let step = 0; step < MAX_STEPS; step++) {
       const stream = api().beta.messages.stream({
@@ -847,7 +863,8 @@ Zmiany:
   };
   function statusFor(who) {
     const first = firstName(who.name);
-    const base = { enabled: hasKey(), model: MODEL, name: AGENT_NAME, user: { name: who.name, first }, email: smtpOn(), level: who.level };
+    const pr = prefsOf(who);
+    const base = { enabled: hasKey(), model: MODEL, name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
     if (who.kind !== 'crm') return { ...base, sub: 'Polkrys · RTM · panel · internet', intro: 'Widzę oba CRM-y (Polkrys i RTM), dane panelu, pliki i internet. Mogę też przygotować zadanie, ogłoszenie, spotkanie, wiadomość czy e-mail – wykonam je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.panel,
       directorEmail: DIRECTOR_EMAIL ? DIRECTOR_EMAIL.replace(/^(.).*(@.*)$/, '$1…$2') : '', report: true, log: true, readOnly: !!who.view };
     if (who.level === 'full') return { ...base, sub: `${coName(who.co)} CRM · internet · każdy temat`, intro: `Widzę cały ${coName(who.co)} CRM (klienci, notatki, oferty, pliki) i internet – i mogę rozmawiać na każdy temat.`+' Mogę dodać klienta, notatkę, przypomnienie, spotkanie, wiadomość czy e-mail – zapiszę je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.full };
@@ -857,6 +874,17 @@ Zmiany:
   function mount(base, guard, whoOf, panel) {
     const W = (req) => whoOf(req);
     app.get(`${base}/status`, guard, (req, res) => res.json(statusFor(W(req))));
+    /** ustawienia asystenta tej osoby: imię i głos */
+    app.post(`${base}/prefs`, guard, wrap((req, res) => {
+      const w = W(req); const cur = prefsOf(w);
+      let name = req.body?.name === undefined ? cur.name : str(req.body.name, 40).replace(/\s+/g, ' ').trim();
+      if (name && !/^[\p{L}][\p{L} '.-]{0,19}$/u.test(name)) throw new HttpError(400, 'Imię asystenta: do 20 liter (bez cyfr i znaków specjalnych)');
+      if (name && !CUSTOM_NAMES) throw new HttpError(403, 'Administrator wyłączył własne imiona asystenta');
+      if (name.toLowerCase() === AGENT_NAME.toLowerCase()) name = '';
+      const voice = req.body?.voice === undefined ? cur.voice : VOICES.includes(req.body.voice) ? req.body.voice : '';
+      db.prepare('INSERT INTO agent_prefs (owner,name,voice,updated_at) VALUES (?,?,?,?) ON CONFLICT(owner) DO UPDATE SET name=excluded.name, voice=excluded.voice, updated_at=excluded.updated_at').run(prefKey(w), name, voice, now());
+      res.json(statusFor(w));
+    }));
     app.get(`${base}/convs`, guard, (req, res) => {
       const w = W(req);
       const rows = w.kind === 'crm'
