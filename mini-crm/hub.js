@@ -109,7 +109,9 @@ function early({ db, now }) {
         if (ka !== undefined) {
           const u = /^\d{1,9}$/.test(ka) ? db.prepare('SELECT * FROM users WHERE id=?').get(Number(ka)) : null;
           const lv = krisLevel(u);
-          if (!u || u.is_hub || u.status === 'pending' || lv === 'none') return res.status(403).json({ error: 'Ta osoba nie ma dostępu do asystenta' });
+          // Panel centralny (konto kierownictwa) może zlecić zmianę w imieniu wskazanej osoby – po zatwierdzeniu w panelu
+          const fromPanel = req.get('x-kris-panel') === '1';
+          if (!u || u.is_hub || u.status === 'pending' || (lv === 'none' && !fromPanel)) return res.status(403).json({ error: 'Ta osoba nie ma dostępu do asystenta' });
           req.user = u; req.kris = lv;
           return next();
         }

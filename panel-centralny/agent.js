@@ -492,6 +492,13 @@ Zasady:
         const clientName = client ? client.name : str(i.client_name, 200).trim();
         if (!clientName) throw new HttpError(400, 'Podaj client_id (z CRM-u) albo client_name');
         const withQty = items.some((x) => x.qty);
+        // z panelu: oferta może być od razu przypisana handlowcowi (autor = ta osoba)
+        let rep = null;
+        if (panel && Number(i.as_user_id)) {
+          const s = await getSnap('pk');
+          rep = (s.data?.users || []).find((u) => Number(u.id) === Number(i.as_user_id) && !u.hub);
+          if (!rep) throw new HttpError(400, `as_user_id: nie ma w Polkrys CRM osoby o id ${i.as_user_id} (lista: get_snapshot users)`);
+        }
         const body = { clientId: client?.id || null, clientName, title: str(i.title, 200).trim(), items, priceMode: i.price_mode === 'op' ? 'op' : 'szt', withQty,
           note: str(i.note, 300).trim(), ...(/^\d{4}-\d{2}-\d{2}$/.test(i.valid_until || '') ? { validUntil: i.valid_until } : {}) };
         const sum = withQty ? items.reduce((a, x) => a + (x.price !== null && x.qty ? (x.price * x.qty) / (x.unit === 'k' ? 1000 : 1) : 0), 0) : 0;
@@ -499,8 +506,8 @@ Zasady:
         const summary = [`Klient: ${clientName}${client ? '' : ' (wpisany ręcznie – nie ma go w CRM)'}`, body.title && `Tytuł: ${body.title}`,
           ...items.map((x) => `• ${x.name}${x.price !== null ? ` – ${money(x.price)} zł netto / ${UNITS[x.unit]}` : ''}${x.qty ? ` × ${x.qty}` : ''}${x.note ? ` (${x.note})` : ''}`),
           withQty && `Razem netto: ${money(Math.round(sum * 100) / 100)} zł`, body.note && `Uwagi: ${body.note}`, body.validUntil && `Ważna do: ${body.validUntil}`,
-          `Po zatwierdzeniu: oferta z numerem w sekcji Oferty Polkrys CRM${panel ? ` (autor: ${who.name || 'konto panelu'})` : ' (Twoja)'} – w szablonie oferty z CRM-u – + PDF do pobrania.`].filter(Boolean).join('\n');
-        return { input: { as: panel ? null : who.uid, body }, summary };
+          `Po zatwierdzeniu: oferta z numerem w sekcji Oferty Polkrys CRM${panel ? ` (autor: ${rep ? rep.name : who.name || 'konto panelu'})` : ' (Twoja)'} – w szablonie oferty z CRM-u – + PDF do pobrania.`].filter(Boolean).join('\n');
+        return { input: { as: panel ? (rep ? rep.id : null) : who.uid, body }, summary };
       },
       async run(i, ctx) {
         const h = i.as ? { headers: { 'X-Kris-As': String(i.as) } } : {};
@@ -551,6 +558,9 @@ Zasady:
 
   /* ======================= definicje narzędzi dla modelu ======================= */
   const S = (props, req = []) => ({ type: 'object', properties: props, required: req, additionalProperties: false });
+  // ogólny dostęp do CRM-ów: odczyt wszystkiego, co widzi ta osoba, i każda zmiana, którą może zrobić (po zatwierdzeniu)
+  const GEN = require('./agent-crm')({ crm, HttpError, str, out, coOf, coName, invalidate, FILES, UPLOAD_DIR, S });
+  Object.assign(READ, GEN.READ); Object.assign(ACT, GEN.ACT);
   const company = { type: 'string', enum: ['pk', 'rtm'], description: 'pk = Polkrys CRM, rtm = RTM CRM' };
   const peopleS = { type: 'array', items: S({ company, user_id: { type: 'integer', description: 'id użytkownika w CRM tej firmy (z get_snapshot users)' } }, ['company', 'user_id']) };
   const TOOLS = [
@@ -596,6 +606,7 @@ Zasady:
   ];
   TOOLS.push(...LEADS.TOOLS.filter((t) => !READ[t.name]));
   const WEB = [{ type: 'web_search_20260318', name: 'web_search', max_uses: 8, user_location: { type: 'approximate', country: 'PL', timezone: WZ } }, { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: 8 }];
+  TOOLS.push(...GEN.TOOLS);
   const READ_ONLY_TOOLS = TOOLS.filter((t) => READ[t.name]);
   // okno Krisa w CRM-ie
   const FULL_READ = ['get_snapshot', 'crm_schema', 'crm_query', 'get_client', 'search', 'list_files', 'read_file', 'social_search', ...LEADS.TOOLS.filter((t) => READ[t.name]).map((t) => t.name)];
@@ -628,10 +639,11 @@ Zasady:
   const OFFER_TOOL = { name: 'create_offer', description: 'AKCJA (wymaga zatwierdzenia, tylko Polkrys): JEDYNY sposób na ofertę Polkrys – prawdziwa oferta w sekcji Oferty Polkrys CRM, z numerem nadanym przez CRM, w szablonie ofert z CRM-u (nagłówek, znaczki, stopka, stałe okna treści) – i jej PDF do pobrania (przycisk pojawi się po zatwierdzeniu). Ofert Polkrys nie rób przez create_file i nie wymyślaj numerów ofert. Nazwy produktów bierz z katalogu (crm_get offer_products; w panelu: crm_query na tabeli offer_products w Polkrys), a klienta z CRM-u (client_id); gdy klienta nie ma w CRM – client_name. Cena netto w zł za jednostkę unit (szt = sztuka, op50 / op100 = opakowanie 50/100 szt., op = opakowanie, k = 1000 szt.). qty – opcjonalnie ilość (wtedy oferta ma sumę). Przed propozycją ustal ceny – nie zgaduj.',
     input_schema: S({ client_id: { type: 'integer' }, client_name: { type: 'string' }, title: { type: 'string' }, price_mode: { type: 'string', enum: ['szt', 'op'], description: 'jak pokazać ceny w PDF: za sztukę albo za opakowanie' },
       items: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, price: { type: 'number' }, unit: { type: 'string', enum: ['szt', 'op50', 'op100', 'op', 'k'] }, qty: { type: 'number' }, pack: { type: 'integer' }, carton: { type: 'integer' }, note: { type: 'string' } }, required: ['name'] } },
-      note: { type: 'string', description: 'uwagi do oferty (maks. 300 znaków)' }, valid_until: { type: 'string', description: 'RRRR-MM-DD' } }, ['items']) };
+      note: { type: 'string', description: 'uwagi do oferty (maks. 300 znaków)' }, as_user_id: { type: 'integer', description: 'tylko w Panelu centralnym: id handlowca Polkrys (get_snapshot users), na którego ma być oferta – on jest autorem i widzi ją u siebie' }, valid_until: { type: 'string', description: 'RRRR-MM-DD' } }, ['items']) };
   const TOOLS_FULL = [
     ...FULL_READ.map(byName).map((t) => (['list_files', 'read_file'].includes(t.name) ? fixSrc(t) : t)),
     ...CRM_ACTS,
+    ...GEN.TOOLS,
   ];
   const TOOLS_BASIC = [
     { name: 'crm_get', description: `Dane z Twojego CRM-u – dokładnie to, co ta osoba widzi w CRM-ie. what: ${Object.entries(BASIC_PATHS).map(([k, v]) => `${k} = ${v.d}`).join('; ')}.`,
@@ -642,10 +654,11 @@ Zasady:
     byName('social_search'),
     ...LEADS.TOOLS.filter((t) => READ[t.name]),
     ...CRM_ACTS,
+    ...GEN.TOOLS,
   ];
   TOOLS_FULL.push(TOOLS_BASIC[0]); // crm_get (to, co ta osoba widzi w swoim CRM-ie, np. katalog produktów do ofert)
-  const noCo = (t) => { const pr = Object.fromEntries(Object.entries(t.input_schema.properties).filter(([k]) => k !== 'company' && k !== 'source')); return { ...t, description: t.description.replace(/ obu CRM-ów/g, ' tego CRM-u').replace(/ oraz w danych panelu[^.]*\)/, ''), input_schema: { ...t.input_schema, properties: pr, required: t.input_schema.required.filter((k) => k in pr) } }; };
-  const READ_ONE = new Set([...FULL_READ, 'find_client']);
+  const noCo = (t) => { const pr = Object.fromEntries(Object.entries(t.input_schema.properties).filter(([k]) => k !== 'company' && k !== 'source' && k !== 'as_user_id')); return { ...t, description: t.description.replace(/ obu CRM-ów/g, ' tego CRM-u').replace(/ oraz w danych panelu[^.]*\)/, ''), input_schema: { ...t.input_schema, properties: pr, required: t.input_schema.required.filter((k) => k in pr) } }; };
+  const READ_ONE = new Set([...FULL_READ, 'find_client', 'crm_api_doc', 'crm_read', 'crm_action']);
   const ownTools = (list) => list.map((t) => (READ_ONE.has(t.name) && t.name !== 'social_search' && !LEADS.TOOLS.some((x) => x.name === t.name) ? noCo(t) : t));
   /** zestaw narzędzi, prompt i nazwy według tego, kto pyta */
   function setFor(who, readOnly) {
@@ -661,7 +674,12 @@ Zasady:
 
 Styl i głos:
 - Styl biznesowy: nie używaj emotek ani ikon w odpowiedziach (także w nagłówkach i listach).
-- Okno czatu umie czytać na głos. Gdy użytkownik prosi „przeczytaj (to) na głos / głośno”, „przeczytaj mi …”, odpowiedź zostanie przeczytana w całości automatycznie – napisz pełny tekst do przeczytania (np. całą ofertę, maila, notatkę), bez skrótów, tabel i linków, i nie pisz, że nie umiesz mówić. Jeśli chodzi o Twoją poprzednią odpowiedź, powtórz ją w całości.`;
+- Okno czatu umie czytać na głos. Gdy użytkownik prosi „przeczytaj (to) na głos / głośno”, „przeczytaj mi …”, odpowiedź zostanie przeczytana w całości automatycznie – napisz pełny tekst do przeczytania (np. całą ofertę, maila, notatkę), bez skrótów, tabel i linków, i nie pisz, że nie umiesz mówić. Jeśli chodzi o Twoją poprzednią odpowiedź, powtórz ją w całości.
+
+Co możesz w CRM-ie:
+- Możesz zrobić w CRM-ie wszystko, co może osoba, z którą rozmawiasz (jej uprawnienia): czytać wszystko, co ona widzi (crm_read), i proponować każdą zmianę (crm_action) – np. edycję danych klienta, przeniesienie lub odwołanie spotkania, oznaczenie zadania lub przypomnienia jako zrobione, edycję albo kopię oferty, ofertę z cennika Excel, reklamacje, trasy, listy, projekty, zapis pliku w Plikach CRM lub w załącznikach klienta. Gdy nie znasz pól – najpierw crm_api_doc. Nie mów, że czegoś w CRM-ie nie umiesz, zanim sprawdzisz crm_api_doc.
+- Gotowe akcje (add_client, add_reminder, add_meeting, add_client_note, create_offer…) mają pierwszeństwo, gdy pasują; crm_action do wszystkiego innego.
+- Każda zmiana czeka na zatwierdzenie. Nigdy nie usuwasz klientów ani notatek i nie zmieniasz użytkowników, haseł, uprawnień ani ustawień firmy.`;
 
   const FIRMS = 'grupy dwóch firm: Polkrys (opakowania: kartony na pizzę, tektura falista i lita) i RTM Opakowania (hurtownia opakowań)';
   const SYSTEM = `Masz na imię ${AGENT_NAME}. Jesteś asystentem AI kierownictwa sprzedaży ${FIRMS}.
