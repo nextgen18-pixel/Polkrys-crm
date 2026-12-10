@@ -4,8 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Panel Dyrektora Sprzedaży</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
 <style>
 /* VOICE work: a director's control room, dense and calm
    IDEA the group's sales board: two companies on one sheet, each in its own brand colour
@@ -24,25 +22,25 @@
 :root[data-motyw=burgund]{color-scheme:light;--page:#F8F5F4;--bg:#fff;--bg2:#FAF7F6;--ink:#2A1A1D;--mut:#85747A;--line:#EADFDD;--side:#3E101C;--sideT:#fff;--sideM:#EFDDE1;--sideH:#ffffff0f;--sideA:#ffffff17;--sideAT:#fff;--sideBar:#C9A15A;--acc:#7A1F35;--accT:#fff}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0}
-h1{font-size:clamp(24px,3vw,34px);text-wrap:balance}
-h2{font-size:19px}
-h3{font-size:15px}
+body{margin:0;background:var(--page);color:var(--ink);font:12.5px/1.45 "Inter","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;letter-spacing:-.01em;line-height:1.1;margin:0}
+h1{font-size:clamp(20px,2.2vw,26px);text-wrap:balance}
+h2{font-size:16.5px}
+h3{font-size:14px}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 .app{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:100%}
 .side{background:var(--side);color:var(--sideT);border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh}
 .brand{display:flex;gap:10px;align-items:center;padding:4px 8px 18px}
 .brand{flex-direction:column;align-items:flex-start;gap:12px;cursor:pointer}.logos{display:flex;align-items:center;gap:12px}.logos img{height:30px;width:auto;display:block}.logos img.rl{height:40px}.logos i{width:1px;align-self:stretch;background:var(--sideM);opacity:.35}
-.brand b{display:block;font:700 15px "Inter Tight"}.brand small{color:var(--sideM);font-size:12px}
+.brand b{display:block;font:700 14px "Inter","Segoe UI",system-ui,-apple-system,Roboto,sans-serif}.brand small{color:var(--sideM);font-size:11px}
 .nav a{display:flex;align-items:center;gap:10px;padding:10px 10px;border-radius:var(--r);color:var(--sideM);text-decoration:none;font-weight:500}
 .nav a:hover{background:var(--sideH);color:var(--sideT)}
 .nav a.on{background:var(--sideA);color:var(--sideAT);box-shadow:inset 3px 0 0 var(--sideBar)}
-.nav a .n{margin-left:auto;background:var(--bad);color:#fff;border-radius:10px;font-size:12px;padding:0 7px}
+.nav a .n{margin-left:auto;background:var(--bad);color:#fff;border-radius:10px;font-size:11px;padding:0 7px}
 .nav svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8}
 .who{margin-top:auto;display:flex;gap:10px;align-items:center;padding:10px;border-top:1px solid color-mix(in srgb,var(--sideM) 25%,transparent);background:none;border-left:0;border-right:0;border-bottom:0;color:inherit;text-align:left;border-radius:0}
-.av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;color:#fff;flex:none;position:relative}
+.av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:600;color:#fff;flex:none;position:relative}
 .av.on::after{content:"";position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;background:#2bd17e;border:2px solid var(--bg)}
 .top{display:flex;gap:12px;align-items:center;padding:12px max(2vw,16px);border-bottom:1px solid var(--line);position:sticky;top:0;background:color-mix(in srgb,var(--page) 92%,transparent);backdrop-filter:blur(8px);z-index:5;flex-wrap:wrap}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:3px;background:var(--bg2)}
@@ -50,12 +48,12 @@ button{cursor:pointer}
 .seg button.on{background:var(--bg);color:var(--ink);box-shadow:0 1px 2px #0002}
 .seg button[data-co=pk].on{color:var(--pkd)}.seg button[data-co=rtm].on{color:var(--rtmd)}
 .search{flex:1;max-width:360px;border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:var(--bg);min-height:40px}
-.sync{margin-left:auto;color:var(--mut);font-size:13px;display:flex;gap:12px;align-items:center}
+.sync{margin-left:auto;color:var(--mut);font-size:12px;display:flex;gap:12px;align-items:center}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
 main{padding:22px max(2vw,16px) 60px}
 .head{display:flex;justify-content:space-between;gap:16px;align-items:flex-end;flex-wrap:wrap;margin-bottom:18px}
 .head p{margin:6px 0 0;color:var(--mut)}
-.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:6px;white-space:nowrap}
+.tag{display:inline-block;font-size:11px;font-weight:600;padding:1px 8px;border-radius:6px;white-space:nowrap}
 .tag.pk{background:var(--pks);color:var(--pkd)}.tag.rtm{background:var(--rtms);color:var(--rtmd)}.tag.both{background:var(--bg2);color:var(--ink);border:1px solid var(--line)}
 .card{border:1px solid var(--line);border-radius:var(--r);background:var(--bg);padding:16px}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
@@ -66,27 +64,27 @@ main{padding:22px max(2vw,16px) 60px}
 .co h2{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
 .kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(7.5em,1fr));gap:10px}
 .kp div{background:#ffffff14;border-radius:9px;padding:10px}
-.kp b{display:block;font:700 26px "Inter Tight";line-height:1.1}
-.kp small{opacity:.8;font-size:13px}
+.kp b{display:block;font:700 23px "Inter","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;line-height:1.1}
+.kp small{opacity:.8;font-size:12px}
 .kp .up{color:#9ff0c3}.kp .dn{color:#ffb3b3}
 .bars{display:grid;gap:7px}
-.bar{display:grid;grid-template-columns:150px minmax(0,1fr) 52px;gap:10px;align-items:center;font-size:14px}
+.bar{display:grid;grid-template-columns:150px minmax(0,1fr) 52px;gap:10px;align-items:center;font-size:13px}
 .bar .tr{height:20px;background:var(--bg2);border-radius:5px;display:flex;overflow:hidden}
 .bar .tr i{display:block;height:100%}
 .bar .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
-.leg{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin:4px 0 12px}
+.leg{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin:4px 0 12px}
 .leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px}
 .agenda{display:grid;gap:2px}
 .ag{display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px;padding:8px 6px;border-radius:8px;cursor:pointer}
 .ag:hover{background:var(--bg2)}
-.ag time{font:700 17px "Inter Tight";font-variant-numeric:tabular-nums}
-.ag small,.mut{color:var(--mut);font-size:13px}
-.alert{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.ag time{font:700 15px "Inter","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;font-variant-numeric:tabular-nums}
+.ag small,.mut{color:var(--mut);font-size:12px}
+.alert{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}
 .alert>.tag,.alert>.btn,.alert>a.btn{flex:none;align-self:flex-start}.alert>span{min-width:0;flex:1}@media(max-width:600px){.alert{flex-wrap:wrap}}
 .alert:last-child{border:0}
 .alert b.x{color:var(--bad)}
 .sec{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px}
-.sec a{color:var(--acc);font-size:13px;cursor:pointer}
+.sec a{color:var(--acc);font-size:12px;cursor:pointer}
 .btn{border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:8px 14px;font-weight:500;min-height:40px}
 .btn:hover{background:var(--bg2)}
 .btn.pri{background:var(--acc);color:var(--accT);border-color:var(--acc)}
@@ -96,13 +94,13 @@ main{padding:22px max(2vw,16px) 60px}
 .calw{overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin-bottom:18px}
 .cal{display:grid;grid-template-columns:170px repeat(5,minmax(150px,1fr));min-width:920px}
 .cal>div{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px;min-height:64px}
-.cal .ch{background:var(--bg2);font-weight:600;font-size:13px;min-height:0;padding:8px}
+.cal .ch{background:var(--bg2);font-weight:600;font-size:12px;min-height:0;padding:8px}
 .cal .ch.today{background:var(--acc);color:var(--accT)}
-.cal .rh{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:500;position:sticky;left:0;background:var(--bg);z-index:1}
+.cal .rh{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:500;position:sticky;left:0;background:var(--bg);z-index:1}
 .cal .rh small{display:block;font-weight:400}
-.cal .band2{grid-column:1/-1;min-height:0;padding:9px 10px;color:#fff;font:700 14px "Inter Tight";display:flex;justify-content:space-between}
+.cal .band2{grid-column:1/-1;min-height:0;padding:9px 10px;color:#fff;font:700 13px "Inter","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;display:flex;justify-content:space-between}
 .cal .band2.pk{background:#002776}.cal .band2.rtm{background:#004438}
-.ev{display:block;width:100%;text-align:left;border:0;border-left:3px solid;border-radius:5px;padding:3px 6px;margin-bottom:4px;font-size:12.5px;line-height:1.3;background:var(--bg2)}
+.ev{display:block;width:100%;text-align:left;border:0;border-left:3px solid;border-radius:5px;padding:3px 6px;margin-bottom:4px;font-size:11.5px;line-height:1.3;background:var(--bg2)}
 .ev.pk{border-color:var(--pk)}.ev.rtm{border-color:var(--rtm)}
 .ev.meeting.pk{background:var(--pks)}.ev.meeting.rtm{background:var(--rtms)}
 .ev.late{border-color:var(--bad);background:var(--bads)}
@@ -110,7 +108,7 @@ main{padding:22px max(2vw,16px) 60px}
 .ev b{font-variant-numeric:tabular-nums}
 /* mój kalendarz, prośby */
 .cal>div:not(.ch):not(.rh):not(.band2){display:flex;flex-direction:column}
-.add{margin-top:auto;display:block;width:100%;border:1px dashed var(--line);background:none;border-radius:5px;font-size:12px;color:var(--mut);padding:3px;opacity:0;min-height:26px}
+.add{margin-top:auto;display:block;width:100%;border:1px dashed var(--line);background:none;border-radius:5px;font-size:11px;color:var(--mut);padding:3px;opacity:0;min-height:26px}
 .cal>div:hover .add,.add:focus-visible{opacity:1}.add:hover{border-color:var(--acc);color:var(--acc)}
 @media(hover:none){.add{opacity:.8}}
 .ev.boss{background:color-mix(in srgb,var(--acc) 13%,var(--bg));border-color:var(--acc)}
@@ -119,9 +117,9 @@ main{padding:22px max(2vw,16px) 60px}
 .myc{display:grid;grid-template-columns:repeat(6,minmax(150px,1fr));min-width:920px}
 .myd{border-right:1px solid var(--line);padding:8px;min-height:300px;display:flex;flex-direction:column;gap:2px}
 .myd:last-child{border-right:0}
-.mh{display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:13px;margin:-8px -8px 8px;padding:8px;background:var(--bg2);border-bottom:1px solid var(--line)}
+.mh{display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:12px;margin:-8px -8px 8px;padding:8px;background:var(--bg2);border-bottom:1px solid var(--line)}
 .mh.today{background:var(--acc);color:var(--accT)}
-.mh button{border:0;background:none;color:inherit;font-size:18px;line-height:1;width:30px;height:30px;border-radius:6px}
+.mh button{border:0;background:none;color:inherit;font-size:16px;line-height:1;width:30px;height:30px;border-radius:6px}
 .mh button:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
 .ev .pp{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}.ev .pp span{font-size:11px;padding:0 5px;border-radius:4px}
 .ev .pp .pk{background:var(--pks);color:var(--pkd)}.ev .pp .rtm{background:var(--rtms);color:var(--rtmd)}
@@ -135,36 +133,36 @@ main{padding:22px max(2vw,16px) 60px}
 .radio label:has(input:checked){border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .checks{display:grid;gap:4px;max-height:220px;overflow-y:auto;border:1px solid var(--line);border-radius:var(--r);padding:8px}
-.checks label{display:flex;flex-direction:row;gap:8px;align-items:center;color:var(--ink);font-weight:400;font-size:14px}
-.push{display:flex;gap:10px;align-items:flex-start;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:10px 12px;box-shadow:0 6px 18px #0002;margin:14px 0;font-size:13.5px}
+.checks label{display:flex;flex-direction:row;gap:8px;align-items:center;color:var(--ink);font-weight:400;font-size:13px}
+.push{display:flex;gap:10px;align-items:flex-start;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:10px 12px;box-shadow:0 6px 18px #0002;margin:14px 0;font-size:12.5px}
 .push .ic{width:34px;height:34px;border-radius:8px;flex:none;display:grid;place-items:center}
 .push .ic.pk{background:#002776}.push .ic.rtm{background:#004438}.push .ic img{width:26px;height:auto}
 .crmv{border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .crmh{padding:10px 14px;color:#fff;display:flex;justify-content:space-between;align-items:center}.crmh img{height:22px;width:auto}.crmh img.rl{height:30px}
 .crmh.pk{background:#002776}.crmh.rtm{background:#004438}
 .crmb{padding:14px;background:var(--bg2)}
-.pcard{background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:8px;padding:12px;font-size:14px}
+.pcard{background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:8px;padding:12px;font-size:13px}
 .pcard dl{grid-template-columns:100px minmax(0,1fr)!important;margin:10px 0!important}
 /* użytkownicy, klienci, zadania */
 .uc{border-radius:var(--r);padding:16px;color:#fff;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 20px;align-items:center}
 .uc.pk{background:#002776}.uc.rtm{background:#004438}
-.uc .big{font:700 clamp(40px,5vw,56px)/1 "Inter Tight";grid-row:span 2}
-.uc .rl2{display:flex;flex-wrap:wrap;gap:6px}.uc .rl2 span{background:#ffffff1f;border-radius:6px;padding:2px 9px;font-size:13px;white-space:nowrap}
+.uc .big{font:700 clamp(40px,5vw,56px)/1 "Inter","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;grid-row:span 2}
+.uc .rl2{display:flex;flex-wrap:wrap;gap:6px}.uc .rl2 span{background:#ffffff1f;border-radius:6px;padding:2px 9px;font-size:12px;white-space:nowrap}
 .uc img{height:22px;width:auto}.uc img.rl{height:32px}
 .tk{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);cursor:pointer}
 .tk:hover{background:var(--bg2)}
-.ck{width:22px;height:22px;border-radius:6px;border:2px solid var(--line);display:grid;place-items:center;font-size:13px;color:#fff}
+.ck{width:22px;height:22px;border-radius:6px;border:2px solid var(--line);display:grid;place-items:center;font-size:12px;color:#fff}
 .tk.done .ck{background:var(--rtm);border-color:var(--rtm)}.tk.done .tt{text-decoration:line-through;color:var(--mut)}
 .tk.hi{border-left:4px solid var(--bad)}
 .ppl{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
-.due{font-size:13px;white-space:nowrap;text-align:right}.due.late{color:var(--bad);font-weight:600}
+.due{font-size:12px;white-space:nowrap;text-align:right}.due.late{color:var(--bad);font-weight:600}
 .prog{height:6px;border-radius:3px;background:var(--bg2);overflow:hidden;width:90px;margin-top:4px;margin-left:auto}.prog i{display:block;height:100%;background:var(--rtm)}
-.qk{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.qk button{font-size:12px;padding:4px 10px;min-height:30px}
+.qk{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.qk button{font-size:11px;padding:4px 10px;min-height:30px}
 /* trasy */
 .rt{border:1px solid var(--line);border-radius:var(--r);background:var(--bg);padding:14px 16px;margin-bottom:12px}
 .rt .rh2{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .line{display:flex;overflow-x:auto;padding:4px 0 6px}
-.stp{flex:1 0 128px;position:relative;padding-top:22px;font-size:13px;padding-right:10px}
+.stp{flex:1 0 128px;position:relative;padding-top:22px;font-size:12px;padding-right:10px}
 .stp::before{content:"";position:absolute;top:8px;left:0;right:0;height:4px;background:var(--line)}
 .stp.dn::before{background:var(--c)}.stp:last-child::before{right:auto;width:8px}
 .stp i{position:absolute;top:2px;left:0;width:16px;height:16px;border-radius:50%;border:3px solid var(--c);background:var(--bg);z-index:1}
@@ -173,7 +171,7 @@ main{padding:22px max(2vw,16px) 60px}
 @keyframes pulse{to{box-shadow:0 0 0 12px transparent}}
 .stp b{display:block;line-height:1.25}.stp small{color:var(--mut)}
 .live{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:16px}
-.lv{border-radius:var(--r);padding:12px 14px;color:#fff;font-size:14px}
+.lv{border-radius:var(--r);padding:12px 14px;color:#fff;font-size:13px}
 .lv.pk{background:#002776}.lv.rtm{background:#004438}
 .lv .bar2{height:5px;background:#ffffff30;border-radius:3px;margin-top:8px;overflow:hidden}.lv .bar2 i{display:block;height:100%;background:#fff}
 /* cele */
@@ -181,7 +179,7 @@ main{padding:22px max(2vw,16px) 60px}
 .gc{border:1px solid var(--line);border-radius:var(--r);background:var(--bg);padding:12px 14px;cursor:pointer}
 .gc:hover{background:var(--bg2)}
 .gc .gt{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
-.gc .gv{font:700 18px "Inter Tight";white-space:nowrap;font-variant-numeric:tabular-nums}
+.gc .gv{font:700 16px "Inter","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
 .gbar{height:10px;border-radius:5px;background:var(--bg2);overflow:hidden;margin:8px 0 4px}.gbar i{display:block;height:100%;border-radius:5px}
 .gp{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
 @media(prefers-reduced-motion:reduce){.stp.here i{animation:none}}
@@ -189,39 +187,70 @@ main{padding:22px max(2vw,16px) 60px}
 .pjl{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
 .pj{border:1px solid var(--line);border-radius:var(--r);background:var(--bg);padding:16px;cursor:pointer;display:grid;gap:8px}
 .pj:hover{background:var(--bg2)}
-.pj h2{font-size:20px}
+.pj h2{font-size:17.5px}
 .path{display:flex;overflow-x:auto;padding:8px 0 4px;margin:6px 0 18px}
-.path .stp{flex:1 0 150px;font-size:14px;padding-top:30px}
+.path .stp{flex:1 0 150px;font-size:13px;padding-top:30px}
 .path .stp::before{top:12px;height:6px}
-.path .stp i{width:28px;height:28px;top:1px;display:grid;place-items:center;font:700 12px Inter;color:var(--c)}
+.path .stp i{width:28px;height:28px;top:1px;display:grid;place-items:center;font:700 11px Inter;color:var(--c)}
 .path .stp.dn i{color:#fff}.path .stp.cur i{background:var(--bg);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 25%,transparent)}
 .path .stp.goal i{border-radius:6px;background:var(--bad);border-color:var(--bad);color:#fff}
+.ptree{font-size:13.5px}
+.pt-root{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);width:max-content;max-width:100%}
+.ptree ul{list-style:none;margin:0;padding:0 0 0 22px;position:relative}
+.ptree li{position:relative}
+.ptree ul>li::before{content:"";position:absolute;left:-14px;top:0;bottom:0;border-left:2px solid var(--line)}
+.ptree ul>li:last-child::before{bottom:auto;height:17px}
+.ptree ul>li::after{content:"";position:absolute;left:-14px;top:17px;width:12px;border-top:2px solid var(--line)}
+.pt-s{padding-top:6px}
+.pt-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:3px 8px;border:1px solid var(--line);border-radius:9px;background:var(--bg);min-height:30px}
+.pt-s.cur>.pt-row{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.pt-s.dn>.pt-row{opacity:.75}
+.nwc{background:#ffe9a8;color:#6b4300;border-radius:6px;padding:0 5px}
+.pt-note{flex-basis:100%;margin:2px 0 4px 28px;font-size:11.5px;padding:4px 9px;border-left:3px solid #f2c94c;background:rgba(242,201,76,.13);border-radius:0 6px 6px 0}
+.pt-t{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pt-num{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;border:2px solid var(--line);font-size:11px;font-weight:700;flex:none}
+.pt-s.dn .pt-num{background:var(--rtm);border-color:var(--rtm);color:#fff}.pt-s.cur .pt-num{border-color:var(--acc);color:var(--acc)}
+.pt-goal .pt-num{background:var(--bad);border-color:var(--bad);color:#fff}
+.pt-now{font-size:11px;font-weight:600;padding:1px 8px;border-radius:6px;background:light-dark(#fff3dc,#3a2a10);color:var(--warn)}.pt-n{min-width:0}.pt-d{font-size:11.5px;color:var(--mut)}.pt-d.late{color:var(--bad);font-weight:600}.pt-c{font-size:11px}
+.pt-w{display:inline-flex;gap:4px;flex-wrap:wrap}.pt-w .tag{font-size:11px;padding:1px 6px}
+.pt-e{margin-left:auto;border:0;background:none;cursor:pointer;color:var(--mut);font-size:14px;padding:2px 6px;border-radius:6px}.pt-e:hover{background:var(--line);color:var(--ink)}
+.pt-files{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 0 8px}.pt-f{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:7px;background:var(--bg);font-size:11.5px;padding:1px 4px 1px 8px}.pt-f a{color:var(--acc);text-decoration:none;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pt-fx{border:0;background:none;cursor:pointer;color:var(--mut);font-size:11px;padding:0 4px}.pt-fx:hover{color:var(--bad)}label.pt-e{display:inline-grid;place-items:center}
+.pt-desc{font-size:11.5px;margin:2px 0 0 8px;white-space:pre-wrap}
+.pt-t{padding-top:3px}.pt-t .ti{padding:2px 6px;min-height:0;font-size:12.5px}
+.pt-add summary{cursor:pointer;color:var(--acc);font-size:12px;padding:2px 6px;width:max-content}
+.pt-add form{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 2px}.pt-add input{flex:1 1 160px;border:1px solid var(--line);border-radius:var(--r);padding:6px 8px;background:var(--bg);font-size:13px}.pt-add .btn{min-height:32px;padding:4px 10px;font-size:12.5px}
+.idk{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}
+.idcol{background:var(--bg2);border-radius:12px;padding:10px;min-height:300px;display:grid;gap:14px;align-content:start;border:2px dashed transparent}.idcol.over{border-color:var(--acc)}
+.idh{padding:2px 4px}.idg{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px 14px}
+.idc{min-height:0}.idc[draggable]{cursor:grab}.idc.drag{opacity:.5}.idc .idw{font-size:10.5px;color:rgba(0,0,0,.55)}.idc h3{font-size:13.5px}
+.irs{display:inline-flex;gap:3px;flex-wrap:wrap;align-items:center}.ir{border:1px solid rgba(0,0,0,.15);background:rgba(255,255,255,.5);border-radius:12px;padding:0 6px;font-size:11px;cursor:pointer;line-height:20px;color:#222}.ir.on{background:#fff;border-color:var(--acc);font-weight:700}.ir.big{font-size:16px;padding:2px 10px;line-height:26px;background:var(--bg);color:var(--ink);border-color:var(--line)}
+@media(max-width:1000px){.idk{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}@media(max-width:600px){.idk{grid-template-columns:minmax(0,1fr)}}
 .pjh{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;margin-bottom:6px}
 .stg{border:1px solid var(--line);border-radius:var(--r);background:var(--bg);padding:14px 16px;margin-bottom:12px}
 .stg.cur{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
 .stg .sh{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.num{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;background:var(--bg2);border:2px solid var(--line);flex:none}
+.num{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px;background:var(--bg2);border:2px solid var(--line);flex:none}
 .stg.dn .num{background:var(--rtm);border-color:var(--rtm);color:#fff}.stg.cur .num{border-color:var(--acc);color:var(--acc)}
 .tl{display:grid;gap:2px;margin-top:10px}
 .ti{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 8px;border-radius:6px;border:0;background:none;text-align:left;width:100%;color:var(--ink)}
 .ti:hover{background:var(--bg2)}
 .gls{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:4px}
 .gls li{display:flex;gap:8px;align-items:flex-start}
-textarea.pn{width:100%;border:1px solid var(--line);border-radius:var(--r);padding:10px;font-size:15px;background:var(--bg);min-height:110px}
+textarea.pn{width:100%;border:1px solid var(--line);border-radius:var(--r);padding:10px;font-size:14px;background:var(--bg);min-height:110px}
 @media(max-width:900px){.pjh{grid-template-columns:minmax(0,1fr)}}
 /* duży kalendarz kierownika */
 .mcal{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}
 .mgw{border:1px solid var(--line);border-radius:var(--r);background:var(--bg);overflow:hidden}
 .mg{display:grid;grid-template-columns:38px repeat(7,minmax(0,1fr))}
-.mg .dw{background:var(--bg2);font-size:12px;font-weight:600;color:var(--mut);padding:8px 6px;border-bottom:1px solid var(--line);text-align:center}
+.mg .dw{background:var(--bg2);font-size:11px;font-weight:600;color:var(--mut);padding:8px 6px;border-bottom:1px solid var(--line);text-align:center}
 .mg .wk{font-size:11px;color:var(--mut);text-align:center;padding-top:8px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--bg2)}
 .mg .wk.now{color:var(--acc);font-weight:700}
 .md{min-height:118px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:4px;cursor:pointer;min-width:0;display:flex;flex-direction:column;gap:2px}
 .md:nth-child(8n){border-right:0}.md:hover{background:var(--bg2)}
 .md.other{background:color-mix(in srgb,var(--bg2) 70%,transparent);color:var(--mut)}.md.wkend{background:color-mix(in srgb,var(--bg2) 45%,transparent)}
-.md .dn{font-size:12px;font-weight:600;width:24px;height:24px;border-radius:50%;display:grid;place-items:center}
+.md .dn{font-size:11px;font-weight:600;width:24px;height:24px;border-radius:50%;display:grid;place-items:center}
 .md.today .dn{background:var(--acc);color:var(--accT)}
-.mc{display:block;width:100%;text-align:left;font-size:12px;line-height:1.35;padding:2px 6px;border:0;border-left:3px solid var(--k);border-radius:4px;background:color-mix(in srgb,var(--k) 13%,var(--bg));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.mc{display:block;width:100%;text-align:left;font-size:11px;line-height:1.35;padding:2px 6px;border:0;border-left:3px solid var(--k);border-radius:4px;background:color-mix(in srgb,var(--k) 13%,var(--bg));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
 .mc.pend{background:var(--bg);outline:1px dashed var(--k);outline-offset:-1px}
 .mc.lite{background:var(--bg)}
 .ctabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;border-bottom:1px solid var(--line)}
@@ -232,31 +261,31 @@ textarea.pn{width:100%;border:1px solid var(--line);border-radius:var(--r);paddi
 .mc b{font-variant-numeric:tabular-nums}
 .hatch,.mc.k-away,.offc,.md.offd{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--mut) 14%,transparent) 0 6px,transparent 6px 12px)}
 .k-away{--k:var(--mut)}.mc.k-away{color:var(--mut);font-style:italic}
-.offc{border-radius:6px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;color:var(--mut);font-size:12.5px;min-height:60px}
+.offc{border-radius:6px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;color:var(--mut);font-size:11.5px;min-height:60px}
 .av.aw{opacity:.5;outline:2px dashed var(--mut);outline-offset:1px}
 .st.away{background:light-dark(#ececf0,#2c2f36);color:var(--mut)}
 .awb{display:flex;align-items:center;gap:8px}.awb .avs{display:flex}.awb .avs .av{margin-left:-6px;border:2px solid var(--bg);opacity:1;outline:0}.awb .avs .av:first-child{margin-left:0}
 .awr{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
 @media(max-width:600px){.awb .t{display:none}}
-.ackb{margin-top:10px;font-size:12px;font-weight:600;color:#5a3d00}.ackb.all{color:#13653c}.ackb i{display:block;height:4px;border-radius:3px;background:#0000001a;margin-top:4px;position:relative;overflow:hidden}.ackb i::after{content:"";position:absolute;inset:0;width:var(--w);background:currentColor}
-.ackl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:12px 0 18px}.ackl>div{border:1px solid var(--line);border-radius:10px;padding:10px}.ackl p{display:flex;gap:8px;align-items:center;margin:6px 0;font-size:13.5px}
+.ackb{margin-top:10px;font-size:11px;font-weight:600;color:#5a3d00}.ackb.all{color:#13653c}.ackb i{display:block;height:4px;border-radius:3px;background:#0000001a;margin-top:4px;position:relative;overflow:hidden}.ackb i::after{content:"";position:absolute;inset:0;width:var(--w);background:currentColor}
+.ackl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:12px 0 18px}.ackl>div{border:1px solid var(--line);border-radius:10px;padding:10px}.ackl p{display:flex;gap:8px;align-items:center;margin:6px 0;font-size:12.5px}
 .k-visit{--k:var(--acc)}.k-pk{--k:var(--pk)}.k-rtm{--k:var(--rtm)}.k-task{--k:var(--bad)}.k-cl{--k:var(--warn)}.k-cnt{--k:var(--warn)}
 .mleg{display:flex;flex-wrap:wrap;gap:6px;padding:10px;border-top:1px solid var(--line)}
-.mleg button{border:1px solid var(--line);background:var(--bg);border-radius:20px;padding:4px 10px 4px 8px;font-size:12.5px;display:flex;gap:6px;align-items:center;min-height:32px}
+.mleg button{border:1px solid var(--line);background:var(--bg);border-radius:20px;padding:4px 10px 4px 8px;font-size:11.5px;display:flex;gap:6px;align-items:center;min-height:32px}
 .mleg button i{width:10px;height:10px;border-radius:3px;background:var(--k)}
 .mleg button.off{opacity:.45;text-decoration:line-through}
 .agd{border:1px solid var(--line);border-radius:var(--r);background:var(--bg);padding:12px;position:sticky;top:76px;max-height:calc(100vh - 96px);overflow-y:auto}
 .agi{display:grid;grid-template-columns:62px minmax(0,1fr);gap:10px;padding:8px 6px;border-radius:8px;cursor:pointer;border-left:3px solid var(--k);margin-bottom:4px;background:color-mix(in srgb,var(--k) 6%,transparent)}
 .agi:hover{background:var(--bg2)}
-.agi .w{font-weight:700;font-size:13px;line-height:1.2}.agi .w small{display:block;font-weight:400;color:var(--mut)}
-.agh{font-size:12px;font-weight:700;color:var(--mut);margin:12px 0 4px}
+.agi .w{font-weight:700;font-size:12px;line-height:1.2}.agi .w small{display:block;font-weight:400;color:var(--mut)}
+.agh{font-size:11px;font-weight:700;color:var(--mut);margin:12px 0 4px}
 @media(max-width:1400px){.mcal{grid-template-columns:minmax(0,1fr)}.agd{position:static;max-height:none}}
 @media(max-width:600px){.mg{grid-template-columns:22px repeat(7,minmax(0,1fr))}.md{min-height:70px;padding:2px}.mc{font-size:10px;padding:1px 3px}.mc b{display:none}.mg .dw{font-size:11px;padding:6px 0}.mg .wk{font-size:9px}}
 /* tabele */
 .tw{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
-table{border-collapse:collapse;width:100%;font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
-th{background:var(--bg2);font-weight:600;font-size:13px;color:var(--mut)}
+th{background:var(--bg2);font-weight:600;font-size:12px;color:var(--mut)}
 td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
 tr.click{cursor:pointer}tr.click:hover td{background:var(--bg2)}
 tfoot td{font-weight:700;background:var(--bg2)}
@@ -266,42 +295,55 @@ tfoot td{font-weight:700;background:var(--bg2)}
 .fi{display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;padding:12px;border:1px solid var(--line);border-radius:12px}
 .fi p{margin:4px 0 0}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
-.chip{border:1px solid var(--line);background:var(--bg);border-radius:20px;padding:6px 12px;font-size:13px;min-height:36px}
+.chip{border:1px solid var(--line);background:var(--bg);border-radius:20px;padding:6px 12px;font-size:12px;min-height:36px}
 .chip.on{background:var(--acc);color:var(--accT);border-color:var(--acc)}
 /* tablica */
 .boards{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px}
-.cork{background:light-dark(#efe6d6,#2a241b);border-radius:14px;padding:16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;align-content:start;min-height:420px}
-.note{padding:14px 14px 12px;border-radius:3px;box-shadow:0 2px 0 #0000001a,0 6px 14px #00000018;color:#1d1d1d;position:relative;font-size:14px;cursor:pointer}
-.note:nth-child(3n){transform:rotate(-1.2deg)}.note:nth-child(3n+1){transform:rotate(.8deg)}
-.note h3{margin-bottom:6px}
-.note .meta{display:flex;justify-content:space-between;gap:6px;margin-top:10px;font-size:12px;color:#444;flex-wrap:wrap}
-.note .tag{position:absolute;top:-8px;right:10px;box-shadow:0 1px 2px #0003}
-.note.yellow{background:#fff3a6}.note.pink{background:#ffd6e3}.note.green{background:#d3f5d9}.note.blue{background:#d4e7ff}.note.orange{background:#ffe0bd}.note.white{background:#fff}
-.note.done{opacity:.55}.note.done h3{text-decoration:line-through}
+.cork{background:light-dark(#efe6d6,#2a241b);border-radius:14px;padding:18px 14px 22px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:22px 18px;align-items:start;min-height:420px}
+.cork.free{display:block;position:relative}
+.note{position:relative;padding:16px 14px 10px;min-height:150px;display:flex;flex-direction:column;gap:6px;cursor:pointer;color:#2a2a2a;font-size:13px;box-shadow:0 10px 18px -8px rgba(0,0,0,.35),0 2px 4px rgba(0,0,0,.08);transition:transform .15s,box-shadow .15s;outline:none}
+.note:hover{transform:translateY(-3px) rotate(0deg)!important;box-shadow:0 16px 26px -10px rgba(0,0,0,.4);z-index:50!important}
+.cork.free .note{position:absolute;cursor:grab}
+.cork.free .note.drag{cursor:grabbing;transition:none;transform:rotate(0deg) scale(1.03)!important;box-shadow:0 24px 40px -12px rgba(0,0,0,.45);user-select:none}
+.note h3{margin:0;font-size:14px;line-height:1.25}
+.note .nb{white-space:pre-wrap;font-size:12.5px;flex:1;overflow-wrap:anywhere}
+.note .meta{display:flex;justify-content:space-between;gap:6px;align-items:center;font-size:10.5px;color:rgba(0,0,0,.6);border-top:1px solid rgba(0,0,0,.08);padding-top:6px;flex-wrap:wrap}
+.note .tag{position:absolute;top:-8px;right:10px;box-shadow:0 1px 2px #0003;z-index:1}
+.nc-yellow{--nb:#FFF27A;--nb2:#FFE94D}.nc-pink{--nb:#FFC7DD;--nb2:#FFB0CD}.nc-green{--nb:#C9F2B5;--nb2:#B2EA98}.nc-blue{--nb:#C4E2FF;--nb2:#A9D3FF}.nc-orange{--nb:#FFD2A6;--nb2:#FFC08A}.nc-purple{--nb:#E3D0FF;--nb2:#D4B8FF}.nc-white{--nb:#fff;--nb2:#F1F3F6}
+.st-sticky{background:linear-gradient(180deg,var(--nb2) 0 20px,var(--nb) 20px);border-radius:2px 2px 14px 2px}
+.cork .st-sticky:nth-child(3n+1){transform:rotate(-1.4deg)}.cork .st-sticky:nth-child(3n+2){transform:rotate(1.1deg)}.cork .st-sticky:nth-child(3n){transform:rotate(-.4deg)}
+.st-paper{background:linear-gradient(90deg,transparent 30px,rgba(233,79,55,.45) 30px 31.5px,transparent 31.5px),repeating-linear-gradient(180deg,var(--nb) 0 21px,rgba(87,140,210,.38) 21px 22px),var(--nb);padding-left:40px;padding-top:22px;-webkit-mask:radial-gradient(5px at 50% 0,transparent 98%,#000) 0 0/12px 100% repeat-x;mask:radial-gradient(5px at 50% 0,transparent 98%,#000) 0 0/12px 100% repeat-x}
+.st-paper .nb{line-height:22px}.cork .st-paper:nth-child(2n){transform:rotate(.6deg)}
+.st-card{background:var(--nb);border-radius:4px;padding-top:22px}
+.st-card::before{content:"";position:absolute;top:-7px;left:50%;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ff8a7a,#d02a14 60%,#8a1405);box-shadow:0 3px 4px rgba(0,0,0,.35)}
+.cork .st-card:nth-child(2n+1){transform:rotate(.8deg)}
+.st-paper .tag{top:6px}
+.note.done{opacity:.55}.note.done h3,.note.done .nb{text-decoration:line-through}
+.cbar{display:flex;justify-content:flex-end;margin:-4px 0 8px}
 .mini{display:grid;gap:8px}
-.mn{border:1px solid var(--line);border-left:4px solid;border-radius:8px;padding:8px 10px;font-size:13.5px}
+.mn{border:1px solid var(--line);border-left:4px solid;border-radius:8px;padding:8px 10px;font-size:12.5px}
 .mn.pk{border-left-color:var(--pk)}.mn.rtm{border-left-color:var(--rtm)}
 /* czat */
 .chat{display:grid;grid-template-columns:280px minmax(0,1fr);border:1px solid var(--line);border-radius:12px;height:min(640px,calc(100vh - 190px));overflow:hidden}
 .cl{border-right:1px solid var(--line);overflow-y:auto}
-.cl h3{padding:12px 14px 6px;font-size:13px;color:var(--mut)}
+.cl h3{padding:12px 14px 6px;font-size:12px;color:var(--mut)}
 .cc{display:flex;gap:10px;align-items:center;padding:9px 14px;cursor:pointer}
 .cc:hover,.cc.on{background:var(--bg2)}
-.cc .u{margin-left:auto;background:var(--bad);color:#fff;border-radius:10px;font-size:12px;padding:0 7px}
+.cc .u{margin-left:auto;background:var(--bad);color:#fff;border-radius:10px;font-size:11px;padding:0 7px}
 .cv{display:flex;flex-direction:column;min-height:0}
 .cvh{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center}
 .msgs{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:8px}
-.m{max-width:72%;padding:8px 12px;border-radius:12px;background:var(--bg2);font-size:14px}
+.m{max-width:72%;padding:8px 12px;border-radius:12px;background:var(--bg2);font-size:13px}
 .m.me{align-self:flex-end;background:var(--acc);color:var(--accT)}
-.m small{display:block;opacity:.65;font-size:11.5px;margin-top:2px}
+.m small{display:block;opacity:.65;font-size:10.5px;margin-top:2px}
 .cin{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}
 .cin input{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;background:var(--bg)}
 /* raporty */
 .rkp{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:12px;margin-bottom:16px}
 .rkp div{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
-.rkp b{font:700 28px "Inter Tight";display:block}
+.rkp b{font:700 24.5px "Inter","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;display:block}
 .rkp small{color:var(--mut)}
-.dl{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mut)}
+.dl{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mut)}
 /* reklamacje */
 .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .colh{border-radius:12px 12px 0 0;padding:12px 14px;color:#fff;display:flex;justify-content:space-between;align-items:center}
@@ -310,26 +352,31 @@ tfoot td{font-weight:700;background:var(--bg2)}
 .rk{border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;background:var(--bg)}
 .rk:hover{background:var(--bg2)}
 .rk .t{display:flex;justify-content:space-between;gap:8px}
-.st{font-size:12px;font-weight:600;padding:1px 8px;border-radius:6px;white-space:nowrap}
-.st.new{background:var(--bads);color:var(--bad)}.st.prog{background:light-dark(#fff3dc,#3a2a10);color:var(--warn)}.st.closed{background:var(--bg2);color:var(--mut)}
+.st{font-size:11px;font-weight:600;padding:1px 8px;border-radius:6px;white-space:nowrap}
+.st.new{background:var(--bads);color:var(--bad)}.st.prog{background:light-dark(#fff3dc,#3a2a10);color:var(--warn)}.st.closed{background:var(--bg2);color:var(--mut)}.st.trwa{background:light-dark(#fff3dc,#3a2a10);color:var(--warn)}.alert>span.av{flex:none}
 /* ekran startowy */
 #start{display:none;min-height:100%;padding:clamp(24px,5vw,64px) max(5vw,16px);background:var(--page)}
 body.onstart #start{display:block}body.onstart .app{display:none}
 .sw{max-width:1180px;margin:0 auto}
 .sl{display:flex;align-items:center;gap:22px;flex-wrap:wrap;margin-bottom:clamp(28px,5vw,56px)}
 .sl img{height:46px;width:auto}.sl img.rl{height:64px}.sl i{width:1px;height:48px;background:var(--line)}
-.sl .me{margin-left:auto;display:flex;gap:10px;align-items:center;font-size:14px}
-#start h1{font-size:clamp(30px,4vw,46px);margin-bottom:8px}
+.lgw{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:0 18px;box-sizing:border-box}
+.lgbox{width:100%;max-width:520px;text-align:center}.lgbox .form{text-align:left}
+.sl.lgl{justify-content:space-between;gap:0;margin-bottom:clamp(28px,5vh,48px)}
+.sl.lgl img{height:66px}.sl.lgl img.rl{height:92px}.sl.lgl i{height:72px}
+@media (max-width:560px){.sl.lgl img{height:44px}.sl.lgl img.rl{height:62px}.sl.lgl i{height:50px}}
+.sl .me{margin-left:auto;display:flex;gap:10px;align-items:center;font-size:13px}
+#start h1{font-size:clamp(26px,3.2vw,38px);margin-bottom:8px}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:28px}
 .tile{border:0;text-align:left;text-decoration:none;border-radius:var(--r);padding:24px;color:#fff;display:flex;flex-direction:column;gap:12px;min-height:300px;position:relative;overflow:hidden;transition:transform .15s}
 .tile:hover{transform:translateY(-3px)}.tile:focus-visible{outline:3px solid var(--sideBar);outline-offset:3px}
 .tile.hub{background:var(--acc);color:var(--accT)}.tile.pk{background:#002776;color:#fff}.tile.rtm{background:#004438;color:#fff}
 .tile .lg{height:58px;display:flex;align-items:center;gap:14px}.tile .lg img{height:38px;width:auto}.tile .lg img.rl{height:56px}
-.tile h2{font-size:26px}.tile p{margin:0;opacity:.88;font-size:15px}
-.tile .adr{margin-top:auto;font-size:14px;opacity:.85}.tile .go{font-weight:600;font-size:16px}
-.tile .lock{position:absolute;top:18px;right:18px;font-size:12px;font-weight:600;padding:3px 9px;border-radius:20px;background:#ffffff26}
+.tile h2{font-size:23px}.tile p{margin:0;opacity:.88;font-size:14px}
+.tile .adr{margin-top:auto;font-size:13px;opacity:.85}.tile .go{font-weight:600;font-size:16px}
+.tile .lock{position:absolute;top:18px;right:18px;font-size:11px;font-weight:600;padding:3px 9px;border-radius:20px;background:#ffffff26}
 .tile svg.bg{position:absolute;right:-30px;bottom:-30px;width:180px;height:180px;opacity:.10;fill:currentColor}
-.snote{margin-top:22px;color:var(--mut);font-size:14px;max-width:80ch}
+.snote{margin-top:22px;color:var(--mut);font-size:13px;max-width:80ch}
 /* wybór motywu */
 .tpick{display:grid;gap:8px;margin-top:14px}
 .tpick label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;cursor:pointer}
@@ -340,9 +387,9 @@ body.onstart #start{display:block}body.onstart .app{display:none}
 /* rozwiązanie */
 .arch{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr);gap:0;align-items:stretch;margin:6px 0 22px}
 .box{border-radius:12px;padding:16px;color:#fff}
-.box ul{margin:8px 0 0;padding-left:18px;font-size:14px}
+.box ul{margin:8px 0 0;padding-left:18px;font-size:13px}
 .box.pk{background:#002776}.box.rtm{background:#004438}.box.hub{background:var(--acc);margin:0 18px;position:relative}
-.box.hub::before,.box.hub::after{content:"⇄";position:absolute;top:50%;transform:translateY(-50%);font-size:22px;color:var(--mut)}
+.box.hub::before,.box.hub::after{content:"⇄";position:absolute;top:50%;transform:translateY(-50%);font-size:19.5px;color:var(--mut)}
 .box.hub::before{left:-19px}.box.hub::after{right:-19px}
 .prose{max-width:80ch}
 .prose h2{margin:26px 0 8px}
@@ -355,19 +402,24 @@ body.onstart #start{display:block}body.onstart .app{display:none}
 .dr{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);background:var(--bg);z-index:21;transform:translateX(100%);transition:transform .25s;overflow-y:auto;padding:20px;border-left:1px solid var(--line)}
 .dr.show{transform:none}
 .dr .x{float:right}
-.dr dl{display:grid;grid-template-columns:110px minmax(0,1fr);gap:6px 12px;font-size:14px;margin:14px 0}
+.dr dl{display:grid;grid-template-columns:110px minmax(0,1fr);gap:6px 12px;font-size:13px;margin:14px 0}
 .dr dt{color:var(--mut)}.dr dd{margin:0}
 .form{display:grid;gap:12px;margin-top:14px}
-.form label{display:grid;gap:4px;font-size:13px;color:var(--mut);font-weight:500}
+.form label{display:grid;gap:4px;font-size:12px;color:var(--mut);font-weight:500}
 .form input,.form select,.form textarea{border:1px solid var(--line);border-radius:9px;padding:9px 11px;font-size:16px;background:var(--bg);color:var(--ink)}
-.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;z-index:30;transition:transform .25s;font-size:14px}
+.form input[type=checkbox],.form input[type=radio]{width:18px;height:18px;padding:0;margin:0;flex:none;accent-color:var(--acc)}
+.form .checks label{display:flex;flex-direction:row;gap:10px;align-items:center;justify-content:flex-start;color:var(--ink);font-weight:400;font-size:13px;padding:3px 2px;cursor:pointer}
+.form .checks>b{margin-top:4px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;z-index:30;transition:transform .25s;font-size:13px}
 .toast.show{transform:translateX(-50%)}
-.sample{font-size:12.5px;color:var(--mut);margin-top:24px}
+.sample{font-size:11.5px;color:var(--mut);margin-top:24px}
 @media(prefers-reduced-motion:reduce){.dr,.toast{transition:none}}
 .thm{display:flex;align-items:center;gap:6px}
 @media(max-width:1100px){.tiles{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tile.hub{grid-column:1/-1;min-height:220px}.grid3,.boards{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}.side{position:sticky;top:0;height:auto;flex-direction:row;overflow-x:auto;padding:8px;z-index:6}.brand,.who{display:none}.nav{display:flex;gap:2px;flex:none}.nav a{white-space:nowrap;padding:8px 10px;flex:none}.top{top:52px}.grid2,.cols,.arch{grid-template-columns:minmax(0,1fr)}.box.hub{margin:14px 0}.box.hub::before,.box.hub::after{display:none}.chat{grid-template-columns:minmax(0,1fr);height:auto}.cl{max-height:220px;border-right:0;border-bottom:1px solid var(--line)}.msgs{min-height:320px}.sync{display:none}}
-@media(max-width:600px){.tk{grid-template-columns:auto minmax(0,1fr)}.tk .due{grid-column:2;text-align:left}.prog{margin-left:0}.uc{grid-template-columns:minmax(0,1fr)}.uc .big{grid-row:auto}.two{grid-template-columns:minmax(0,1fr)}.rq{grid-template-columns:minmax(0,1fr)}.rq .acts{justify-content:flex-start}.tiles{grid-template-columns:minmax(0,1fr)}.tile{min-height:0}.sl .me{margin-left:0;flex-basis:100%}.sl img{height:34px}.sl img.rl{height:48px}.bar{grid-template-columns:100px minmax(0,1fr) 40px;font-size:13px}.cols.tabbed .col:not(.act){display:none}.search{max-width:none;order:3;flex-basis:100%}.m{max-width:88%}}
+@media(max-width:600px){.tk{grid-template-columns:auto minmax(0,1fr)}.tk .due{grid-column:2;text-align:left}.prog{margin-left:0}.uc{grid-template-columns:minmax(0,1fr)}.uc .big{grid-row:auto}.two{grid-template-columns:minmax(0,1fr)}.rq{grid-template-columns:minmax(0,1fr)}.rq .acts{justify-content:flex-start}.tiles{grid-template-columns:minmax(0,1fr)}.tile{min-height:0}.sl .me{margin-left:0;flex-basis:100%}.sl img{height:34px}.sl img.rl{height:48px}.bar{grid-template-columns:100px minmax(0,1fr) 40px;font-size:12px}.cols.tabbed .col:not(.act){display:none}.search{max-width:none;order:3;flex-basis:100%}.m{max-width:88%}}
+.calT{font-size:16px;font-weight:700;margin-left:6px;white-space:nowrap}
+@media(max-width:600px){.calT{flex-basis:100%;margin:4px 0 0;font-size:15px}}
 </style>
 </head>
 <body>
@@ -375,7 +427,7 @@ body.onstart #start{display:block}body.onstart .app{display:none}
   <aside class="side">
     <a class="brand" href="#start" style="color:inherit;text-decoration:none" title="Ekran startowy"><div class="logos" id="sideLogos"></div><div><b>Panel centralny</b><small>Polkrys + RTM</small></div></a>
     <nav class="nav" id="nav"></nav>
-    <button class="who" data-thm><div class="av" style="background:#59616d">JK</div><div><b style="font-size:14px">Jan Kierownik</b><br><small style="color:var(--sideM)">Motyw kolorystyczny ›</small></div></button>
+    <button class="who" data-thm><div class="av" style="background:#59616d">JK</div><div><b style="font-size:13px">Jan Kierownik</b><br><small style="color:var(--sideM)">Motyw kolorystyczny ›</small></div></button>
   </aside>
   <div>
     <header class="top">
@@ -587,32 +639,35 @@ const V={};
 V.przeglad=()=>{
   const all=REPS.map(r=>({r,s:stats(r,-6,0)}));
   const sum=co=>{const x=all.filter(a=>a.r.co===co).map(a=>a.s);const S=k=>x.reduce((a,b)=>a+(b[k]||0),0);return{m:S('m'),mp:REPS.filter(r=>r.co===co).reduce((a,r)=>a+stats(r,1,7).mp,0),notes:S('notes'),late:S('late'),nc:S('nc'),off:S('off'),rk:REKL.filter(k=>k.co===co&&k.st!=='closed').length}};
-  const coCard=co=>{const s=sum(co);return`<div class="co ${co}"><h2>${lg(co,1)}<small style="font:500 13px Inter;opacity:.8">ostatnie 7 dni</small></h2><div class="kp">
+  const lim=typeof LIM!=='undefined'&&LIM;
+  const coCardL=co=>{const rs=REPS.filter(r=>r.co===co);const td=rs.reduce((a,r)=>a+eventsFor(r,T0).filter(e=>e.type==='meeting'||e.type==='boss').length,0);const wk=rs.reduce((a,r)=>a+range(0,6).reduce((x,i)=>x+eventsFor(r,day(i)).filter(e=>e.type==='meeting'||e.type==='boss').length,0),0);const aw=rs.filter(r=>awayOn(r,T0)).length;
+   return `<div class="co ${co}"><h2>${lg(co,1)}<small style="font:500 12px Inter;opacity:.8">kalendarze zespołu</small></h2><div class="kp"><div><b>${td}</b><small>spotkań dziś</small></div><div><b>${wk}</b><small>spotkań w 7 dni</small></div><div><b>${aw}</b><small>${aw===1?'osoba nieobecna':'nieobecnych dziś'}</small></div><div><b class="dn">${RKO[co]||0}</b><small>otwartych reklamacji</small></div></div></div>`};
+  const coCard=co=>{if(lim)return coCardL(co);const s=sum(co);return`<div class="co ${co}"><h2>${lg(co,1)}<small style="font:500 12px Inter;opacity:.8">ostatnie 7 dni</small></h2><div class="kp">
    <div><b>${s.m}</b><small>spotkań odbytych</small></div><div><b>${s.mp}</b><small>zaplanowanych na 7 dni</small></div><div><b>${s.notes}</b><small>notatek u klientów</small></div>
    ${co==='pk'?`<div><b>${s.off}</b><small>nowych ofert</small></div>`:`<div><b>${s.nc}</b><small>nowych klientów</small></div>`}
    <div><b class="dn">${s.late}</b><small>zaległych zadań</small></div><div><b class="dn">${s.rk}</b><small>otwartych reklamacji</small></div></div></div>`};
   const mx=Math.max(...all.map(a=>a.s.m+a.s.notes),1);
   const bars=all.filter(a=>vis(a.r.co)).sort((a,b)=>(b.s.m+b.s.notes)-(a.s.m+a.s.notes)).map(({r,s})=>`<div class="bar"><span>${esc(r.name.split(' ')[0]+' '+r.name.split(' ')[1][0]+'.')} <span class="tag ${r.co}" style="font-size:11px">${r.co==='pk'?'PK':'RTM'}</span></span><span class="tr"><i style="width:${s.m/mx*100}%;background:var(--${r.co})"></i><i style="width:${s.notes/mx*100}%;background:color-mix(in srgb,var(--${r.co}) 35%,transparent)"></i></span><span class="v">${s.m+s.notes}</span></div>`).join('');
   const today=reps().flatMap(r=>eventsFor(r,T0)).filter(e=>e.type==='meeting').sort((a,b)=>a.t-b.t);
-  const alerts=[...REPS.filter(r=>vis(r.co)&&awayOn(r,T0)).map(r=>{const a=awayOn(r,T0);return `<div class="alert hatch" style="padding-left:8px;padding-right:8px;border-radius:8px">${tag(r.co)}<span><b>${esc(r.name)}</b>: ${awLbl(a).toLowerCase()}${a.note?' · '+esc(a.note):''}</span><button class="btn" data-away>Nieobecności</button></div>`}),...PRIV.filter(n=>!n.done&&n.due&&n.due<=day(2)).map(n=>`<div class="alert"><span>${lock} <b>Twoja karteczka: ${esc(n.title)}</b> · do ${fd(n.due)}</span><a class="btn" href="#tablica" data-tbtab="priv">Tablica prywatna</a></div>`),...MYCL.filter(c=>c.next&&c.next<=day(2)).map(c=>`<div class="alert">${tag(c.co)}<span>${lock} <b>Twój klient ${esc(c.name)}</b>: kontakt ${same(c.next,T0)?'dziś':fd(c.next)} <a data-mycl="${c.id}" style="color:var(--acc);cursor:pointer">Otwórz →</a></span></div>`),...REQ.filter(q=>q.status==='counter'&&vis(repById(q.rep).co)).map(q=>`<div class="alert">${tag(repById(q.rep).co)}<span><b>${esc(repById(q.rep).name)}</b> proponuje inny termin: ${fd(q.fin.d)}, ${hm(q.fin.t)} <a data-go="moj-kalendarz" style="color:var(--acc);cursor:pointer">Odpowiedz →</a></span></div>`),...TASKS.filter(t=>tLate(t)&&t.who.some(i=>vis(repById(i).co))).map(t=>`<div class="alert">${tag('both')}<span><b class="x">Zadanie po terminie:</b> ${esc(t.title)} <a data-task="${t.id}" style="color:var(--acc);cursor:pointer">Pokaż →</a></span></div>`),...REQ.filter(q=>q.status==='accepted'&&q.fin.d>=T0&&vis(repById(q.rep).co)).slice(0,1).map(q=>`<div class="alert">${tag(repById(q.rep).co)}<span><b>${esc(repById(q.rep).name)}</b> przyjął(-ęła) Twoją prośbę: ${fd(q.fin.d)}, ${hm(q.fin.t)}</span></div>`),...reps().map(r=>({r,s:stats(r,-6,0)})).filter(a=>a.s.noteless).map(a=>`<div class="alert">${tag(a.r.co)}<span><b>${esc(a.r.name)}</b>: ${a.s.noteless} ${a.s.noteless===1?'spotkanie':'spotkania'} bez notatki</span></div>`),
+  const alerts=[...REPS.filter(r=>vis(r.co)&&awayOn(r,T0)).map(r=>{const a=awayOn(r,T0);return `<div class="alert hatch" style="padding-left:8px;padding-right:8px;border-radius:8px">${tag(r.co)}<span><b>${esc(r.name)}</b>: ${awLbl(a).toLowerCase()}${a.note?' · '+esc(a.note):''}</span><button class="btn" data-away>Nieobecności</button></div>`}),...PRIV.filter(n=>!n.done&&n.due&&n.due<=day(2)).map(n=>`<div class="alert"><span>${lock} <b>Twoja karteczka: ${esc(n.title)}</b> · do ${fd(n.due)}</span><a class="btn" href="#tablica" data-tbtab="priv">Tablica prywatna</a></div>`),...MYCL.filter(c=>c.next&&c.next<=day(2)).map(c=>`<div class="alert">${tag(c.co)}<span>${lock} <b>Twój klient ${esc(c.name)}</b>: kontakt ${same(c.next,T0)?'dziś':fd(c.next)} <a data-mycl="${c.id}" style="color:var(--acc);cursor:pointer">Otwórz →</a></span></div>`),...REQ.filter(q=>q.status==='counter'&&vis(repById(q.rep).co)).map(q=>`<div class="alert">${tag(repById(q.rep).co)}<span><b>${esc(repById(q.rep).name)}</b> proponuje inny termin: ${fd(q.fin.d)}, ${hm(q.fin.t)} <a data-go="moj-kalendarz" style="color:var(--acc);cursor:pointer">Odpowiedz →</a></span></div>`),...TASKS.filter(t=>tLate(t)&&t.who.some(i=>vis(repById(i).co))).map(t=>`<div class="alert">${tag('both')}<span><b class="x">Zadanie po terminie:</b> ${esc(t.title)} <a data-task="${t.id}" style="color:var(--acc);cursor:pointer">Pokaż →</a></span></div>`),...REQ.filter(q=>q.status==='accepted'&&q.fin.d>=T0&&vis(repById(q.rep).co)).slice(0,1).map(q=>`<div class="alert">${tag(repById(q.rep).co)}<span><b>${esc(repById(q.rep).name)}</b> przyjął(-ęła) Twoją prośbę: ${fd(q.fin.d)}, ${hm(q.fin.t)}</span></div>`),...reps().filter(r=>typeof PRIVL==="undefined"||PRIVL[r.co]==="full").map(r=>({r,s:stats(r,-6,0)})).filter(a=>a.s.noteless).map(a=>`<div class="alert">${tag(a.r.co)}<span><b>${esc(a.r.name)}</b>: ${a.s.noteless} ${a.s.noteless===1?'spotkanie':'spotkania'} bez notatki</span></div>`),
    ...REKL.filter(k=>k.st==='new'&&vis(k.co)).map(k=>`<div class="alert">${tag(k.co)}<span><b class="x">Nowa reklamacja</b> ${esc(k.client)}</span></div>`),
    ...FEED.filter(f=>f.warn&&vis(repById(f.rep).co)).map(f=>`<div class="alert">${tag(repById(f.rep).co)}<span><b>${esc(f.client)}</b>: ${esc(f.txt)}</span></div>`)].slice(0,7).join('');
   const w=reps().reduce((a,r)=>a+stats(r,-6,0).m,0),lt=reps().reduce((a,r)=>a+stats(r,-6,0).late,0);
-  return `<div class="head"><div><h1>${w} spotkań w 7 dni, ${lt} zaległych zadań</h1><p>${fdl(T0)} · dane z Polkrys CRM i RTM CRM, odświeżone 2 min temu</p></div><button class="btn" data-go="raporty">Raport tygodniowy</button></div>
+  return `<div class="head"><div><h1>${lim?`${today.length} ${today.length===1?'spotkanie':'spotkań'} dziś w kalendarzach zespołu`:`${w} spotkań w 7 dni, ${lt} zaległych zadań`}</h1><p>${fdl(T0)} · dane z Polkrys CRM i RTM CRM, odświeżone 2 min temu${lim?' · CRM-y udostępniają panelowi tylko dane ogólne':''}</p></div>${lim?'':'<button class="btn" data-go="raporty">Raport tygodniowy</button>'}</div>
   <div class="grid2">${vis('pk')?coCard('pk'):''}${vis('rtm')?coCard('rtm'):''}</div>
-  <div class="grid3"><div class="card"><div class="sec"><h2>Aktywność handlowców, 7 dni</h2><a data-go="handlowcy">Wszyscy →</a></div><div class="leg"><span><i style="background:var(--ink)"></i>spotkania</span><span><i style="background:color-mix(in srgb,var(--ink) 35%,transparent)"></i>notatki</span></div><div class="bars">${bars}</div></div>
-  <div style="display:grid;gap:16px;align-content:start"><div class="card"><div class="sec"><h2>Dziś, ${T0.toLocaleDateString('pl-PL',{day:'numeric',month:'long'})}</h2><a data-go="kalendarz">Kalendarz →</a></div><div class="agenda">${today.map(e=>`<div class="ag" data-ev="${esc(e.id)}"><time>${hm(e.t)}</time><div><b>${esc(e.client)}</b><br><small>${esc(e.rep.name)} · ${tag(e.rep.co)}</small></div></div>`).join('')||'<p class="mut">Brak spotkań dzisiaj.</p>'}</div></div>
+  <div class="${lim?'':'grid3'}" style="${lim?'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px;align-items:start':''}">${lim?'':`<div class="card"><div class="sec"><h2>Aktywność handlowców, 7 dni</h2><a data-go="handlowcy">Wszyscy →</a></div><div class="leg"><span><i style="background:var(--ink)"></i>spotkania</span><span><i style="background:color-mix(in srgb,var(--ink) 35%,transparent)"></i>notatki</span></div><div class="bars">${bars}</div></div>`}
+  <div style="${lim?'display:contents':'display:grid;gap:16px;align-content:start'}"><div class="card"><div class="sec"><h2>Dziś, ${T0.toLocaleDateString('pl-PL',{day:'numeric',month:'long'})}</h2><a data-go="kalendarz">Kalendarz →</a></div><div class="agenda">${today.map(e=>`<div class="ag" data-ev="${esc(e.id)}"><time>${hm(e.t)}</time><div><b>${esc(e.client)}</b><br><small>${esc(e.rep.name)} · ${tag(e.rep.co)}</small></div></div>`).join('')||'<p class="mut">Brak spotkań dzisiaj.</p>'}</div></div>
   ${liveHtml()?`<div class="card"><div class="sec"><h2>W trasie teraz</h2><a data-go="trasy">Trasy →</a></div>${liveHtml()}</div>`:''}
   <div class="card"><div class="sec"><h2>Wymaga uwagi</h2></div>${alerts||'<p class="mut">Nic pilnego.</p>'}</div></div></div>
   <div class="card" style="margin-top:16px"><div class="sec"><h2>Zadania, które zleciłeś</h2><a data-go="zadania">Wszystkie →</a></div>
-   ${NOTIF.filter(n=>!n.read).slice(0,3).map(n=>{const r=repById(n.rep);return `<div class="alert" data-task="${n.task}" style="cursor:pointer">${tag(r.co)}<span><b>${esc(r.name)}</b> ${esc(n.txt)} <small class="mut">· ${ago2(n.at)}</small></span></div>`}).join('')}
+   ${NOTIF.filter(n=>!n.read).slice(0,3).map(n=>{const r=n.rep==null?{co:n.co||'both',name:'',c:'#59616d'}:repById(n.rep);return `<div class="alert" ${n.task?`data-task="${n.task}"`:""} style="cursor:pointer">${tag(r.co)}<span><b>${esc(r.name)}</b> ${esc(n.txt)} <small class="mut">· ${ago2(n.at)}</small></span></div>`}).join('')}
    <div class="rqs" style="margin-top:10px">${TASKS.filter(t=>!tDone(t)&&t.who.some(i=>vis(repById(i).co))).slice(0,4).map(tRow).join('')}</div></div>
-  <div class="card" style="margin-top:16px"><div class="sec"><h2>Ostatnio u klientów</h2><a data-go="aktywnosc">Cała aktywność →</a></div>${feedHtml(FEED.filter(f=>vis(repById(f.rep).co)).slice(0,4))}</div>
+  ${lim?'':`<div class="card" style="margin-top:16px"><div class="sec"><h2>Ostatnio u klientów</h2><a data-go="aktywnosc">Cała aktywność →</a></div>${feedHtml(FEED.filter(f=>vis(repById(f.rep).co)).slice(0,4))}</div>`}
   <p class="sample">Makieta: wszystkie osoby, klienci i liczby są przykładowe.</p>`};
 const teamLanes=cos=>{
   const mon=monday(st.calOff);const days=range(0,4).map(i=>{const d=new Date(mon);d.setDate(d.getDate()+i);return d});
   const block=co=>{const rs=REPS.filter(r=>r.co===co);const cnt=rs.reduce((a,r)=>a+days.reduce((b,d)=>b+eventsFor(r,d).filter(e=>e.type==='meeting').length,0),0);
-   return `<div class="band2 ${co}"><span style="display:flex;gap:12px;align-items:center">${lg(co,1)} wspólny kalendarz handlowców</span><span style="font-weight:500">${cnt} spotkań w tygodniu</span></div>`+rs.map(r=>`<div class="rh">${av(r,28)}<span>${esc(r.name)}<small class="mut">${esc(r.reg)}</small>${awBadge(r)}</span></div>`+days.map(d=>{const aw=awayOn(r,d);return aw?`<div class="offc"><b>${AWT[aw.type]}</b><small>do ${dm(aw.to)}</small></div>`:`<div>${eventsFor(r,d).map(e=>`<button class="ev ${co} ${e.type}${e.pend?' pend':''}${e.late?' late':''}${e.type==='meeting'&&e.done&&!e.note?' nonote':''}" data-ev="${esc(e.id)}"><b>${hm(e.t)}</b> ${TL[e.type]}${e.pend?' (czeka)':''}<br>${esc(e.client.split(',')[0])}</button>`).join('')}${d>=T0?`<button class="add" data-req="${r.id}|${iso(d)}">+ poproś o termin</button>`:''}</div>`}).join('')).join('')};
+   return `<div class="band2 ${co}"><span style="display:flex;gap:12px;align-items:center">${lg(co,1)} wspólny kalendarz handlowców</span><span style="font-weight:500">${cnt} spotkań w tygodniu</span></div>`+rs.map(r=>`<div class="rh">${av(r,28)}<span>${esc(r.name)}${awBadge(r)}</span></div>`+days.map(d=>{const aw=awayOn(r,d);return aw?`<div class="offc"><b>${AWT[aw.type]}</b><small>do ${dm(aw.to)}</small></div>`:`<div>${eventsFor(r,d).map(e=>`<button class="ev ${co} ${e.type}${e.pend?' pend':''}${e.late?' late':''}${e.type==='meeting'&&e.done&&!e.note?' nonote':''}" data-ev="${esc(e.id)}"><b>${hm(e.t)}</b> ${TL[e.type]}${e.pend?' (czeka)':''}<br>${esc(e.client.split(',')[0])}</button>`).join('')}${d>=T0?`<button class="add" data-req="${r.id}|${iso(d)}">+ poproś o termin</button>`:''}</div>`}).join('')).join('')};
   const hdr=`<div class="ch"></div>`+days.map(d=>`<div class="ch${d.getTime()===T0.getTime()?' today':''}">${fd(d)}</div>`).join('');
   const dayList=()=>REPS.filter(r=>cos.includes(r.co)&&(!st.calRep||st.calRep==='all'||r.id===+st.calRep)).map(r=>{const ev=eventsFor(r,T0);const aw=awayOn(r,T0);return `<div class="card${aw?' hatch':''}" style="margin-bottom:10px"><div class="sec"><span style="display:flex;gap:10px;align-items:center">${av(r)}<b>${esc(r.name)}</b>${tag(r.co)}${awBadge(r)}</span><small class="mut">${aw?'niedostępny':ev.length+' pozycji'}</small></div>${aw?`<p class="mut">${awLbl(aw)}${aw.note?' · '+esc(aw.note):''}. Kalendarz zablokowany, nie da się umówić spotkania.</p>`:''}${aw?'':ev.map(e=>`<div class="ag" data-ev="${esc(e.id)}"><time>${hm(e.t)}</time><div><b>${TL[e.type]}</b> · ${esc(e.client)}${e.late?' <span class="st new">zaległe</span>':''}</div></div>`).join('')||'<p class="mut">Brak wpisów.</p>'}</div>`}).join('');
   return `${st.calMode==='week'?cos.map(co=>`<div class="calw"><div class="cal">${hdr}${block(co)}</div></div>`).join(''):dayList()}`};
@@ -626,6 +681,7 @@ const myItems=d=>{const o=[];
   else if(q.status==='pending'&&q.mode==='range'&&d>=q.d1&&d<=q.d2&&d.getDay()%6)o.push({t:null,k:'cnt',pend:1,a:`data-ev="R${q.id}"`,l:`? ${r.name.split(' ')[0]} wybiera dzień`,s:rqTitle(q)});
   else if(q.status==='counter'&&same(q.fin.d,d))o.push({t:q.fin.t,k:'cnt',pend:1,a:`data-ev="R${q.id}"`,l:`propozycja: ${r.name.split(' ')[0]}`,s:rqTitle(q)});}
  for(const t of TASKS)if(t.due&&same(t.due,d)&&!tDone(t))o.push({t:null,k:'task',a:`data-task="${t.id}"`,l:`termin: ${t.title}`,s:t.who.map(i=>repById(i).name.split(' ')[0]).join(', ')});
+ if(typeof MYCRM!=='undefined')for(const e of MYCRM)if(same(e.at,d))o.push({t:e.type==='meeting'?e.at.getHours()*60+e.at.getMinutes():null,k:e.co,a:'',l:`${e.type==='meeting'?(e.pending?'zaproszenie: ':'spotkanie: '):e.type==='task'?'zadanie: ':'przypomnienie: '}${e.title}`,s:[e.client,e.owner?'od: '+e.owner:'',CO[e.co]+' CRM'].filter(Boolean).join(' · ')});
  for(const c of MYCL)if(c.next&&same(c.next,d))o.push({t:null,k:'cl',a:`data-mycl="${c.id}"`,l:`kontakt: ${c.name}`,s:c.person||c.city});
  return o.filter(x=>!(st.myOffK||new Set()).has(x.k)).sort((x,y)=>(x.t??2000)-(y.t??2000))};
 const TK=[['meeting','spotkania'],['task','zadania'],['reminder','przypomnienia'],['route','trasy'],['boss','z Tobą']];
@@ -633,65 +689,69 @@ const calCos=()=>st.calTab==='all'?['pk','rtm']:[st.calTab];
 const teamItems=d=>{const o=[];const off=st.teamOffK||new Set();
  for(const r of REPS.filter(r=>calCos().includes(r.co)&&(!st.calRep||st.calRep==='all'||r.id===+st.calRep))){const aw=awayOn(r,d);if(aw&&d.getDay()%6){o.push({t:-1,k:'away',a:`data-rep="${r.id}"`,l:`${ini(r.name)} · ${AWT[aw.type].toLowerCase()}`,s:`${r.name}: ${awLbl(aw)}`});continue}
   for(const e of eventsFor(r,d)){if(off.has(e.type))continue;
-  const nn=e.type==='meeting'&&e.done&&!e.note;
+  const nn=e.type==='meeting'&&e.done&&!e.note&&(typeof PRIVL==='undefined'||PRIVL[r.co]==='full');
   o.push({t:e.t,k:e.late?'task':e.type==='boss'?'visit':r.co,lite:e.type!=='meeting'&&e.type!=='boss',pend:e.pend,a:`data-ev="${esc(e.id)}"`,l:`${ini(r.name)} · ${e.client.split(',')[0]}${nn?' · bez notatki':''}`,s:`${r.name} · ${TL[e.type]}${e.late?' (zaległe)':''}${e.pend?' (czeka)':''} · ${e.client}`})}
  }
  return o.sort((x,y)=>(x.t??2000)-(y.t??2000))};
 const calItems=d=>st.calTab==='me'?myItems(d):teamItems(d);
 const mChip=x=>`<button class="mc k-${x.k}${x.pend?' pend':''}${x.lite?' lite':''}" ${x.a} title="${esc(x.l+' · '+x.s)}">${x.t!=null&&x.t>=0?`<b>${hm(x.t)}</b> `:''}${esc(x.l)}</button>`;
+// nazwa miesiąca dla widoku tygodnia (dwa miesiące, gdy tydzień przechodzi przez koniec miesiąca)
+const monLbl=(a,b)=>{const ma=a.toLocaleDateString('pl-PL',{month:'long'}),mb=b.toLocaleDateString('pl-PL',{month:'long',year:'numeric'});return a.getMonth()===b.getMonth()?mb:a.getFullYear()===b.getFullYear()?`${ma} / ${mb}`:`${a.toLocaleDateString('pl-PL',{month:'long',year:'numeric'})} / ${mb}`};
 V.kalendarz=()=>{
  const me=st.calTab==='me';const mode=me?(st.myMode==='day'?'month':st.myMode||'month'):(st.myMode||'month');const M=st.myM||new Date(T0.getFullYear(),T0.getMonth(),1);
  const ranges=REQ.filter(q=>q.status==='pending'&&q.mode==='range');
  const tools=`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><div class="seg" id="myMode"><button data-mymode="month" class="${mode==='month'?'on':''}">Miesiąc</button><button data-mymode="week" class="${mode==='week'?'on':''}">Tydzień</button>${me?'':`<button data-mymode="day" class="${mode==='day'?'on':''}">Dziś</button>`}</div>
   ${me?'':`<select class="btn" id="calRep"><option value="all">Wszyscy handlowcy</option>${REPS.filter(r=>calCos().includes(r.co)).map(r=>`<option value="${r.id}"${+st.calRep===r.id?' selected':''}>${esc(r.name)}</option>`).join('')}</select>`}
-  <button class="btn" data-mynav="-1" aria-label="Wstecz">‹</button><button class="btn" data-mynav="0">Dziś</button><button class="btn" data-mynav="1" aria-label="Dalej">›</button>${me?'<button class="btn" data-addvisit="">Dodaj wizytę</button>':''}<button class="btn pri" data-req="${!me&&st.calRep&&st.calRep!=='all'?st.calRep:''}|">Poproś o termin</button></div>`;
+  <button class="btn" data-mynav="-1" aria-label="Wstecz">‹</button><button class="btn" data-mynav="0">Dziś</button><button class="btn" data-mynav="1" aria-label="Dalej">›</button><b class="calT">%%CALT%%</b>${me?'<button class="btn" data-addvisit="">Dodaj wizytę</button>':''}<button class="btn pri" data-req="${!me&&st.calRep&&st.calRep!=='all'?st.calRep:''}|">Poproś o termin</button></div>`;
  const reqs=[...REQ].sort((a,b)=>b.sent-a.sent).map(q=>{const r=repById(q.rep);const [sl,sc]=RQS[q.status];return `<div class="rq"><div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>${esc(r.name)}</b>${tag(r.co)}<span class="st ${sc}">${sl}</span></div>
    <div style="margin-top:3px">${esc(rqTitle(q))} · <b>${when(q)}</b>${q.status==='accepted'?` → ustalono ${fd(q.fin.d)}, ${hm(q.fin.t)}`:''}${q.status==='counter'?` → proponuje <b>${fd(q.fin.d)}, ${hm(q.fin.t)}</b>`:''}</div>
    ${q.msg?`<small class="mut">„${esc(q.msg)}”</small>`:q.note?`<small class="mut">${esc(q.note)}</small>`:''}</div>
    <div class="acts">${q.status==='pending'?`<button class="btn" data-prev="${q.id}">Odpowiedz jako handlowiec (test)</button>`:''}${q.status==='counter'?`<button class="btn pri" data-takecnt="${q.id}">Przyjmij termin</button><button class="btn" data-req="${q.rep}|${iso(q.fin.d)}">Inny termin</button>`:''}<button class="btn" data-ev="R${q.id}">Szczegóły</button></div></div>`}).join('');
- let grid,title;
+ let grid,title,calT='';
  if(mode==='month'){const first=new Date(M);const start=new Date(first);start.setDate(1-((first.getDay()+6)%7));let cells='';
   for(let i=0;i<42;i++){const d=new Date(start);d.setDate(start.getDate()+i);if(i===35&&d.getMonth()!==M.getMonth())break;
    if(i%7===0)cells+=`<div class="wk${isoWk(d)===isoWk(T0)&&Math.abs(d-T0)<7*864e5?' now':''}">${isoWk(d)}</div>`;
    const it=calItems(d);const rOne=st.calTab!=='me'&&st.calRep&&st.calRep!=='all'?repById(+st.calRep):null;cells+=`<div class="md${rOne&&awayOn(rOne,d)?' offd':''}${d.getMonth()!==M.getMonth()?' other':''}${same(d,T0)?' today':''}${d.getDay()%6?'':' wkend'}" data-myday="${iso(d)}"><span class="dn">${d.getDate()}</span>${it.slice(0,4).map(mChip).join('')}${it.length>4?`<span class="mc more">+${it.length-4} więcej</span>`:''}</div>`}
-  title=M.toLocaleDateString('pl-PL',{month:'long',year:'numeric'});
+  title=M.toLocaleDateString('pl-PL',{month:'long',year:'numeric'});calT=title;
   grid=`<div class="mgw"><div class="mg"><div class="dw">tydz.</div>${['pn','wt','śr','cz','pt','sb','nd'].map(x=>`<div class="dw">${x}</div>`).join('')}${cells}</div>
-   <div class="mleg">${me?MYK.map(([k,l])=>`<button class="k-${k}${(st.myOffK||new Set()).has(k)?' off':''}" data-myk="${k}"><i></i>${l}</button>`).join(''):TK.map(([k,l])=>`<button class="${k==='boss'?'k-visit':'k-'+calCos()[0]}${(st.teamOffK||new Set()).has(k)?' off':''}" data-tk="${k}"><i></i>${l}</button>`).join('')+'<span class="mut" style="font-size:12.5px;align-self:center">inicjały = handlowiec · czerwone = zaległe</span>'}</div></div>`}
- else if(!me){title=mode==='day'?'Dziś, '+fdl(T0):`Tydzień ${isoWk(monday(st.calOff))}`;grid=teamLanes(calCos())}
+   <div class="mleg">${me?MYK.map(([k,l])=>`<button class="k-${k}${(st.myOffK||new Set()).has(k)?' off':''}" data-myk="${k}"><i></i>${l}</button>`).join(''):TK.map(([k,l])=>`<button class="${k==='boss'?'k-visit':'k-'+calCos()[0]}${(st.teamOffK||new Set()).has(k)?' off':''}" data-tk="${k}"><i></i>${l}</button>`).join('')+'<span class="mut" style="font-size:11.5px;align-self:center">inicjały = handlowiec · czerwone = zaległe</span>'}</div></div>`}
+ else if(!me){const mon=monday(st.calOff);const fri=new Date(mon);fri.setDate(fri.getDate()+4);title=mode==='day'?'Dziś, '+fdl(T0):`Tydzień ${isoWk(mon)} · ${dm(mon)}–${dm(fri)}`;calT=mode==='day'?fdl(T0):monLbl(mon,fri);grid=teamLanes(calCos())}
  else{const mon=monday(st.myOff||0);const days=range(0,6).map(i=>{const d=new Date(mon);d.setDate(d.getDate()+i);return d});
-  title=`Tydzień ${isoWk(mon)} · ${dm(days[0])}–${dm(days[6])}`;
-  grid=`<div class="myw"><div class="myc" style="grid-template-columns:repeat(7,minmax(140px,1fr));min-width:1000px">${days.map(d=>`<div class="myd" data-myday="${iso(d)}" style="cursor:pointer"><div class="mh${same(d,T0)?' today':''}"><span>${fd(d)}</span><button data-addvisit="${iso(d)}" title="Dodaj wizytę" aria-label="Dodaj wizytę ${fd(d)}">+</button></div>${calItems(d).map(x=>mChip(x).replace('class="mc','style="white-space:normal;padding:5px 7px;font-size:13px" class="mc')).join('')}</div>`).join('')}</div></div>`}
+  title=`Tydzień ${isoWk(mon)} · ${dm(days[0])}–${dm(days[6])}`;calT=monLbl(days[0],days[6]);
+  grid=`<div class="myw"><div class="myc" style="grid-template-columns:repeat(7,minmax(140px,1fr));min-width:1000px">${days.map(d=>`<div class="myd" data-myday="${iso(d)}" style="cursor:pointer"><div class="mh${same(d,T0)?' today':''}"><span>${fd(d)}</span><button data-addvisit="${iso(d)}" title="Dodaj wizytę" aria-label="Dodaj wizytę ${fd(d)}">+</button></div>${calItems(d).map(x=>mChip(x).replace('class="mc','style="white-space:normal;padding:5px 7px;font-size:12px" class="mc')).join('')}</div>`).join('')}</div></div>`}
  const ag=[];const aFrom=st.myAg==='month'&&mode==='month'?new Date(M):T0;const aTo=st.myAg==='month'&&mode==='month'?new Date(M.getFullYear(),M.getMonth()+1,0):day(45);
  let agN=0;for(let d=new Date(aFrom);d<=aTo&&agN<80;d.setDate(d.getDate()+1)){const it=calItems(new Date(d));if(it.length){ag.push([new Date(d),it]);agN+=it.length}}
  const tabs=`<div class="ctabs">${[['me','Mój kalendarz','var(--acc)'],['pk','Polkrys','var(--pk)'],['rtm','RTM','var(--rtm)'],['all','Obie firmy','linear-gradient(90deg,var(--pk) 50%,var(--rtm) 50%)']].map(([k,l,c])=>`<button data-caltab="${k}" class="${st.calTab===k?'on':''}"><i style="background:${c}"></i>${l}</button>`).join('')}</div>`;
  const wide=!me&&mode!=='month';
  return `<div class="head" style="margin-bottom:10px"><div><h1>Kalendarz</h1><p>${title.charAt(0).toUpperCase()+title.slice(1)} · dziś tydzień ${isoWk(T0)}. ${me?'Kliknij dzień, żeby zobaczyć wszystko i dodać wizytę.':'Kliknij wpis, żeby zobaczyć szczegóły i notatkę, albo dzień, żeby poprosić handlowca o termin.'}</p></div></div>
- ${tabs}<div style="margin-bottom:14px">${tools}</div>
- ${me&&ranges.length?`<div class="strip"><span class="mut" style="font-size:13px">Czekają na wybór dnia:</span>${ranges.map(q=>`<button class="chip" data-ev="R${q.id}">${esc(repById(q.rep).name)} · ${KIND[q.kind].toLowerCase()} · ${when(q)}</button>`).join('')}</div>`:''}
+ ${tabs}<div style="margin-bottom:14px">${tools.replace('%%CALT%%',esc(calT.charAt(0).toUpperCase()+calT.slice(1)))}</div>
+ ${me&&ranges.length?`<div class="strip"><span class="mut" style="font-size:12px">Czekają na wybór dnia:</span>${ranges.map(q=>`<button class="chip" data-ev="R${q.id}">${esc(repById(q.rep).name)} · ${KIND[q.kind].toLowerCase()} · ${when(q)}</button>`).join('')}</div>`:''}
  ${wide?grid:`<div class="mcal"><div>${grid}</div>
  <div class="agd"><div class="seg" style="margin-bottom:6px"><button data-myag="" class="${st.myAg!=='month'?'on':''}">Nadchodzące</button><button data-myag="month" class="${st.myAg==='month'?'on':''}">Cały miesiąc</button></div>
-  ${ag.map(([d,it])=>`<div class="agh">${fdl(d)}</div>${it.map(x=>`<div class="agi k-${x.k}" ${x.a}><div class="w">${x.t!=null&&x.t>=0?hm(x.t):'cały dzień'}<small>tydz. ${isoWk(d)}</small></div><div><b style="font-size:14px">${esc(x.l)}</b><br><small class="mut">${esc(x.s)}</small></div></div>`).join('')}`).join('')||'<p class="mut">Nic zaplanowanego.</p>'}</div></div>`}
+  ${ag.map(([d,it])=>`<div class="agh">${fdl(d)}</div>${it.map(x=>`<div class="agi k-${x.k}" ${x.a}><div class="w">${x.t!=null&&x.t>=0?hm(x.t):'cały dzień'}<small>tydz. ${isoWk(d)}</small></div><div><b style="font-size:13px">${esc(x.l)}</b><br><small class="mut">${esc(x.s)}</small></div></div>`).join('')}`).join('')||'<p class="mut">Nic zaplanowanego.</p>'}</div></div>`}
  ${me?`<div class="sec" style="margin-top:22px"><h2>Prośby o termin</h2><small class="mut">${REQ.filter(q=>q.status==='pending').length} czeka na odpowiedź</small></div><div class="rqs">${reqs}</div>`:''}`};
 function drMyDay(dIso){const d=pd(dIso);const it=calItems(d);const offR=st.calTab==='me'?[]:REPS.filter(r=>calCos().includes(r.co)&&awayOn(r,d));
  openDr(`<h2 style="margin-top:6px">${fdl(d)}</h2><p class="mut">Tydzień ${isoWk(d)}</p><div style="margin:12px 0">${it.map(x=>`<div class="agi k-${x.k}" ${x.a}><div class="w">${x.t!=null&&x.t>=0?hm(x.t):'cały dzień'}</div><div><b>${esc(x.l)}</b><br><small class="mut">${esc(x.s)}</small></div></div>`).join('')||'<p class="mut">Nic zaplanowanego.</p>'}</div>
  <div style="display:flex;gap:8px;flex-wrap:wrap">${st.calTab==='me'?`<button class="btn pri" data-addvisit="${dIso}">Dodaj wizytę</button>`:''}${d>=T0?`<button class="btn${st.calTab==='me'?'':' pri'}" data-req="${st.calTab!=='me'&&st.calRep&&st.calRep!=='all'?st.calRep:''}|${dIso}">Poproś handlowca o ten dzień</button>`:''}</div>`)}
-V.handlowcy=()=>{
-  const rows=reps().map(r=>{const s=stats(r,-6,0),p=stats(r,1,7);return `<tr class="click" data-rep="${r.id}"><td><span style="display:flex;gap:10px;align-items:center">${av(r,28)}${esc(r.name)}</span></td><td>${tag(r.co)}</td><td>${esc(r.reg)}</td><td class="r">${s.m}</td><td class="r">${p.mp}</td><td class="r">${s.notes}</td><td class="r">${s.off??'<span class="na">–</span>'}</td><td class="r" style="${s.late?'color:var(--bad);font-weight:600':''}">${s.late}</td><td>${awayOn(r,T0)?awBadge(r):(r.on?'<span style="color:#1fa463">● online</span>':'<span class="mut">2 godz. temu</span>')+(awBadge(r)?'<br>'+awBadge(r):'')}</td></tr>`}).join('');
+V.handlowcy=()=>{const lim=typeof LIM!=='undefined'&&LIM;
+  const mtg=(r,a,b)=>range(a,b).reduce((x,i)=>x+eventsFor(r,day(i)).filter(e=>e.type==='meeting'||e.type==='boss').length,0);
+  const rowsL=reps().map(r=>`<tr class="click" data-rep="${r.id}"><td><span style="display:flex;gap:10px;align-items:center">${av(r,28)}${esc(r.name)}</span></td><td>${tag(r.co)}</td><td class="r">${mtg(r,0,0)}</td><td class="r">${mtg(r,1,7)}</td><td>${awayOn(r,T0)?awBadge(r):(r.on?'<span style="color:#1fa463">● online</span>':'<span class="mut">–</span>')+(awBadge(r)?'<br>'+awBadge(r):'')}</td></tr>`).join('');
+  const rows=lim?rowsL:reps().map(r=>{const s=stats(r,-6,0),p=stats(r,1,7);return `<tr class="click" data-rep="${r.id}"><td><span style="display:flex;gap:10px;align-items:center">${av(r,28)}${esc(r.name)}</span></td><td>${tag(r.co)}</td><td class="r">${s.m}</td><td class="r">${p.mp}</td><td class="r">${s.notes}</td><td class="r">${s.off??'<span class="na">–</span>'}</td><td class="r" style="${s.late?'color:var(--bad);font-weight:600':''}">${s.late}</td><td>${awayOn(r,T0)?awBadge(r):(r.on?'<span style="color:#1fa463">● online</span>':'<span class="mut">2 godz. temu</span>')+(awBadge(r)?'<br>'+awBadge(r):'')}</td></tr>`}).join('');
   const ucard=co=>{const all=[...REPS.filter(r=>r.co===co).map(r=>({role:'Handlowiec',on:r.on})),...OTH.filter(u=>u.co===co)];const by={};all.forEach(u=>by[u.role]=(by[u.role]||0)+1);
    return `<div class="uc ${co}"><span class="big">${all.length}</span><span style="display:flex;justify-content:space-between;gap:10px;align-items:center">${lg(co,1)}<small>${all.filter(u=>u.on).length} online teraz${all.some(u=>u.pending)?` · ${all.filter(u=>u.pending).length} czeka na zatwierdzenie`:''}</small></span><span class="rl2">${Object.entries(by).map(([k,v])=>`<span>${k}: ${v}</span>`).join('')}</span></div>`};
   const oth=OTH.filter(u=>vis(u.co)).map(u=>`<tr><td>${esc(u.name)}</td><td>${tag(u.co)}</td><td>${esc(u.role)}</td><td>${u.pending?'<span class="st cnt">czeka na zatwierdzenie</span>':u.on?'<span style="color:#1fa463">● online</span>':'<span class="mut">wczoraj</span>'}</td></tr>`).join('');
-  return `<div class="head"><div><h1>Użytkownicy obu CRM-ów</h1><p>${REPS.filter(r=>vis(r.co)).length+OTH.filter(u=>vis(u.co)).length} kont razem. Kliknij handlowca, żeby zobaczyć jego tydzień, notatki i zlecić mu zadanie.</p></div></div>
+  return `<div class="head"><div><h1>Użytkownicy obu CRM-ów</h1><p>${REPS.filter(r=>vis(r.co)).length+OTH.filter(u=>vis(u.co)).length} kont razem. Kliknij handlowca, żeby zobaczyć jego tydzień${typeof LIM!=='undefined'&&LIM?'':', notatki'} i zlecić mu zadanie.</p></div></div>
   <div class="grid2" style="margin-bottom:18px">${['pk','rtm'].filter(vis).map(ucard).join('')}</div>
-  <h2 style="margin-bottom:10px">Handlowcy</h2><div class="tw"><table><thead><tr><th>Handlowiec</th><th>Firma</th><th>Region</th><th class="r">Spotkania 7 dni</th><th class="r">Plan 7 dni</th><th class="r">Notatki</th><th class="r">Oferty</th><th class="r">Zaległe</th><th>Aktywność</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <h2 style="margin-bottom:10px">Handlowcy</h2><div class="tw"><table><thead><tr><th>Handlowiec</th><th>Firma</th>${lim?'<th class="r">Spotkania dziś</th><th class="r">Plan 7 dni</th><th>Status</th>':'<th class="r">Spotkania 7 dni</th><th class="r">Plan 7 dni</th><th class="r">Notatki</th><th class="r">Oferty</th><th class="r">Zaległe</th><th>Aktywność</th>'}</tr></thead><tbody>${rows}</tbody></table></div>
   <h2 style="margin:22px 0 10px">Pozostali użytkownicy</h2><div class="tw"><table><thead><tr><th>Osoba</th><th>Firma</th><th>Rola</th><th>Status</th></tr></thead><tbody>${oth}</tbody></table></div>`};
 const liveHtml=()=>{const l=ROUTES.filter(r=>r.status==='active'&&r.shared&&vis(repById(r.rep).co));return l.length?`<div class="live">${l.map(rt=>{const r=repById(rt.rep);const i=rt.stops.findIndex(x=>x[2]==='here');const dn=rt.stops.filter(x=>x[2]==='dn').length;
-  return `<div class="lv ${r.co}" data-route="${rt.id}" style="cursor:pointer"><b>${esc(r.name)}</b> jest w trasie · ${esc(rt.title)}<br>${i>=0?`u klienta: <b>${esc(rt.stops[i][0])}</b> od ${rt.stops[i][3]}`:'w drodze'}${rt.stops[i+1]?`<br><span style="opacity:.8">następnie: ${esc(rt.stops[i+1][0])}</span>`:''}<div class="bar2"><i style="width:${(dn+(i>=0?.5:0))/rt.stops.length*100}%"></i></div></div>`}).join('')}</div>`:''};
+  return `<div class="lv ${r.co}" data-route="${rt.id}" style="cursor:pointer"><b>${esc(r.name)}</b> jest w trasie · ${esc(rt.title)}<br>${i>=0?`u ${rt.stops[i][4]?'<b class="nwc">nowego klienta</b>':'klienta'}: <b>${esc(rt.stops[i][0])}</b> od ${rt.stops[i][3]}`:'w drodze'}${(()=>{const n=rt.stops.find((x,k)=>k>i&&!x[2]);return n?`<br><span style="opacity:.85">${n[4]?'jedzie do <b class="nwc">nowego klienta</b>: ':'następnie: '}${esc(n[0])}</span>`:''})()}<div class="bar2"><i style="width:${(dn+(i>=0?.5:0))/rt.stops.length*100}%"></i></div></div>`}).join('')}</div>`:''};
 const lineHtml=rt=>{const r=repById(rt.rep);let t=pt(rt.dep);const st2=[['Start: '+(r.co==='pk'?'Polkrys':'RTM, Ośno'),0,rt.status==='planned'?'':'dn',rt.dep],...rt.stops];
   return `<div class="line" style="--c:var(--${r.co})">${st2.map((x,i)=>{if(i>0)t+=35;const tm=x[3]||hm(t);if(i>0)t+=x[1];return `<div class="stp ${x[2]==='dn'?'dn':x[2]==='here'?'here dn':''}"><i></i><b>${esc(x[0].split(',')[0])}</b><small>${tm}${i>0?' · '+x[1]+' min':''}${x[2]==='here'?' · teraz tutaj':''}</small></div>`}).join('')}</div>`};
 V.trasy=()=>{
   const l=ROUTES.filter(r=>vis(repById(r.rep).co));const act=l.filter(r=>r.status==='active'),pl=l.filter(r=>r.status==='planned').sort((a,b)=>a.d-b.d),dn=l.filter(r=>r.status==='done');
-  const card=rt=>{const r=repById(rt.rep);const hidden=rt.status==='active'&&!rt.shared;return `<div class="rt"><div class="rh2">${av(r,28)}<b>${esc(r.name)}</b>${tag(r.co)}<span>${esc(rt.title)}</span><span class="mut" style="margin-left:auto;font-size:13px">${fd(rt.d)} · wyjazd ${rt.dep} · ${rt.stops.length} ${rt.stops.length===1?'klient':'klientów'}</span>${rt.status==='active'?`<span class="st ${hidden?'closed':'ok'}">${hidden?'w trasie, nie udostępniona':'w trasie teraz'}</span>`:''}</div>
-   ${hidden?'<p class="mut" style="margin:0;font-size:14px">Handlowiec ruszył, ale nie zaznaczył „Pokaż na tablicy ogólnej”, więc przystanków nie widać.</p>':lineHtml(rt)}</div>`};
+  const card=rt=>{const r=repById(rt.rep);const hidden=rt.status==='active'&&!rt.shared;return `<div class="rt"><div class="rh2">${av(r,28)}<b>${esc(r.name)}</b>${tag(r.co)}<span>${esc(rt.title)}</span><span class="mut" style="margin-left:auto;font-size:12px">${fd(rt.d)} · wyjazd ${rt.dep} · ${rt.stops.length} ${rt.stops.length===1?'klient':'klientów'}</span>${rt.status==='active'?`<span class="st ${hidden?'closed':'ok'}">${hidden?'w trasie, nie udostępniona':'w trasie teraz'}</span>`:''}</div>
+   ${hidden?'<p class="mut" style="margin:0;font-size:13px">Handlowiec ruszył, ale nie zaznaczył „Pokaż na tablicy ogólnej”, więc przystanków nie widać.</p>':lineHtml(rt)}</div>`};
   let lastD='';
   return `<div class="head"><div><h1>Trasy handlowców</h1><p>Trasy zaplanowane w Polkrys CRM i RTM CRM, w kolejności dat. „W trasie teraz” pokazuje tylko trasy, które handlowiec udostępnił na tablicy ogólnej.</p></div></div>
   <h2 style="margin-bottom:10px">W trasie teraz</h2>${liveHtml()||'<p class="mut">Nikt teraz nie jest w trasie.</p>'}${act.filter(r=>r.shared).map(card).join('')}${act.filter(r=>!r.shared).map(card).join('')}
@@ -700,7 +760,7 @@ V.trasy=()=>{
 V.cele=()=>{
   const gc=g=>{const v=gVal(g);const p=Math.min(100,v/g.target*100);const co=gCo(g);const r=g.scope==='user'?repById(g.rep):null;
    return `<div class="gc" data-goal="${g.id}"><div class="gt"><b>${esc(g.title)}</b><span class="gv">${v}${g.unit||''} / ${g.target}${g.unit||''}</span></div><div class="gbar"><i style="width:${p}%;background:${p>=100?'var(--rtm)':`var(--${co})`}"></i></div>
-   <small class="mut">${g.metric==='manual'?'aktualizowane ręcznie':'liczone z CRM: '+MET[g.metric]}${g.per==='month'?' · ten miesiąc':g.per==='quarter'?' · ten kwartał':''}${g.due?' · do '+g.due.toLocaleDateString('pl-PL'):''}${p>=100?' · <b style="color:var(--rtm)">osiągnięty</b>':''}</small></div>`};
+   <small class="mut">${g.metric==='manual'?'aktualizowane ręcznie':typeof LIM!=='undefined'&&LIM&&(g.metric==='off'||g.metric==='notes')?'<span style="color:var(--warn)">nie liczy się – CRM udostępnia panelowi tylko dane ogólne</span>':'liczone z CRM: '+MET[g.metric]}${g.per==='month'?' · ten miesiąc':g.per==='quarter'?' · ten kwartał':''}${g.due?' · do '+g.due.toLocaleDateString('pl-PL'):''}${p>=100?' · <b style="color:var(--rtm)">osiągnięty</b>':''}</small></div>`};
   const team=co=>`<div class="col"><div class="colh ${co}"><h2>${lg(co,1)}</h2><span>cele całego zespołu</span></div><div class="colb">${GOALS.filter(g=>g.scope===co).map(gc).join('')||'<p class="mut">Brak celów.</p>'}<button class="btn" data-newgoal="${co}">+ Cel dla zespołu ${CO[co]}</button></div></div>`;
   const people=REPS.filter(r=>vis(r.co));
   return `<div class="head"><div><h1>Cele</h1><p>Cele zespołów i cele osobiste. Handlowiec widzi swoje cele i cele swojego zespołu na Pulpicie w CRM-ie.</p></div><button class="btn pri" data-newgoal="">Nowy cel</button></div>
@@ -710,7 +770,7 @@ const pathHtml=p=>{const c=curStage(p);const col=p.co==='rtm'?'var(--rtm)':p.co=
  return `<div class="path" style="--c:${col}">${p.stages.map((g,i)=>`<div class="stp ${sFull(g)?'dn':''}${i===c?' cur':''}"><i>${sFull(g)?'✓':i+1}</i><b>${esc(g.name)}</b><small>${sTot(g)?sDn(g)+'/'+sTot(g)+' zadań':'brak zadań'} · do ${dm(g.due)}</small></div>`).join('')}<div class="stp goal" style="flex:0 0 190px"><i>★</i><b>${esc(p.goal)}</b><small>do ${p.end.toLocaleDateString('pl-PL')}</small></div></div>`};
 V.projekty=()=>{
  const p=PROJ.find(x=>x.id===st.proj);
- if(!p){const card=p=>{const c=curStage(p);return `<div class="pj" data-proj="${p.id}"><div style="display:flex;justify-content:space-between;gap:8px">${tag(pjCo(p))}<small class="mut">do ${p.end.toLocaleDateString('pl-PL')}</small></div><h2>${esc(p.name)}</h2><span class="mut" style="font-size:14px">Cel: ${esc(p.goal)}</span>
+ if(!p){const card=p=>{const c=curStage(p);return `<div class="pj" data-proj="${p.id}"><div style="display:flex;justify-content:space-between;gap:8px">${tag(pjCo(p))}<small class="mut">do ${p.end.toLocaleDateString('pl-PL')}</small></div><h2>${esc(p.name)}</h2><span class="mut" style="font-size:13px">Cel: ${esc(p.goal)}</span>
    <div class="gbar"><i style="width:${pPct(p)}%;background:var(--${p.co==='rtm'?'rtm':p.co==='pk'?'pk':'acc'})"></i></div><small><b>${pPct(p)}%</b> · etap ${c<0?p.stages.length:c+1} z ${p.stages.length}: ${esc(c<0?'zakończony':p.stages[c].name)}</small>
    <div class="ppl">${[...new Set(p.stages.flatMap(g=>g.who))].map(i=>`<span class="tag ${repById(i).co}">${esc(repById(i).name.split(' ')[0])}</span>`).join('')}</div></div>`};
   const sec=co=>{const l=PROJ.filter(x=>x.co===co);return `<div class="col" style="margin-bottom:22px"><div class="colh ${co==='both'?'':co}" style="${co==='both'?'background:var(--acc);color:var(--accT)':''}"><h2>${co==='both'?lg('pk',1)+' '+lg('rtm',1):lg(co,1)}</h2><span>${co==='both'?'projekty wspólne':'projekty '+CO[co]} · ${l.length}</span></div><div class="colb"><div class="pjl">${l.map(card).join('')}</div>${l.length?'':'<p class="mut">Brak projektów.</p>'}<button class="btn" data-newproj="${co}" style="justify-self:start">+ Projekt ${co==='both'?'wspólny':CO[co]}</button></div></div>`};
@@ -718,15 +778,18 @@ V.projekty=()=>{
   ${['pk','rtm'].filter(vis).map(sec).join('')}${PROJ.some(x=>x.co==='both')&&st.co==='all'?sec('both'):''}`}
  const c=curStage(p);
  return `<button class="btn" data-proj="0" style="margin-bottom:14px">← Wszystkie projekty</button>
- <div class="head" style="margin-bottom:4px"><div><div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">${tag(pjCo(p))}<small class="mut">postęp ${pPct(p)}% · termin ${p.end.toLocaleDateString('pl-PL')}</small></div><h1>${esc(p.name)}</h1><p>Główny cel: <b style="color:var(--ink)">${esc(p.goal)}</b></p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-addstage="${p.id}">Dodaj etap</button><button class="btn" data-pdel="${p.id}" style="color:var(--bad)">Usuń projekt</button></div></div>
+ <div class="head" style="margin-bottom:4px"><div><div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">${tag(pjCo(p))}<small class="mut">postęp ${pPct(p)}% · termin ${p.end.toLocaleDateString('pl-PL')}</small></div><h1>${esc(p.name)}</h1><p>Główny cel: <b style="color:var(--ink)">${esc(p.goal)}</b></p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-editproj="${p.id}">Edytuj projekt</button><button class="btn" data-addstage="${p.id}">Dodaj etap</button><button class="btn" data-pdel="${p.id}" style="color:var(--bad)">Usuń projekt</button></div></div>
  ${pathHtml(p)}
- <div class="pjh"><div><h2 style="margin-bottom:10px">Etapy wdrożenia</h2>${p.stages.map((g,i)=>`<div class="stg${sFull(g)?' dn':''}${i===c?' cur':''}"><div class="sh"><span class="num">${sFull(g)?'✓':i+1}</span><div style="flex:1"><b>${esc(g.name)}</b>${i===c?' <span class="st prog">trwa</span>':sFull(g)?' <span class="st ok">zrobiony</span>':i>c&&c>=0?' <span class="st closed">później</span>':''}<br><small class="mut">do ${fd(g.due)} · ${sDn(g)}/${sTot(g)} zadań</small></div><span class="ppl">${g.who.map(w=>`<span class="tag ${repById(w).co}">${esc(repById(w).name)}</span>`).join('')}</span></div>
-  ${g.desc?`<p class="mut" style="margin:8px 0 0;font-size:14px">${esc(g.desc)}</p>`:''}
-  <div class="tl">${g.tasks.map((x,k)=>`<button class="ti" data-ptick="${p.id}|${i}|${k}" title="Test: odhacz za handlowca">${chk(x[2])}<span style="${x[2]?'text-decoration:line-through;color:var(--mut)':''}">${esc(x[0])}</span><small class="mut">${esc(repById(x[1]).name.split(' ')[0])}${x[2]?' · '+ago2(x[2]):''}</small></button>`).join('')}</div>
-  <form class="ptadd" data-p="${p.id}" data-s="${i}" style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><input placeholder="Dopisz zadanie do etapu" style="flex:1 1 180px;border:1px solid var(--line);border-radius:var(--r);padding:8px 10px;background:var(--bg);font-size:15px"><select class="btn">${g.who.concat(REPS.filter(r=>!g.who.includes(r.id)&&(p.co==='both'||r.co===p.co)).map(r=>r.id)).map(w=>`<option value="${w}">${esc(repById(w).name)}</option>`).join('')}</select><button class="btn">Dodaj</button></form></div>`).join('')}
-  <p class="mut" style="font-size:13px">Kliknięcie zadania odhacza je tak, jakby zrobił to handlowiec w CRM-ie (test). Kierownik dostaje powiadomienie.</p></div>
+ <div class="pjh"><div><h2 style="margin-bottom:8px">Etapy wdrożenia</h2><div class="ptree"><div class="pt-root"><span class="pt-dot">🎯</span><b>${esc(p.name)}</b><small class="mut">cel: ${esc(p.goal)}</small></div><ul>${p.stages.map((g,i)=>{const dn=sFull(g),cur=i===c,late=!dn&&g.due&&g.due<T0;return `<li class="pt-s${dn?' dn':''}${cur?' cur':''}"><div class="pt-row"><span class="pt-num">${dn?'✓':i+1}</span><b class="pt-n" title="${esc(g.desc||'')}">${esc(g.name)}</b>${cur?'<span class="pt-now">trwa</span>':''}<span class="pt-d${late?' late':''}">${g.due?'do '+fd(g.due):'bez terminu'}</span><span class="mut pt-c">${sDn(g)}/${sTot(g)}</span><span class="pt-w">${g.who.map(w=>`<span class="tag ${repById(w).co}" title="${esc(repById(w).name)}">${esc(repById(w).name.split(' ')[0])}</span>`).join('')}</span><label class="pt-e" title="Dołącz plik do etapu (trafi też do CRM-u osób z projektu)">📎<input type="file" multiple data-sfile="${p.id}|${i}" hidden></label><button class="pt-e" style="margin-left:0" data-editstage="${p.id}|${i}" title="Edytuj etap: nazwa, opis, osoby, termin">✎</button></div>
+  ${(g.files||[]).length?`<div class="pt-files">${g.files.map((f,k)=>`<span class="pt-f"><a href="/api/files/${f.id}?inline=1" target="_blank" rel="noopener">📄 ${esc(f.name)}</a><button class="pt-fx" data-sfdel="${p.id}|${i}|${k}" title="Usuń plik z etapu">✕</button></span>`).join('')}</div>`:''}
+  ${g.desc?`<div class="pt-desc mut">${esc(g.desc)}</div>`:''}
+  <ul>${g.tasks.map((x,k)=>`<li class="pt-t"><button class="ti" data-ptick="${p.id}|${i}|${k}" title="Test: odhacz za handlowca">${chk(x[2])}<span style="${x[2]?'text-decoration:line-through;color:var(--mut)':''}">${esc(x[0])}</span><small class="mut">${esc(repById(x[1]).name.split(' ')[0])}${x[2]?' · '+ago2(x[2]):''}</small></button>${x.o==='half'?'<span class="st cnt">🌓 w połowie</span>':x.o==='wont'?'<span class="st new">⛔ nie wykona</span>':''}${(x.n||[]).length?`<button class="pt-e" data-tnotes="${p.id}|${i}|${k}" title="Notatki handlowca">💬 ${(x.n||[]).filter(n=>n.body).length||''}</button>`:''}${(x.n||[]).filter(n=>n.body).slice(-1).map(n=>`<div class="pt-note">„${esc(n.body.length>150?n.body.slice(0,150)+'…':n.body)}” <span class="mut">– ${esc(n.name)}, ${ago2(new Date(n.at))}</span></div>`).join('')}</li>`).join('')}
+  <li class="pt-t pt-add"><details><summary>+ zadanie</summary><form class="ptadd" data-p="${p.id}" data-s="${i}"><input placeholder="Dopisz zadanie do etapu"><select class="btn">${g.who.concat(REPS.filter(r=>!g.who.includes(r.id)&&(p.co==='both'||r.co===p.co)).map(r=>r.id)).map(w=>`<option value="${w}">${esc(repById(w).name)}</option>`).join('')}</select><button class="btn">Dodaj</button></form></details></li></ul></li>`}).join('')}
+  <li class="pt-s pt-goal"><div class="pt-row"><span class="pt-num">★</span><b class="pt-n">${esc(p.goal)}</b><span class="pt-d">${p.end?'do '+p.end.toLocaleDateString('pl-PL'):''}</span></div></li></ul></div>
+  ${typeof ideaStrip==='function'?ideaStrip(p):''}
+  <p class="mut" style="font-size:12px">Kliknięcie zadania odhacza je tak, jakby zrobił to handlowiec w CRM-ie (test). Kierownik dostaje powiadomienie.</p></div>
  <div style="display:grid;gap:16px;align-content:start"><div class="card"><h2 style="margin-bottom:6px">Cele projektu</h2><ul class="gls">${p.goals.map((g,i)=>`<li><button class="ti" data-pgoal="${p.id}|${i}" style="padding:4px 6px;grid-template-columns:auto minmax(0,1fr)">${chk(g[1])}<span style="${g[1]?'text-decoration:line-through;color:var(--mut)':''}">${esc(g[0])}</span></button></li>`).join('')}</ul>
-  <form class="pgadd" data-p="${p.id}" style="display:flex;gap:6px;margin-top:8px"><input placeholder="Dopisz cel" style="flex:1;border:1px solid var(--line);border-radius:var(--r);padding:8px 10px;background:var(--bg);font-size:15px"><button class="btn">Dodaj</button></form></div>
+  <form class="pgadd" data-p="${p.id}" style="display:flex;gap:6px;margin-top:8px"><input placeholder="Dopisz cel" style="flex:1;border:1px solid var(--line);border-radius:var(--r);padding:8px 10px;background:var(--bg);font-size:14px"><button class="btn">Dodaj</button></form></div>
   <div class="card"><h2 style="margin-bottom:8px">Notatki</h2><textarea class="pn" data-pnote="${p.id}">${esc(p.note)}</textarea><small class="mut">Zapisuje się sama. Widzą ją tylko kierownicy.</small></div>
   <div class="card"><h2 style="margin-bottom:8px">Zespół projektu</h2>${[...new Set(p.stages.flatMap(g=>g.who))].map(i=>{const r=repById(i);const all=p.stages.flatMap(g=>g.tasks).filter(x=>x[1]===i);return `<div class="alert" style="align-items:center">${av(r,28)}<span style="flex:1"><b>${esc(r.name)}</b><br><small class="mut">${all.filter(x=>x[2]).length}/${all.length} zadań zrobione</small></span>${tag(r.co)}</div>`}).join('')}</div></div></div>`};
 const lock='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
@@ -734,7 +797,7 @@ const clSeg=co=>`<div class="seg" id="clSeg">${['pk','rtm'].filter(vis).map(k=>`
 const myClients=()=>{const l=MYCL.filter(c=>(c.co==='both'||vis(c.co))&&(!st.q||(c.name+c.city+c.person).toLowerCase().includes(st.q)));
   return `<div class="head"><div><h1>Klienci</h1><p>${lock} <b style="color:var(--ink)">Moi klienci</b> są widoczni tylko dla Ciebie. Nie trafiają do żadnego CRM-u, dopóki ich nie przekażesz handlowcowi.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">${clSeg('my')}<button class="btn pri" data-mycl-new>Dodaj klienta</button></div></div>
   <div class="tw"><table><thead><tr><th>Klient</th><th>Miejscowość</th><th>Osoba kontaktowa</th><th>Telefon</th><th>Dotyczy</th><th>Etap</th><th>Następny kontakt</th><th>Ostatnia notatka</th></tr></thead><tbody>
-  ${l.map(c=>`<tr class="click" data-mycl="${c.id}"><td><b>${esc(c.name)}</b></td><td>${esc(c.city)}</td><td>${esc(c.person)}</td><td>${esc(c.phone)}</td><td>${tag(c.co)}</td><td><span class="st prog">${esc(c.stage)}</span></td><td${c.next&&c.next<=day(2)?' style="color:var(--bad);font-weight:600"':''}>${c.next?fd(c.next):'–'}</td><td style="white-space:normal;min-width:220px;font-size:13px">${esc((c.notes[0]||[0,'–'])[1].slice(0,70))}${(c.notes[0]||[0,''])[1].length>70?'…':''}</td></tr>`).join('')||'<tr><td colspan="8" class="mut">Nie masz jeszcze swoich klientów. Kliknij „Dodaj klienta”.</td></tr>'}</tbody></table></div>`};
+  ${l.map(c=>`<tr class="click" data-mycl="${c.id}"><td><b>${esc(c.name)}</b></td><td>${esc(c.city)}</td><td>${esc(c.person)}</td><td>${esc(c.phone)}</td><td>${tag(c.co)}</td><td><span class="st prog">${esc(c.stage)}</span></td><td${c.next&&c.next<=day(2)?' style="color:var(--bad);font-weight:600"':''}>${c.next?fd(c.next):'–'}</td><td style="white-space:normal;min-width:220px;font-size:12px">${esc((c.notes[0]||[0,'–'])[1].slice(0,70))}${(c.notes[0]||[0,''])[1].length>70?'…':''}</td></tr>`).join('')||'<tr><td colspan="8" class="mut">Nie masz jeszcze swoich klientów. Kliknij „Dodaj klienta”.</td></tr>'}</tbody></table></div>`};
 V.klienci=()=>{
   if(st.clTab==='my')return myClients();
   const co=st.co==='all'?(st.clTab||'pk'):st.co;const flt=st.clF||'all';const ago=n=>n===0?'dziś':n===1?'wczoraj':n+' dni temu';
@@ -744,7 +807,7 @@ V.klienci=()=>{
   ${clSeg(co)}</div>
   <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center"><div class="chips">${[['all','Wszyscy'],['client','Klienci'],['lead','Potencjalni'],['cold','Bez kontaktu 30+ dni']].map(([k,v])=>`<button class="chip${flt===k?' on':''}" data-clf="${k}">${v}</button>`).join('')}</div>
   <select class="btn" id="clRep" style="margin-bottom:14px"><option value="all">Każdy opiekun</option>${REPS.filter(r=>r.co===co).map(r=>`<option value="${r.id}"${+st.clRep===r.id?' selected':''}>${esc(r.name)}</option>`).join('')}</select></div>
-  <h2 class="ttl" style="margin:0 0 10px;display:flex;gap:10px;align-items:center">${lg(co,isDark())}<span class="mut" style="font:500 14px Inter">${l.length} z ${n(co)}</span></h2>
+  <h2 class="ttl" style="margin:0 0 10px;display:flex;gap:10px;align-items:center">${lg(co,isDark())}<span class="mut" style="font:500 13px Inter">${l.length} z ${n(co)}</span></h2>
   <div class="tw"><table><thead><tr><th>Klient</th><th>Miejscowość</th><th>Opiekun</th><th>Opiekun BOK</th><th>Status</th><th class="r">Ostatni kontakt</th><th class="r">Notatki</th></tr></thead><tbody>
   ${l.map(c=>`<tr class="click" data-cli="${c.id}"><td><b>${esc(c.name)}</b></td><td>${esc(c.city)}</td><td>${esc(c.owner.name)}</td><td>${esc(c.bok)}</td><td>${c.stage==='lead'?'<span class="st prog">potencjalny</span>':'<span class="st ok">klient</span>'}</td><td class="r"${c.last>=30?' style="color:var(--bad)"':''}>${ago(c.last)}</td><td class="r">${c.notes}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">Brak klientów dla tego filtra.</td></tr>'}</tbody></table></div>`};
 const tRow=t=>{const p=tCnt(t)/tTot(t)*100;return `<div class="tk${tDone(t)?' done':''}${t.hi?' hi':''}" data-task="${t.id}"><span class="ck">${tDone(t)?'✓':''}</span><div><b class="tt">${esc(t.title)}</b>${t.client?` <small class="mut">· ${esc(t.client)}</small>`:''}
@@ -763,39 +826,57 @@ V.aktywnosc=()=>{
   return `<div class="head"><div><h1>Co się dzieje u klientów</h1><p>Notatki, spotkania, oferty i wpisy BOK z obu CRM-ów, najnowsze na górze.</p></div>
   <select class="btn" id="repSel"><option value="all">Wszyscy handlowcy</option>${reps().map(r=>`<option value="${r.id}"${+st.rep===r.id?' selected':''}>${esc(r.name)} (${CO[r.co]})</option>`).join('')}</select></div>
   <div class="chips">${kinds.map(k=>`<button class="chip${st.feed===k?' on':''}" data-feed="${k}">${k==='all'?'Wszystko':k}</button>`).join('')}</div>${feedHtml(list)}`};
+/* raport za dowolny zakres dat: dane liczy serwer panelu z obu CRM-ów (/api/report) */
+const RPT={key:'',data:null,err:'',busy:false};
+const dmyL=x=>pd(x).toLocaleDateString('pl-PL',{day:'numeric',month:'numeric',year:'numeric'});
+function rptLoad(){const k=st.rFrom+'|'+st.rTo;if(RPT.busy||RPT.key===k)return;RPT.busy=true;RPT.err='';
+  if(typeof api!=='function'){RPT.busy=false;RPT.key=k;RPT.data={};return}
+  api('GET',`/api/report?from=${st.rFrom}&to=${st.rTo}`).then(j=>{RPT.data=j}).catch(e=>{RPT.data=null;RPT.err=e.message}).finally(()=>{RPT.busy=false;RPT.key=k;if(location.hash==='#raporty'||st.per==='custom')render()})}
+function perStats(r,a,b){if(st.per!=='custom'||(a===1&&b===7))return stats(r,a,b);
+  const x=RPT.data?.[r.co]?.users?.[r.id]||{m:0,noteless:0,notes:0,nc:0,off:0,rk:0};
+  return {...x,late:LATE.get?.(r.id)||0,off:r.co==='pk'&&RPT.data?.[r.co]?.offers!==false?x.off:null}}
+function perRange(){if(st.per==='custom'){if(!st.rFrom){const d=new Date(T0);st.rTo=iso(d);d.setDate(1);st.rFrom=iso(d)}return [0,0,`${dmyL(st.rFrom)} – ${dmyL(st.rTo)}`]}
+  return st.per==='week'?[-6,0,'ostatnie 7 dni']:st.per==='month'?[-29,0,'ostatnie 30 dni']:[-89,0,'ostatnie 90 dni']}
 V.raporty=()=>{
-  const [a,b,lbl]=st.per==='week'?[-6,0,'ostatnie 7 dni']:st.per==='month'?[-29,0,'ostatnie 30 dni']:[-89,0,'ostatnie 90 dni'];
+  const [a,b,lbl]=perRange();const cust=st.per==='custom';if(cust)rptLoad();
+  const stats=perStats;
   const blocks=['pk','rtm'].filter(vis).map(co=>{const rs=REPS.filter(r=>r.co===co).map(r=>({r,s:stats(r,a,b)}));const S=k=>rs.reduce((x,y)=>x+(y.s[k]||0),0);
-   return `<h2 class="ttl" style="margin:22px 0 10px;display:flex;gap:10px;align-items:center">${lg(co,isDark())} <span class="mut" style="font:500 14px Inter">${CO[co]}</span></h2><div class="tw"><table><thead><tr><th>Handlowiec</th><th class="r">Spotkania odbyte</th><th class="r">Umówione (+7 dni)</th><th class="r">Bez notatki</th><th class="r">Notatki</th><th class="r">Nowi klienci</th><th class="r">Nowe oferty</th><th class="r">Reklamacje</th><th class="r">Zaległe</th></tr></thead>
+   return `<h2 class="ttl" style="margin:22px 0 10px;display:flex;gap:10px;align-items:center">${lg(co,isDark())} <span class="mut" style="font:500 13px Inter">${CO[co]}</span></h2><div class="tw"><table><thead><tr><th>Handlowiec</th><th class="r">Spotkania odbyte</th><th class="r">Umówione (+7 dni)</th><th class="r">Bez notatki</th><th class="r">Notatki</th><th class="r">Nowi klienci</th><th class="r">Nowe oferty</th><th class="r">Reklamacje</th><th class="r">Zaległe</th></tr></thead>
    <tbody>${rs.map(({r,s})=>`<tr><td>${esc(r.name)}</td><td class="r">${s.m}</td><td class="r">${s.m+stats(r,1,7).mp}</td><td class="r"${s.noteless?' style="color:var(--warn)"':''}>${s.noteless}</td><td class="r">${s.notes}</td><td class="r">${s.nc}</td><td class="r">${s.off??'<span class="na">brak modułu</span>'}</td><td class="r">${s.rk}</td><td class="r">${s.late}</td></tr>`).join('')}</tbody>
    <tfoot><tr><td>Razem ${CO[co]}</td><td class="r">${S('m')}</td><td class="r">${S('m')+REPS.filter(r=>r.co===co).reduce((x,r)=>x+stats(r,1,7).mp,0)}</td><td class="r">${S('noteless')}</td><td class="r">${S('notes')}</td><td class="r">${S('nc')}</td><td class="r">${co==='pk'?S('off'):'–'}</td><td class="r">${S('rk')}</td><td class="r">${S('late')}</td></tr></tfoot></table></div>`});
   const tot=k=>reps().reduce((x,r)=>x+(stats(r,a,b)[k]||0),0);
   return `<div class="head"><div><h1>Raport sprzedaży, ${lbl}</h1><p>Liczone automatycznie z obu CRM-ów. Co poniedziałek o 7:00 raport tygodniowy przychodzi na e-mail, 1. dnia miesiąca raport miesięczny.</p></div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap"><div class="seg" id="perSeg"><button data-p="week" class="${st.per==='week'?'on':''}">Tydzień</button><button data-p="month" class="${st.per==='month'?'on':''}">Miesiąc</button><button data-p="q" class="${st.per==='q'?'on':''}">Kwartał</button></div><button class="btn" data-x="xlsx">Excel</button><button class="btn" data-x="pdf">PDF</button></div></div>
-  <div class="rkp"><div><b>${tot('m')}</b><small>spotkań odbytych</small></div><div><b>${tot('m')+reps().reduce((x,r)=>x+stats(r,1,7).mp,0)}</b><small>spotkań umówionych</small></div><div><b>${tot('notes')}</b><small>notatek u klientów</small></div><div><b>${tot('nc')}</b><small>nowych klientów</small></div>${vis('pk')?`<div><b>${tot('off')}</b><small>nowych ofert (Polkrys)</small></div>`:''}<div><b>${tot('rk')}</b><small>reklamacji</small></div></div>
-  ${blocks.join('')}<p class="sample">Oferty liczy tylko Polkrys: RTM CRM nie ma modułu ofert. „Umówione” = odbyte w okresie + zaplanowane na najbliższe 7 dni.</p>`};
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><div class="seg" id="perSeg"><button data-p="week" class="${st.per==='week'?'on':''}">Tydzień</button><button data-p="month" class="${st.per==='month'?'on':''}">Miesiąc</button><button data-p="q" class="${st.per==='q'?'on':''}">Kwartał</button><button data-p="custom" class="${cust?'on':''}">Zakres</button></div><button class="btn" data-x="xlsx">Excel</button><button class="btn" data-x="pdf">PDF</button></div></div>
+  ${cust?`<form class="card" id="rptF" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;padding:12px 14px;margin-bottom:14px"><label style="display:grid;gap:4px;font-size:12px;color:var(--mut)">Od<input type="date" id="rFrom" value="${st.rFrom}" max="${iso(T0)}" required style="border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:var(--bg);color:var(--ink)"></label>
+   <label style="display:grid;gap:4px;font-size:12px;color:var(--mut)">Do<input type="date" id="rTo" value="${st.rTo}" max="${iso(T0)}" required style="border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:var(--bg);color:var(--ink)"></label>
+   <button class="btn pri">Pokaż</button><span class="mut" style="font-size:12px">${RPT.busy?'Liczę z obu CRM-ów…':RPT.err?`<span style="color:var(--bad)">${esc(RPT.err)}</span>`:['pk','rtm'].filter(c=>RPT.data?.[c]?.error).map(c=>`${CO[c]}: ${esc(RPT.data[c].error)}`).join(' · ')}</span></form>`:''}
+  <div class="rkp"${cust&&RPT.busy?' style="opacity:.5"':''}><div><b>${tot('m')}</b><small>spotkań odbytych</small></div><div><b>${tot('m')+reps().reduce((x,r)=>x+stats(r,1,7).mp,0)}</b><small>spotkań umówionych</small></div><div><b>${tot('notes')}</b><small>notatek u klientów</small></div><div><b>${tot('nc')}</b><small>nowych klientów</small></div>${vis('pk')?`<div><b>${tot('off')}</b><small>nowych ofert (Polkrys)</small></div>`:''}<div><b>${tot('rk')}</b><small>reklamacji</small></div></div>
+  ${blocks.join('')}<p class="sample">Oferty liczy tylko Polkrys: RTM CRM nie ma modułu ofert. „Umówione” = odbyte w okresie + zaplanowane na najbliższe 7 dni.${cust?' „Zaległe” to stan na dziś.':''}</p>`};
 V.reklamacje=()=>{
   const col=co=>{const l=REKL.filter(k=>k.co===co&&(!st.q||(k.client+k.txt).toLowerCase().includes(st.q)));const open=l.filter(k=>k.st!=='closed').length;
-   return `<div class="col${st.rkTab===co?' act':''}"><div class="colh ${co}"><h2>${lg(co,1)}</h2><span>${open} otwarte · ${l.length} razem</span></div><div class="colb">${l.map(k=>`<div class="rk" data-rk="${k.id}"><div class="t"><b>${esc(k.client)}</b><span class="st ${k.st}">${SL[k.st]}</span></div><div style="font-size:14px;margin:4px 0">${esc(k.txt)}</div><small class="mut">${k.id} · ${fd(day(k.d))} · ${esc(k.who)}</small></div>`).join('')||'<p class="mut">Brak reklamacji.</p>'}</div></div>`};
+   return `<div class="col${st.rkTab===co?' act':''}"><div class="colh ${co}"><h2>${lg(co,1)}</h2><span>${open} otwarte · ${l.length} razem</span></div><div class="colb">${l.map(k=>`<div class="rk" data-rk="${k.id}"><div class="t"><b>${esc(k.client)}</b><span class="st ${k.st}">${SL[k.st]}</span></div><div style="font-size:13px;margin:4px 0">${esc(k.txt)}</div><small class="mut">${k.id} · ${fd(day(k.d))} · ${esc(k.who)}</small></div>`).join('')||'<p class="mut">Brak reklamacji.</p>'}</div></div>`};
   const cos=['pk','rtm'].filter(vis);
   return `<div class="head"><div><h1>Reklamacje z obu firm</h1><p>Polkrys i RTM w osobnych kolumnach. Na telefonie przełączasz je przyciskami.</p></div>
   ${cos.length>1?`<div class="seg" id="rkSeg"><button data-t="pk" class="${st.rkTab==='pk'?'on':''}">Polkrys</button><button data-t="rtm" class="${st.rkTab==='rtm'?'on':''}">RTM</button></div>`:''}</div>
   <div class="cols tabbed" style="${cos.length===1?'grid-template-columns:minmax(0,1fr)':''}">${cos.map(col).join('')}</div>`};
 const ackAud=n=>{const r=REPS.find(x=>x.name===n.who);if(r)return [r];return REPS.filter(x=>n.who==='Handlowcy Polkrys'?x.co==='pk':n.who==='Handlowcy RTM'?x.co==='rtm':n.tag==='both'||x.co===n.tag)};
 const ackBar=n=>{if(!n.ack)return '';const a=ackAud(n);const k=a.filter(r=>n.ack.some(x=>x[0]===r.id)).length;return `<div class="ackb${k===a.length?' all':''}"><span>${k===a.length?'✓ wszyscy potwierdzili':`✓ potwierdziło ${k} z ${a.length}`}</span><i style="--w:${k/a.length*100}%"></i></div>`};
-const noteHtml=(n,pv)=>`<div class="note ${n.color}${n.done?' done':''}" data-note="${pv?'p':''}${n.id}">${pv?`<span class="tag" style="background:var(--ink);color:var(--bg)">${lock} tylko Ty</span>`:tag(n.tag)}<h3>${esc(n.title)}</h3><div>${esc(n.body)}</div><div class="meta"><span>${pv?'':'Dla: '+esc(n.who)}</span><span>${n.due?'do '+n.due.toLocaleDateString('pl-PL',{day:'numeric',month:'numeric'}):''}</span></div>${pv?'':ackBar(n)}</div>`;
+const noteHtml=(n,pv)=>`<div class="note st-${n.style||'sticky'} nc-${n.color||'yellow'}${n.done?' done':''}" data-note="${pv?'p':''}${n.id}">${pv?`<span class="tag" style="background:var(--ink);color:var(--bg)">${lock} tylko Ty</span>`:tag(n.tag)}${n.title?`<h3>${esc(n.title)}</h3>`:''}${n.body?`<div class="nb">${esc(n.body)}</div>`:'<div class="nb"></div>'}<div class="meta"><span>${pv?'':'Dla: <b>'+esc(n.who)+'</b>'}</span><span>${n.due?'📅 do '+n.due.toLocaleDateString('pl-PL',{day:'numeric',month:'numeric'}):''}</span></div>${pv?'':ackBar(n)}</div>`;
+const cbN=x=>Array.isArray(x)?{id:x[1].length,co:'pk',author:x[0],title:'',body:x[1],style:'sticky',color:'yellow'}:x;
+const cnoteHtml=x=>{const n=cbN(x);return `<div class="note st-${n.style||'sticky'} nc-${n.color||'yellow'}" data-note="c${n.co}${n.id}" data-cnote="${n.co}:${n.id}" title="Karteczka z tablicy ogólnej ${CO[n.co]} CRM">${tag(n.co)}${n.pinned?'<span style="position:absolute;left:8px;top:2px">📌</span>':''}${n.title?`<h3>${esc(n.title)}</h3>`:''}<div class="nb">${esc(n.body)}</div><div class="meta"><span>od: <b>${esc(n.author)}</b>${n.assignee?' · dla: <b>'+esc(n.assignee)+'</b>':''}</span><span>${n.due?'📅 do '+n.due.toLocaleDateString('pl-PL',{day:'numeric',month:'numeric'}):''}</span></div></div>`};
+const arrBtn=b=>`<div class="cbar"><button class="btn" data-barr="${b}" title="Karteczki możesz przeciągać myszką. Ten przycisk układa je z powrotem równo.">↺ Ułóż automatycznie</button></div>`;
 V.tablica=()=>{
   const notes=BOARD.filter(n=>n.tag==='both'||vis(n.tag));const pv=st.tbTab==='priv';
   const tabs=`<div class="ctabs"><button data-tbtab="main" class="${pv?'':'on'}"><i style="background:linear-gradient(90deg,var(--pk) 50%,var(--rtm) 50%)"></i>Tablica główna (zespoły)</button><button data-tbtab="priv" class="${pv?'on':''}">${lock} Moja tablica prywatna <small class="mut">${PRIV.filter(n=>!n.done).length}</small></button></div>`;
-  if(pv)return `<div class="head"><div><h1>Moja tablica prywatna</h1><p>Twoje karteczki: przypomnienia, pomysły, sprawy do załatwienia. Widzisz je tylko Ty. Nie trafiają do żadnego CRM-a.</p></div><button class="btn pri" id="addNote">Przyklej karteczkę</button></div>${tabs}
-  <div class="cork" style="background:light-dark(#e6e0f0,#25212e)">${PRIV.map(n=>noteHtml(n,1)).join('')||'<p class="mut">Pusto. Przyklej pierwszą karteczkę.</p>'}</div>`;
+  if(pv)return `<div class="head"><div><h1>Moja tablica prywatna</h1><p>Twoje karteczki: przypomnienia, pomysły, sprawy do załatwienia. Widzisz je tylko Ty. Nie trafiają do żadnego CRM-a.</p></div><button class="btn pri" id="addNote">Przyklej karteczkę</button></div>${tabs}${arrBtn('priv')}
+  <div class="cork" data-cork="priv" style="background:light-dark(#e6e0f0,#25212e)">${PRIV.map(n=>noteHtml(n,1)).join('')||'<p class="mut">Pusto. Przyklej pierwszą karteczkę.</p>'}</div>`;
   return `<div class="head"><div><h1>Tablica główna</h1><p>Karteczka oznaczona Polkrys albo RTM pojawia się też na „Tablicy ogólnej” w tym CRM-ie. „Obie firmy” trafia do obu.</p></div><button class="btn pri" id="addNote">Przypnij karteczkę</button></div>${tabs}
-  ${liveHtml()?`<h3 style="margin-bottom:8px">W trasie teraz <small class="mut" style="font-weight:400">(handlowiec kliknął „Pokaż na tablicy ogólnej”)</small></h3>${liveHtml()}`:''}<div class="boards"><div class="cork">${notes.map(n=>noteHtml(n,0)).join('')}</div>
-  <div style="display:grid;gap:16px;align-content:start">${['pk','rtm'].filter(vis).map(co=>`<div class="card"><div class="sec"><h3>Tablica ogólna ${CO[co]}</h3><small class="mut">podgląd z CRM</small></div><div class="mini">${[...BOARD.filter(n=>!n.done&&(n.tag===co||n.tag==='both')).map(n=>['Jan Kierownik',n.title]),...CRMBOARD[co]].map(([a,t])=>`<div class="mn ${co}"><b>${esc(a)}</b><br>${esc(t)}</div>`).join('')}</div></div>`).join('')}</div></div>`};
+  ${liveHtml()?`<h3 style="margin-bottom:8px">W trasie teraz <small class="mut" style="font-weight:400">(handlowiec kliknął „Pokaż na tablicy ogólnej”)</small></h3>${liveHtml()}`:''}<div>${arrBtn('main')}<div class="cork" data-cork="main">${notes.map(n=>noteHtml(n,0)).join('')}${['pk','rtm'].filter(vis).flatMap(co=>CRMBOARD[co].map(cnoteHtml)).join('')}${!notes.length&&!['pk','rtm'].filter(vis).some(co=>CRMBOARD[co].length)?'<p class="mut">Tablica jest pusta. Przypnij pierwszą karteczkę.</p>':''}</div>
+  <p class="mut" style="font-size:12px;margin-top:8px">Karteczki z naklejką firmy i „od: …” wiszą na tablicy ogólnej w CRM-ie (dodali je pracownicy). Kliknij, żeby przeczytać całość.</p></div>`};
 V.czat=()=>{
   const cur=st.chat;const r=typeof cur==='number'?repById(cur):null;const g=GROUPS.find(x=>x[0]===cur);
   const msgs=(CHAT[cur]||[]).map(([me,t,w])=>`<div class="m${me?' me':''}">${esc(t)}<small>${esc(w)}</small></div>`).join('');
-  const list=co=>REPS.filter(x=>x.co===co).map(x=>`<div class="cc${cur===x.id?' on':''}" data-chat="${x.id}">${av(x,30)}<span>${esc(x.name)}</span>${UNREAD[x.id]?`<span class="u">${UNREAD[x.id]}</span>`:''}</div>`).join('');
+  const list=co=>[...REPS,...OTH.filter(x=>x.id&&!x.pending&&!x.blocked)].filter(x=>x.co===co).map(x=>`<div class="cc${cur===x.id?' on':''}" data-chat="${x.id}">${av(x,30)}<span>${esc(x.name)}${x.role?`<br><small class="mut">${esc(x.role)}</small>`:''}</span>${UNREAD[x.id]?`<span class="u">${UNREAD[x.id]}</span>`:''}</div>`).join('');
   return `<div class="head"><div><h1>Czat</h1><p>Wiadomość idzie do czatu w CRM-ie handlowca, odpowiedź wraca tutaj.</p></div></div>
   <div class="chat"><div class="cl"><h3>Grupy</h3>${GROUPS.filter(x=>x[2]==='both'||vis(x[2])).map(([id,n,c])=>`<div class="cc${cur===id?' on':''}" data-chat="${id}"><span class="av" style="background:${c==='pk'?'#002776':c==='rtm'?'#004438':'#59616d'}">#</span><span>${esc(n)}</span></div>`).join('')}
   ${['pk','rtm'].filter(vis).map(co=>`<h3>${CO[co]}</h3>${list(co)}`).join('')}</div>
@@ -838,11 +919,12 @@ V.rozwiazanie=()=>`<div class="head"><div><h1>Jak to działa</h1><p>Osobna, lekk
  <li><b>Zadania od kierownika</b> mogą mieć listę punktów (checklistę). Każda osoba dostaje własną kopię na liście „Zadania” w swoim CRM-ie, z terminem albo bez, i z powiadomieniem push. Każdy odhaczony punkt wysyła kierownikowi powiadomienie (albo tylko po wykonaniu całości, do wyboru). W panelu widać, kto ile punktów odhaczył i kiedy. CRM-y już mają listy zadań z punktami, więc trzeba dopisać tylko oznaczenie „od kierownika” i powiadomienie zwrotne.</li>
  <li><b>Użytkownicy:</b> liczba kont w każdym CRM-ie według ról, status online i konta czekające na zatwierdzenie. Zakładanie kont zostaje w CRM-ach.</li>
  <li><b>Moi klienci:</b> prywatna lista kierownika, zapisana tylko w panelu. Nie widzi jej nikt inny, także administratorzy CRM-ów. Jednym kliknięciem można takiego klienta przekazać do Polkrys CRM albo RTM CRM, z wybranym opiekunem i notatkami.</li><li><b>Klienci:</b> pełna baza obu firm do wglądu, osobno Polkrys i RTM, z opiekunem, statusem, ostatnim kontaktem i historią.</li></ul>
- <h2>Projekty</h2><ul><li>Projekt ma nazwę, główny cel, cele szczegółowe, notatkę i etapy. Każdy etap ma odpowiedzialne osoby, termin i zadania.</li><li>Zadania z etapów trafiają do CRM-u przypisanej osoby jako zwykłe zadania z dopiskiem „Projekt: nazwa, etap”. Gdy osoba je odhaczy, kierownik dostaje powiadomienie. Gdy etap się zamknie, ludzie z następnego etapu dostają informację, że ich kolej.</li><li>Projekt żyje w panelu, więc CRM-y nie potrzebują osobnego modułu projektów.</li></ul>
+ <h2>Projekty</h2><ul><li>Projekt ma nazwę, główny cel, cele szczegółowe, notatkę i etapy. Każdy etap ma odpowiedzialne osoby, termin i zadania.</li><li>Zadania z etapów trafiają do CRM-u przypisanej osoby jako zwykłe zadania z dopiskiem „Projekt: nazwa, etap”. Gdy osoba je odhaczy, kierownik dostaje powiadomienie. Gdy etap się zamknie, ludzie z następnego etapu dostają informację, że ich kolej.</li><li>Każda osoba wpisana w etap albo z zadaniem widzi projekt w swoim CRM-ie w sekcji <b>„Projekty”</b> (tylko podgląd: cel, etapy, terminy, postęp). Zmiana daty etapu w panelu przesuwa też termin wysłanych zadań.</li><li>W CRM-ach pracownicy mogą też zakładać <b>własne projekty</b> i dodawać do nich kolegów. Te projekty zostają w CRM-ie i panel ich nie widzi.</li><li>Projekt żyje w panelu, więc CRM-y nie potrzebują osobnego modułu projektów.</li></ul>
  <h2>Cele i trasy</h2><ul>
  <li><b>Cele</b> dla całego zespołu Polkrys, całego zespołu RTM albo dla jednej osoby. Postęp liczy się sam z CRM-u (spotkania, nowi klienci, oferty, notatki) albo wpisuje się go ręcznie. Handlowiec widzi swoje cele na Pulpicie w CRM-ie: to nowa karta, ta sama w obu CRM-ach.</li>
  <li><b>Trasy:</b> panel pokazuje wszystkie zaplanowane trasy z obu CRM-ów, w kolejności dat i z kolejnością klientów. Trasę „w trakcie” z miejscem i klientami widać tylko wtedy, gdy handlowiec przy „RUSZAM” zaznaczy „Pokaż na tablicy ogólnej”, tak jak dziś w CRM-ach. Wtedy trasa pojawia się też na Tablicy głównej i w Przeglądzie panelu.</li></ul>
  <h2>Co panel czyta, a co zapisuje</h2><ul>
+ <li><b>Co widzi panel, decyduje administrator każdego CRM-u</b> (Administracja → Użytkownicy → „Co widzi Panel centralny”): <b>Ogólnie</b> (domyślnie: terminy spotkań bez klientów i notatek, nieobecności, liczba otwartych reklamacji), <b>Średnio</b> albo <b>Wszystko</b>. Rozmów handlowców między sobą panel nie widzi nigdy.</li>
  <li><b>Tylko odczyt:</b> użytkownicy i status online, spotkania, zadania i przypomnienia (kalendarz), notatki u klientów, nowi klienci, oferty (Polkrys), reklamacje, tablice ogólne.</li>
  <li><b>Zapis:</b> karteczki na tablicy ogólnej (jako konto „Dyrektor”) i wiadomości czatu. Handlowiec widzi je normalnie w swoim CRM-ie i odpowiada stamtąd.</li>
  <li>Z panelu można kliknąć „Otwórz w CRM”: przejście do klienta w danym CRM-ie, bez osobnego logowania.</li></ul>
@@ -863,12 +945,13 @@ V.rozwiazanie=()=>`<div class="head"><div><h1>Jak to działa</h1><p>Osobna, lekk
 function render(){
   let v=location.hash.slice(1);if(v==='moj-kalendarz'){st.calTab='me';v='kalendarz'}
   if(v==='start'||!v||!V[v]&&v!=='start'){document.body.classList.add('onstart');$('#start').innerHTML=startHtml();return}
+  const HV=typeof hiddenViews==='function'?hiddenViews():[];if(HV.includes(v)){location.hash='#przeglad';return}
   document.body.classList.remove('onstart');
   $('#sideLogos').innerHTML=lg('pk',darkBg($('.side')))+'<i></i>'+lg('rtm',darkBg($('.side')));
-  $('#nav').innerHTML=VIEWS.filter(x=>x[0]!=='start').map(([k,n])=>`<a href="#${k}" class="${k===v?'on':''}"><svg viewBox="0 0 24 24">${ICON[k]}</svg>${n}${k==='kalendarz'&&REQ.some(q=>q.status==='counter')?`<span class="n">${REQ.filter(q=>q.status==='counter').length}</span>`:k==='czat'&&Object.keys(UNREAD).length?`<span class="n">${Object.values(UNREAD).reduce((a,b)=>a+b,0)}</span>`:k==='reklamacje'?`<span class="n">${REKL.filter(x=>x.st==='new').length}</span>`:''}</a>`).join('');
+  $('#nav').innerHTML=VIEWS.filter(x=>x[0]!=='start'&&!HV.includes(x[0])).map(([k,n])=>`<a href="#${k}" class="${k===v?'on':''}"><svg viewBox="0 0 24 24">${ICON[k]}</svg>${n}${k==='kalendarz'&&REQ.some(q=>q.status==='counter')?`<span class="n">${REQ.filter(q=>q.status==='counter').length}</span>`:k==='czat'&&Object.keys(UNREAD).length?`<span class="n">${Object.values(UNREAD).reduce((a,b)=>a+b,0)}</span>`:k==='reklamacje'?`<span class="n">${REKL.filter(x=>x.st==='new').length}</span>`:k==='pomysly'&&typeof IDEAS!=='undefined'&&IDEAS.some(i=>i.status==='new'&&vis(i.co))?`<span class="n">${IDEAS.filter(i=>i.status==='new'&&vis(i.co)).length}</span>`:''}</a>`).join('');
   {const now=REPS.filter(r=>awayOn(r,T0));const soon=REPS.filter(r=>!awayOn(r,T0)&&awayNext(r)&&awayNext(r).from<=day(14));
    $('#awayBtn').innerHTML=now.length?`<span class="avs">${now.map(r=>av(r,24)).join('')}</span><span class="t">${now.length} ${now.length===1?'osoba nieobecna':'osoby nieobecne'}</span>`:`<span class="t">Wszyscy dostępni</span>`;$('#awayBtn').style.display=''}
-  $('#main').innerHTML=V[v]();const u=unread();$('#bellN').innerHTML=u?`<span class="n" style="background:var(--bad);color:#fff;border-radius:10px;font-size:12px;padding:0 7px">${u}</span>`:'';
+  $('#main').innerHTML=V[v]();const u=unread();$('#bellN').innerHTML=u?`<span class="n" style="background:var(--bad);color:#fff;border-radius:10px;font-size:11px;padding:0 7px">${u}</span>`:'';
   const m=$('#msgs');if(m)m.scrollTop=m.scrollHeight;
 }
 const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),2600)};
@@ -876,22 +959,22 @@ const openDr=h=>{$('#dr').innerHTML=`<button class="btn x" data-close>Zamknij</b
 const closeDr=()=>{$('#dr').classList.remove('show');$('#ov').classList.remove('show')};
 function findEv(id){const [rid,ds]=id.split('#')[0].split('|');const r=repById(+rid);return eventsFor(r,new Date(ds)).find(e=>e.id===id)}
 function drEvent(e){openDr(`<h2 style="margin-top:6px">${TL[e.type]}: ${esc(e.client.split(',')[0])}</h2><dl><dt>Firma</dt><dd>${tag(e.rep.co)}</dd><dt>Handlowiec</dt><dd>${esc(e.rep.name)}</dd><dt>Kiedy</dt><dd>${fdl(e.d)}, ${hm(e.t)}</dd><dt>Klient</dt><dd>${esc(e.client)}</dd><dt>Status</dt><dd>${e.late?'<span class="st new">zaległe</span>':e.done?'odbyte / zrobione':'zaplanowane'}</dd></dl>
- <h3>Notatka ze spotkania</h3><p>${e.note?esc(e.note):e.type==='meeting'&&e.done?'<span style="color:var(--warn)">Handlowiec nie dodał notatki.</span>':'<span class="mut">Jeszcze nie ma.</span>'}</p>
- <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn" data-chat-to="${e.rep.id}">Napisz do handlowca</button><button class="btn" data-crm="${e.rep.co}">Otwórz klienta w CRM</button></div>`)}
+ ${typeof PRIVL!=='undefined'&&PRIVL[e.rep.co]!=='full'&&e.type!=='boss'?'':`<h3>Notatka ze spotkania</h3><p>${e.note?esc(e.note):e.type==='meeting'&&e.done?'<span style="color:var(--warn)">Handlowiec nie dodał notatki.</span>':'<span class="mut">Jeszcze nie ma.</span>'}</p>`}
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn" data-chat-to="${e.rep.id}">Napisz do handlowca</button>${typeof PRIVL!=='undefined'&&PRIVL[e.rep.co]!=='full'?'':`<button class="btn" data-crm="${e.rep.co}">Otwórz klienta w CRM</button>`}</div>`)}
 function drRep(r){const s=stats(r,-6,0);const wk=range(0,6).flatMap(i=>eventsFor(r,day(i))).slice(0,8);
- openDr(`<div style="display:flex;gap:12px;align-items:center;margin-top:6px">${av(r,44)}<div><h2>${esc(r.name)}</h2>${tag(r.co)} <small class="mut">${esc(r.reg)}</small> ${awBadge(r)}</div></div>${(()=>{const a=awayNext(r);return a?`<div class="alert hatch" style="margin-top:12px"><span><b>${awLbl(a)}</b>${a.note?' · '+esc(a.note):''}. W tych dniach kalendarz jest wygaszony i nie da się umówić spotkania.</span></div>`:''})()}
- <div class="rkp" style="margin-top:16px"><div><b>${s.m}</b><small>spotkania 7 dni</small></div><div><b>${s.notes}</b><small>notatki</small></div><div><b style="color:var(--bad)">${s.late}</b><small>zaległe</small></div></div>
+ openDr(`<div style="display:flex;gap:12px;align-items:center;margin-top:6px">${av(r,44)}<div><h2>${esc(r.name)}</h2>${tag(r.co)} ${awBadge(r)}</div></div>${(()=>{const a=awayNext(r);return a?`<div class="alert hatch" style="margin-top:12px"><span><b>${awLbl(a)}</b>${a.note?' · '+esc(a.note):''}. W tych dniach kalendarz jest wygaszony i nie da się umówić spotkania.</span></div>`:''})()}
+ ${typeof LIM!=='undefined'&&LIM?'':`<div class="rkp" style="margin-top:16px"><div><b>${s.m}</b><small>spotkania 7 dni</small></div><div><b>${s.notes}</b><small>notatki</small></div><div><b style="color:var(--bad)">${s.late}</b><small>zaległe</small></div></div>`}
  <h3>Najbliższe dni</h3><div class="agenda">${wk.map(e=>`<div class="ag" data-ev="${esc(e.id)}"><time>${hm(e.t)}</time><div><b>${TL[e.type]}</b> · ${esc(e.client)}<br><small>${fd(e.d)}</small></div></div>`).join('')||'<p class="mut">Pusto.</p>'}</div>
- <h3 style="margin-top:14px">Ostatnie wpisy</h3>${feedHtml(FEED.filter(f=>f.rep===r.id))}
+ ${typeof LIM!=='undefined'&&LIM?'':`<h3 style="margin-top:14px">Ostatnie wpisy</h3>${feedHtml(FEED.filter(f=>f.rep===r.id))}`}
  <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap"><button class="btn pri" data-newtask="${r.id}|">Zleć zadanie</button><button class="btn" data-req="${r.id}|">Poproś o termin</button><button class="btn" data-chat-to="${r.id}">Napisz</button><button class="btn" data-go-cal>Kalendarz</button></div>`)}
 const repOpts=sel=>['pk','rtm'].map(co=>`<optgroup label="${CO[co]}">${REPS.filter(r=>r.co===co).map(r=>{const n=awayNext(r);return `<option value="${r.id}"${r.id===sel?' selected':''}>${esc(r.name)}${n&&n.from<=day(30)?` (${AWT[n.type].toLowerCase()} ${dm(n.from)}–${dm(n.to)})`:''}</option>`}).join('')}</optgroup>`).join('');
 const clOpts=rid=>{const r=repById(rid);return `<option value="">Bez klienta</option>${CL[r.co].map(c=>`<option>${esc(c)}</option>`).join('')}<option value="_">Inny klient – wpiszę ręcznie</option>`};
 function drAway(){const now=REPS.filter(r=>awayOn(r,T0)),up=AWAY.filter(a=>iso(a.from)>iso(T0)).sort((a,b)=>a.from-b.from);
  const row=(r,a)=>`<div class="awr" data-rep="${r.id}">${av(r,36)}<div style="flex:1"><b>${esc(r.name)}</b> ${tag(r.co)}<br><small class="mut">${awLbl(a)}${a.note?' · '+esc(a.note):''}</small></div><span class="st ${iso(a.from)<=iso(T0)?'away':'cnt'}">${AWT[a.type]}</span></div>`;
  openDr(`<h2 style="margin-top:6px">Status pracowników</h2><p class="mut">Status ustawia handlowiec albo administrator w CRM-ie (Profil → Nieobecność). W tych dniach jego kalendarz jest wygaszony i nie da się umówić spotkania ani wysłać prośby o termin.</p>
- <h3 style="margin-top:14px">Teraz nieobecni</h3>${now.map(r=>row(r,awayOn(r,T0))).join('')||'<p class="mut">Wszyscy są dostępni.</p>'}
+ <h3 style="margin-top:14px">Teraz nieobecni</h3>${now.map(r=>row(r,awayOn(r,T0))).join('')||'<p class="mut">Nikt nie ma dziś nieobecności.</p>'}
  <h3 style="margin-top:18px">Zaplanowane nieobecności</h3>${up.map(a=>row(repById(a.rep),a)).join('')||'<p class="mut">Brak.</p>'}
- <h3 style="margin-top:18px">Dostępni teraz</h3><div style="display:flex;flex-wrap:wrap;gap:6px">${REPS.filter(r=>!awayOn(r,T0)).map(r=>`<span class="pill" data-rep="${r.id}" style="display:inline-flex;gap:6px;align-items:center;cursor:pointer">${av(r,22)}${esc(r.name.split(' ')[0])}</span>`).join('')}</div>`)}
+ <h3 style="margin-top:18px">W pracy dziś</h3><p class="mut" style="margin-top:0">Bez urlopu, L4, szkolenia ani delegacji. <span style="color:#1f9d55">●</span> = zalogowany teraz w CRM-ie.</p><div style="display:flex;flex-wrap:wrap;gap:6px">${REPS.filter(r=>!awayOn(r,T0)).sort((a,b)=>(b.on?1:0)-(a.on?1:0)).map(r=>`<span class="pill" data-rep="${r.id}" style="display:inline-flex;gap:6px;align-items:center;cursor:pointer" title="${r.on?'Zalogowany teraz':'Niezalogowany'}">${av(r,22)}${esc(r.name.split(' ')[0])}${r.on?' <span style="color:#1f9d55">●</span>':''}</span>`).join('')}</div>`)}
 function drReqForm(rid,dIso){rid=rid||1;const d0=dIso&&pd(dIso)>=T0?dIso:iso(day(3));
  openDr(`<h2 style="margin-top:6px">Prośba o termin</h2><p class="mut">Handlowiec dostanie powiadomienie i kartę „Do akceptacji” na Pulpicie w swoim CRM-ie.</p><form class="form" id="rqForm">
  <label>Do kogo<select id="rqRep">${repOpts(rid)}</select></label>
@@ -904,13 +987,13 @@ function drReqForm(rid,dIso){rid=rid||1;const d0=dIso&&pd(dIso)>=T0?dIso:iso(day
 function drVisit(dIso){openDr(`<h2 style="margin-top:6px">Nowa wizyta</h2><form class="form" id="vForm"><label>Tytuł<input id="vTitle" required value="Wizyta u klienta"></label>
  <div class="two"><label>Dzień<input type="date" id="vD" value="${dIso||iso(T0)}" required></label><label>Godzina<input type="time" id="vT" value="10:00"></label></div>
  <label>Klient lub miejsce<input id="vCl" list="allCl" placeholder="wybierz albo wpisz"><datalist id="allCl">${[...MYCL.map(c=>c.name+', '+c.city),...CL.pk,...CL.rtm].map(c=>`<option value="${esc(c)}">`).join('')}</datalist></label>
- <label>Oznacz handlowców<div class="checks">${['pk','rtm'].map(co=>`<b style="font-size:12px;color:var(--mut)">${CO[co]}</b>${REPS.filter(r=>r.co===co).map(r=>`<label><input type="checkbox" name="vTag" value="${r.id}"> ${esc(r.name)}</label>`).join('')}`).join('')}</div></label>
+ <label>Oznacz handlowców<div class="checks">${['pk','rtm'].map(co=>`<b style="font-size:11px;color:var(--mut)">${CO[co]}</b>${REPS.filter(r=>r.co===co).map(r=>`<label><input type="checkbox" name="vTag" value="${r.id}"> ${esc(r.name)}</label>`).join('')}`).join('')}</div></label>
  <label>Notatka<textarea id="vNote" rows="3"></textarea></label><button class="btn pri">Zapisz w moim kalendarzu</button></form>`)}
 function drReq(q){const r=repById(q.rep);const [sl,sc]=RQS[q.status];
  openDr(`<h2 style="margin-top:6px">${esc(rqTitle(q))}</h2><dl><dt>Handlowiec</dt><dd>${esc(r.name)} ${tag(r.co)}</dd><dt>Status</dt><dd><span class="st ${sc}">${sl}</span></dd><dt>Prosiłeś o</dt><dd>${when(q)}</dd>${q.fin?`<dt>${q.status==='counter'?'Proponuje':'Ustalono'}</dt><dd><b>${fdl(q.fin.d)}, ${hm(q.fin.t)}</b></dd>`:''}<dt>Klient</dt><dd>${esc(q.client||'–')}</dd><dt>Notatka</dt><dd>${esc(q.note||'–')}</dd>${q.msg?`<dt>Odpowiedź</dt><dd>„${esc(q.msg)}”</dd>`:''}</dl>
  <div style="display:flex;gap:8px;flex-wrap:wrap">${q.status==='pending'?`<button class="btn pri" data-prev="${q.id}">Odpowiedz jako handlowiec (test)</button>`:''}${q.status==='counter'?`<button class="btn pri" data-takecnt="${q.id}">Przyjmij termin</button>`:''}<button class="btn" data-chat-to="${r.id}">Napisz</button><button class="btn" data-cancel="${q.id}" style="color:var(--bad)">Anuluj prośbę</button></div>`)}
 function drMy(m){openDr(`<h2 style="margin-top:6px">${esc(m.title)}</h2><dl><dt>Kiedy</dt><dd>${fdl(m.d)}, ${hm(m.t)}</dd><dt>Gdzie</dt><dd>${esc(m.client||'–')}</dd><dt>Handlowcy</dt><dd>${m.tag.map(i=>{const r=repById(i);return esc(r.name)+' '+tag(r.co)}).join('<br>')||'–'}</dd><dt>Notatka</dt><dd>${esc(m.note||'–')}</dd></dl>
- <p class="mut" style="font-size:13px">Oznaczeni handlowcy mają ten wpis w swoim kalendarzu w CRM-ie i potwierdzają go przyciskami „Będę / Nie będę”.</p><button class="btn" data-delvisit="${m.id}" style="color:var(--bad)">Usuń wizytę</button>`)}
+ <p class="mut" style="font-size:12px">Oznaczeni handlowcy mają ten wpis w swoim kalendarzu w CRM-ie i potwierdzają go przyciskami „Będę / Nie będę”.</p><button class="btn" data-delvisit="${m.id}" style="color:var(--bad)">Usuń wizytę</button>`)}
 function drPrev(q){const r=repById(q.rep);
  openDr(`<h2 style="margin-top:6px">Tak to zobaczy ${esc(r.name.split(' ')[0])}</h2><p class="mut">Test: odpowiedz w imieniu handlowca.</p>
  <div class="push"><span class="ic ${r.co}">${lg(r.co,1)}</span><div><b>${CO[r.co]} CRM</b> · teraz<br>Jan Kierownik prosi o termin: ${esc(KIND[q.kind].toLowerCase())}, ${when(q)}</div></div>
@@ -930,7 +1013,7 @@ function drTaskForm(rid,cl){openDr(`<h2 style="margin-top:6px">Nowe zadanie</h2>
  <label>Nazwa zadania<input id="tTitle" required placeholder="np. Wdrożenie nowego cennika"></label>
  <label>Punkty do odhaczenia<div id="tItems" class="gl" style="gap:6px"></div><span style="display:flex;gap:6px"><input id="tNew" placeholder="Dopisz punkt i naciśnij Enter" style="flex:1"><button type="button" class="btn" data-additem>Dodaj</button></span><small class="mut">Bez punktów zadanie odhacza się jednym kliknięciem.</small></label>
  <label>Opis (opcjonalnie)<textarea id="tBody" rows="2"></textarea></label>
- <label>Dla kogo<div class="qk"><button type="button" class="btn" data-qk="pk">Wszyscy Polkrys</button><button type="button" class="btn" data-qk="rtm">Wszyscy RTM</button><button type="button" class="btn" data-qk="">Wyczyść</button></div><div class="checks">${['pk','rtm'].map(co=>`<b style="font-size:12px;color:var(--mut)">${CO[co]}</b>${REPS.filter(r=>r.co===co).map(r=>`<label><input type="checkbox" name="tWho" value="${r.id}" data-co="${r.co}"${r.id===rid?' checked':''}> ${esc(r.name)}</label>`).join('')}`).join('')}</div><small class="mut">Każda osoba dostaje własną kopię listy.</small></label>
+ <label>Dla kogo<div class="qk"><button type="button" class="btn" data-qk="pk">Wszyscy Polkrys</button><button type="button" class="btn" data-qk="rtm">Wszyscy RTM</button><button type="button" class="btn" data-qk="">Wyczyść</button></div><div class="checks">${['pk','rtm'].map(co=>`<b style="font-size:11px;color:var(--mut)">${CO[co]}</b>${REPS.filter(r=>r.co===co).map(r=>`<label><input type="checkbox" name="tWho" value="${r.id}" data-co="${r.co}"${r.id===rid?' checked':''}> ${esc(r.name)}</label>`).join('')}`).join('')}</div><small class="mut">Każda osoba dostaje własną kopię listy.</small></label>
  <div class="two"><label>Termin (puste = bez terminu)<input type="date" id="tDue" min="${iso(T0)}"></label><label>Powiadamiaj mnie<select id="tNot"><option value="each">o każdym odhaczonym punkcie</option><option value="end">tylko gdy całość zrobiona</option></select></label></div>
  <label>Klient (opcjonalnie)<input id="tCl" list="allCl2" value="${esc(cl||'')}" placeholder="wybierz albo wpisz"><datalist id="allCl2">${[...CLIENTS.pk,...CLIENTS.rtm].map(c=>`<option value="${esc(c.full)}">`).join('')}</datalist></label>
  <label style="flex-direction:row;display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="tHi"> Ważne (czerwony znacznik u handlowca)</label>
@@ -952,14 +1035,14 @@ function drTaskPrev(t,i){const r=repById(i);const pr=t.prog[i]||{};
  <button class="btn" data-task="${t.id}" style="margin-top:14px">← Wróć do widoku kierownika</button>`)}
 const unread=()=>NOTIF.filter(n=>!n.read).length;
 function drNotif(){NOTIF.forEach(n=>n.read=1);
- openDr(`<h2 style="margin-top:6px">Powiadomienia</h2><p class="mut">Odhaczone punkty i wykonane zadania. W wersji docelowej przychodzą też jako push na telefon.</p><div class="rqs" style="margin-top:12px">${NOTIF.sort((a,b)=>b.at-a.at).map(n=>{const r=repById(n.rep);return `<div class="tk" data-task="${n.task}" style="grid-template-columns:auto minmax(0,1fr)">${av(r,30)}<div><b>${esc(r.name)}</b> ${esc(n.txt)}<br><small class="mut">${ago2(n.at)} · ${tag(r.co)}</small></div></div>`}).join('')||'<p class="mut">Brak powiadomień.</p>'}</div>`);render()}
+ openDr(`<h2 style="margin-top:6px">Powiadomienia</h2><p class="mut">Odhaczone punkty, wykonane zadania oraz to, co ktoś w CRM-ie skierował do Ciebie: oznaczenia @, zadania, zaproszenia na spotkania.</p><div class="rqs" style="margin-top:12px">${NOTIF.sort((a,b)=>b.at-a.at).map(n=>{const r=n.rep==null?{co:n.co||'both',name:'',c:'#59616d',on:0}:repById(n.rep);return `<div class="tk" ${n.task?`data-task="${n.task}"`:""} style="grid-template-columns:auto minmax(0,1fr)">${av(r,30)}<div><b>${esc(r.name)}</b> ${esc(n.txt)}<br><small class="mut">${ago2(n.at)} · ${tag(r.co)}</small></div></div>`}).join('')||'<p class="mut">Brak powiadomień.</p>'}</div>`);render()}
 function drRoute(rt){const r=repById(rt.rep);openDr(`<h2 style="margin-top:6px">${esc(rt.title)}</h2><dl><dt>Handlowiec</dt><dd>${esc(r.name)} ${tag(r.co)}</dd><dt>Dzień</dt><dd>${fdl(rt.d)}, wyjazd ${rt.dep}</dd></dl>
  <div class="agenda">${rt.stops.map((x,i)=>`<div class="ag"><time>${i+1}.</time><div><b>${esc(x[0])}</b><br><small>${x[2]==='dn'?'odwiedzony '+x[3]:x[2]==='here'?'teraz tutaj, od '+x[3]:'wizyta ok. '+x[1]+' min'}</small></div></div>`).join('')}</div>
  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn" data-chat-to="${r.id}">Napisz</button><button class="btn" data-crm="${r.co}">Mapa w CRM</button></div>`)}
 function drGoalForm(pre){const opt=v=>v===pre?' selected':'';openDr(`<h2 style="margin-top:6px">Nowy cel</h2><form class="form" id="gForm">
  <label>Dla kogo<select id="gWho"><option value="pk"${opt('pk')}>Cały zespół Polkrys</option><option value="rtm"${opt('rtm')}>Cały zespół RTM</option>${['pk','rtm'].map(co=>`<optgroup label="Osoba – ${CO[co]}">${REPS.filter(r=>r.co===co).map(r=>`<option value="u:${r.id}"${opt('u:'+r.id)}>${esc(r.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>
  <label>Cel<input id="gTitle" required placeholder="np. 20 spotkań z nowymi klientami"></label>
- <label>Jak mierzyć<select id="gMet">${Object.entries(MET).map(([k,v])=>`<option value="${k}">${k==='manual'?'Ręcznie (Ty albo handlowiec wpisujecie postęp)':'Automatycznie z CRM: '+v}</option>`).join('')}</select></label>
+ <label>Jak mierzyć<select id="gMet">${Object.entries(MET).filter(([k])=>!(typeof LIM!=='undefined'&&LIM&&(k==='off'||k==='notes'))).map(([k,v])=>`<option value="${k}">${k==='manual'?'Ręcznie (Ty albo handlowiec wpisujecie postęp)':'Automatycznie z CRM: '+v}</option>`).join('')}</select></label>
  <div class="two"><label>Wartość docelowa<input type="number" id="gT" min="1" value="10" required></label><label>Okres<select id="gPer"><option value="month">ten miesiąc</option><option value="quarter">ten kwartał</option><option value="">do wybranej daty</option></select></label></div>
  <label>Termin (opcjonalnie)<input type="date" id="gDue" min="${iso(T0)}"></label>
  <button class="btn pri">Zapisz cel</button></form>`)}
@@ -974,12 +1057,17 @@ function drProjForm(pre){openDr(`<h2 style="margin-top:6px">Nowy projekt</h2><fo
  <div class="two"><label>Firma<select id="pCo">${[['pk','Polkrys'],['rtm','RTM'],['both','Obie firmy (projekt wspólny)']].map(([k,v])=>`<option value="${k}"${pre===k?' selected':''}>${v}</option>`).join('')}</select></label><label>Termin końcowy<input type="date" id="pEnd" required value="${iso(day(90))}"></label></div>
  <label>Etapy (w kolejności, jeden w linii)<textarea id="pStages" rows="4" placeholder="Przygotowanie&#10;Pilotaż&#10;Wdrożenie u wszystkich&#10;Podsumowanie"></textarea><small class="mut">Osoby i zadania przypiszesz potem do każdego etapu.</small></label>
  <label>Notatka<textarea id="pNote" rows="3"></textarea></label><button class="btn pri">Utwórz projekt</button></form>`)}
-function drStageForm(pid){const p=PROJ.find(x=>x.id===pid);openDr(`<h2 style="margin-top:6px">Nowy etap</h2><p class="mut">${esc(p.name)}</p><form class="form" id="sForm" data-p="${pid}">
- <label>Nazwa etapu<input id="sName" required></label><label>Opis (opcjonalnie)<textarea id="sDesc" rows="2"></textarea></label>
- <label>Odpowiedzialni<div class="checks">${['pk','rtm'].filter(co=>p.co==='both'||p.co===co).map(co=>`<b style="font-size:12px;color:var(--mut)">${CO[co]}</b>${REPS.filter(r=>r.co===co).map(r=>`<label><input type="checkbox" name="sWho" value="${r.id}"> ${esc(r.name)}</label>`).join('')}`).join('')}</div></label>
- <label>Termin etapu<input type="date" id="sDue" required value="${iso(day(30))}"></label>
- <label>Zadania (jedno w linii, trafią do pierwszej zaznaczonej osoby; zmienisz to potem)<textarea id="sTasks" rows="3"></textarea></label>
- <button class="btn pri">Dodaj etap</button></form>`)}
+function drStageForm(pid,idx){const p=PROJ.find(x=>x.id===pid);const ed=idx!==undefined;const g=ed?p.stages[idx]:{name:'',desc:'',who:[],due:day(30)};
+ openDr(`<h2 style="margin-top:6px">${ed?`Edytuj etap ${idx+1}`:'Nowy etap'}</h2><p class="mut">${esc(p.name)}</p><form class="form" id="sForm" data-p="${pid}"${ed?` data-s="${idx}"`:''}>
+ <label>Nazwa etapu<input id="sName" required value="${esc(g.name)}"></label><label>Opis (opcjonalnie)<textarea id="sDesc" rows="2">${esc(g.desc||'')}</textarea></label>
+ <label>Odpowiedzialni<div class="checks">${['pk','rtm'].filter(co=>p.co==='both'||p.co===co).map(co=>`<b style="font-size:11px;color:var(--mut)">${CO[co]}</b>${REPS.filter(r=>r.co===co).map(r=>`<label><input type="checkbox" name="sWho" value="${r.id}"${g.who.includes(r.id)?' checked':''}> ${esc(r.name)}</label>`).join('')}`).join('')}</div></label>
+ <label>Termin etapu<input type="date" id="sDue" required value="${iso(g.due||day(30))}"></label>
+ ${ed?'<p class="mut" style="font-size:12px;margin:0">Zadania już wysłane do CRM-ów zostają bez zmian. Nowe zadania dopiszesz pod etapem.</p>':'<label>Zadania (jedno w linii, trafią do pierwszej zaznaczonej osoby; zmienisz to potem)<textarea id="sTasks" rows="3"></textarea></label>'}
+ <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri">${ed?'Zapisz zmiany':'Dodaj etap'}</button>${ed?`<button type="button" class="btn" data-stdel="${pid}|${idx}" style="color:var(--bad)">Usuń etap</button>`:''}</div></form>`)}
+function drProjEdit(pid){const p=PROJ.find(x=>x.id===pid);openDr(`<h2 style="margin-top:6px">Edytuj projekt</h2><form class="form" id="pEdit" data-p="${pid}">
+ <label>Nazwa projektu<input id="peName" required value="${esc(p.name)}"></label><label>Główny cel<input id="peGoal" required value="${esc(p.goal)}"></label>
+ <label>Termin końcowy<input type="date" id="peEnd" required value="${iso(p.end)}"></label><label>Notatka<textarea id="peNote" rows="3">${esc(p.note||'')}</textarea></label>
+ <button class="btn pri" style="justify-self:start">Zapisz zmiany</button></form>`)}
 function drMyClForm(c){openDr(`<h2 style="margin-top:6px">${c?'Edytuj klienta':'Nowy klient'}</h2><p class="mut">${lock} Widoczny tylko dla Ciebie.</p><form class="form" id="mcForm" data-id="${c?c.id:''}">
  <label>Nazwa firmy<input id="mcName" required value="${esc(c?.name||'')}"></label>
  <div class="two"><label>Miejscowość<input id="mcCity" value="${esc(c?.city||'')}"></label><label>Dotyczy<select id="mcCo">${[['pk','Polkrys'],['rtm','RTM'],['both','Obie firmy']].map(([k,v])=>`<option value="${k}"${c?.co===k?' selected':''}>${v}</option>`).join('')}</select></label></div>
@@ -992,11 +1080,11 @@ function drMyCl(c){openDr(`<h2 style="margin-top:6px">${esc(c.name)}</h2><p clas
  <dl><dt>Miejscowość</dt><dd>${esc(c.city||'–')}</dd><dt>Osoba</dt><dd>${esc(c.person||'–')}</dd><dt>Telefon</dt><dd>${esc(c.phone||'–')}</dd><dt>E-mail</dt><dd>${esc(c.email||'–')}</dd><dt>Etap</dt><dd>${esc(c.stage)}</dd><dt>Następny kontakt</dt><dd>${c.next?fdl(c.next):'–'}</dd></dl>
  <h3>Notatki</h3><form class="form" id="mcNoteF" data-id="${c.id}" style="margin-top:8px"><textarea id="mcN" rows="2" placeholder="Co ustaliłeś?"></textarea><button class="btn pri" style="justify-self:start">Dodaj notatkę</button></form>
  <div class="rqs" style="margin-top:12px">${c.notes.map(([at,t])=>`<div class="rq" style="grid-template-columns:minmax(0,1fr)"><span>${esc(t)}</span><small class="mut">${ago2(at)}</small></div>`).join('')}</div>
- <h3 style="margin-top:18px">Przekaż do CRM</h3><p class="mut" style="font-size:13px;margin:4px 0 8px">Klient trafi do bazy wybranej firmy i zobaczy go handlowiec, któremu go przypiszesz. Twoje notatki pójdą razem z nim.</p>
+ <h3 style="margin-top:18px">Przekaż do CRM</h3><p class="mut" style="font-size:12px;margin:4px 0 8px">Klient trafi do bazy wybranej firmy i zobaczy go handlowiec, któremu go przypiszesz. Twoje notatki pójdą razem z nim.</p>
  <form class="form" id="mcMove" data-id="${c.id}" style="margin-top:0"><select id="mcTo">${['pk','rtm'].filter(k=>c.co==='both'||c.co===k).map(k=>`<optgroup label="${CO[k]} CRM">${REPS.filter(r=>r.co===k).map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('')}</optgroup>`).join('')}</select><button class="btn" style="justify-self:start">Przekaż klienta</button></form>
  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn" data-mycl-edit="${c.id}">Edytuj</button><button class="btn" data-addvisit="">Zaplanuj wizytę</button><button class="btn" data-mycl-del="${c.id}" style="color:var(--bad)">Usuń</button></div>`)}
 function drNote(n,pv){const aud=n?.ack?ackAud(n):[];const rd=aud.filter(r=>n.ack.some(x=>x[0]===r.id)),nrd=aud.filter(r=>!rd.includes(r));
- openDr(`<h2 style="margin-top:6px">${n?.id?'Edytuj karteczkę':'Nowa karteczka'}${pv?' <small class="mut" style="font-size:14px;font-weight:500">'+lock+' prywatna</small>':''}</h2>
+ openDr(`<h2 style="margin-top:6px">${n?.id?'Edytuj karteczkę':'Nowa karteczka'}${pv?' <small class="mut" style="font-size:13px;font-weight:500">'+lock+' prywatna</small>':''}</h2>
  ${n?.ack&&n.id?`<h3 style="margin-top:12px">Potwierdzenia: ${rd.length} z ${aud.length}</h3><div class="ackl"><div><b style="color:#1fa463">Przeczytali</b>${rd.map(r=>`<p>${av(r,22)}<span>${esc(r.name)}<br><small class="mut">${n.ack.find(x=>x[0]===r.id)[1]}</small></span></p>`).join('')||'<p class="mut">Nikt.</p>'}</div><div><b style="color:var(--bad)">Jeszcze nie</b>${nrd.map(r=>`<p>${av(r,22)}<span>${esc(r.name)}${awayOn(r,T0)?'<br><small class="mut">'+AWT[awayOn(r,T0).type].toLowerCase()+'</small>':''}</span></p>`).join('')||'<p class="mut">Wszyscy potwierdzili.</p>'}</div></div>
  ${nrd.length?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px"><button type="button" class="btn" data-ackrem="${n.id}">Przypomnij nieczytającym (${nrd.length})</button><button type="button" class="btn" data-ackdemo="${n.id}">Symuluj: ktoś kliknął „Przeczytałem”</button></div>`:''}`:''}<form class="form" id="noteForm">
  ${pv?'':`<label>Gdzie wywiesić<select id="nTag"><option value="both">Obie firmy (Polkrys + RTM)</option><option value="pk">Polkrys</option><option value="rtm">RTM</option></select></label>`}
@@ -1004,12 +1092,13 @@ function drNote(n,pv){const aud=n?.ack?ackAud(n):[];const rd=aud.filter(r=>n.ack
  ${pv?'':`<label>Dla kogo<select id="nWho"><option>Wszyscy</option><option>Handlowcy Polkrys</option><option>Handlowcy RTM</option>${REPS.map(r=>`<option${n?.who===r.name?' selected':''}>${esc(r.name)}</option>`).join('')}</select></label>`}
  <label>${pv?'Przypomnij mi':'Termin'}<input id="nDue" type="date" value="${n?.due?iso(n.due):''}"></label>
  ${pv?'':`<label class="chk" style="display:flex;gap:10px;align-items:flex-start;flex-direction:row"><input type="checkbox" id="nAck"${n?.ack?' checked':''} style="width:auto;margin-top:3px"><span><b>Ogłoszenie z potwierdzeniem</b><br><small class="mut">Każdy musi kliknąć „Przeczytałem” w swoim CRM-ie, a Ty widzisz, kto potwierdził. Karteczka po potwierdzeniu nie znika: wisi na tablicy, dopóki nie oznaczysz jej jako zrobionej albo pracownik sam jej u siebie nie schowa.</small></span></label>`}
- <label>Kolor<select id="nColor">${['yellow:żółta','pink:różowa','green:zielona','blue:niebieska','orange:pomarańczowa','white:biała'].map(x=>{const[a,b]=x.split(':');return`<option value="${a}"${n?.color===a?' selected':''}>${b}</option>`}).join('')}</select></label>
+ <label>Wygląd<select id="nStyle">${['sticky:Karteczka samoprzylepna','paper:Kartka z zeszytu','card:Kartka z pinezką'].map(x=>{const[a,b]=x.split(':');return`<option value="${a}"${(n?.style||'sticky')===a?' selected':''}>${b}</option>`}).join('')}</select></label>
+ <label>Kolor<select id="nColor">${['yellow:żółta','pink:różowa','green:zielona','blue:niebieska','orange:pomarańczowa','purple:fioletowa','white:biała'].map(x=>{const[a,b]=x.split(':');return`<option value="${a}"${n?.color===a?' selected':''}>${b}</option>`}).join('')}</select></label>
  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri">${n?.id?'Zapisz':pv?'Przyklej':'Przypnij'}</button>${n?.id?`<button type="button" class="btn" data-done="${pv?'p':''}${n.id}">${n.done?'Przywróć':'Zrobione'}</button><button type="button" class="btn" data-del="${pv?'p':''}${n.id}" style="color:var(--bad)">Usuń</button>`:''}${pv&&n?`<button type="button" class="btn" data-tomain="${n.id}">Przenieś na tablicę główną</button>`:''}</div></form>`);
  if(n&&!pv)$('#nTag').value=n.tag;$('#noteForm').dataset.id=n?n.id:'';$('#noteForm').dataset.pv=pv?1:'';}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-ackrem],[data-ackdemo],[data-away],[data-tbtab],[data-tomain],[data-caltab],[data-tk],[data-mymode],[data-mynav],[data-myk],[data-myag],[data-myday],[data-mycl],[data-mycl-new],[data-mycl-edit],[data-mycl-del],[data-proj],[data-newproj],[data-addstage],[data-ptick],[data-pgoal],[data-pdel],[data-tprev],[data-tick],[data-additem],[data-rmitem],[data-bell],[data-route],[data-goal],[data-newgoal],[data-gdel],[data-cl],[data-clf],[data-cli],[data-tf],[data-task],[data-newtask],[data-qk],[data-tdone],[data-remind],[data-tdel],[data-req],[data-addvisit],[data-myoff],[data-prev],[data-takecnt],[data-cancel],[data-delvisit],[data-rp],[data-thm],[data-crm-go],[data-co],[data-go],[data-ev],[data-rep],[data-cal],[data-m],[data-feed],[data-p],[data-t],[data-note],[data-chat],[data-chat-to],[data-crm],[data-close],[data-done],[data-del],[data-x],[data-rk],[data-go-cal],#addNote,#ov');
+  const t=e.target.closest('[data-cnote],[data-ackrem],[data-ackdemo],[data-away],[data-tbtab],[data-tomain],[data-caltab],[data-tk],[data-mymode],[data-mynav],[data-myk],[data-myag],[data-myday],[data-mycl],[data-mycl-new],[data-mycl-edit],[data-mycl-del],[data-proj],[data-newproj],[data-addstage],[data-editstage],[data-editproj],[data-stdel],[data-ptick],[data-pgoal],[data-pdel],[data-tprev],[data-tick],[data-additem],[data-rmitem],[data-bell],[data-route],[data-goal],[data-newgoal],[data-gdel],[data-cl],[data-clf],[data-cli],[data-tf],[data-task],[data-newtask],[data-qk],[data-tdone],[data-remind],[data-tdel],[data-req],[data-addvisit],[data-myoff],[data-prev],[data-takecnt],[data-cancel],[data-delvisit],[data-rp],[data-thm],[data-crm-go],[data-co],[data-go],[data-ev],[data-rep],[data-cal],[data-m],[data-feed],[data-p],[data-t],[data-note],[data-chat],[data-chat-to],[data-crm],[data-close],[data-done],[data-del],[data-x],[data-rk],[data-go-cal],#addNote,#ov');
   if(!t)return;const d=t.dataset;
   if(t.id==='ov'||'close' in d)return closeDr();
   if(d.co&&t.closest('#coSeg')){st.co=d.co;document.querySelectorAll('#coSeg button').forEach(b=>b.classList.toggle('on',b===t));if(st.co!=='all')st.rkTab=st.co;if(st.calTab!=='me')st.calTab=st.co;return render()}
@@ -1040,6 +1129,9 @@ document.addEventListener('click',e=>{
   if(d.proj!==undefined){st.proj=+d.proj;closeDr();if(location.hash!=='#projekty')location.hash='projekty';else{render();scrollTo(0,0)}return}
   if('newproj' in d)return drProjForm(d.newproj);
   if(d.addstage)return drStageForm(+d.addstage);
+  if(d.editstage){const [a,b]=d.editstage.split('|').map(Number);return drStageForm(a,b)}
+  if(d.editproj)return drProjEdit(+d.editproj);
+  if(d.stdel){const [a,b]=d.stdel.split('|').map(Number);const p=PROJ.find(x=>x.id===a);p.stages.splice(b,1);closeDr();render();return toast('Etap usunięty')}
   if(d.pdel){PROJ=PROJ.filter(x=>x.id!==+d.pdel);st.proj=0;render();return toast('Projekt usunięty')}
   if(d.pgoal){const [a,b]=d.pgoal.split('|').map(Number);const g=PROJ.find(x=>x.id===a).goals[b];g[1]=g[1]?0:1;return render()}
   if(d.ptick){const [a,b,k]=d.ptick.split('|').map(Number);const p=PROJ.find(x=>x.id===a);const g=p.stages[b];const x=g.tasks[k];x[2]=x[2]?null:new Date();
@@ -1080,6 +1172,7 @@ document.addEventListener('click',e=>{
   if(d.tbtab){st.tbTab=d.tbtab;return render()}
   if(t.id==='addNote')return drNote(null,st.tbTab==='priv');
   if(d.tomain){const n=PRIV.find(x=>x.id===+d.tomain);PRIV=PRIV.filter(x=>x!==n);closeDr();drNote({...n,id:0,tag:'both',who:'Wszyscy'},0);$('#noteForm').dataset.id='';return toast('Wybierz, gdzie wywiesić, i kliknij „Zapisz”')}
+  if(d.cnote){const [co,cid]=d.cnote.split(':');const n=CRMBOARD[co].map(cbN).find(x=>String(x.id)===cid);if(!n)return;return openDr(`<h2 style="margin-top:6px">${esc(n.title||'Karteczka')}</h2><p class="mut" style="margin:4px 0 12px">${tag(n.co)} z tablicy ogólnej ${CO[n.co]} CRM · od: <b>${esc(n.author)}</b>${n.created?' · '+n.created.toLocaleDateString('pl-PL'):''}</p><div class="note st-${n.style} nc-${n.color}" style="cursor:default;min-height:0;transform:none"><div class="nb">${esc(n.body)||'<i>(bez treści)</i>'}</div><div class="meta"><span>${n.assignee?'dla: <b>'+esc(n.assignee)+'</b>':''}</span><span>${n.due?'📅 do '+n.due.toLocaleDateString('pl-PL'):''}</span></div></div><p class="mut" style="font-size:12px;margin-top:12px">Tę karteczkę dodał pracownik w CRM-ie. Zmienić albo zdjąć ją można tylko tam. Możesz odpisać autorowi na czacie.</p>`)}
   if(d.note){const pv=d.note[0]==='p';return drNote(pv?PRIV.find(n=>n.id===+d.note.slice(1)):BOARD.find(n=>n.id===+d.note),pv)}
   if(d.done){const pv=d.done[0]==='p';const n=(pv?PRIV:BOARD).find(x=>x.id===+(pv?d.done.slice(1):d.done));n.done=!n.done;closeDr();render();return toast(n.done?'Oznaczono jako zrobione':'Przywrócono')}
   if(d.del){if(d.del[0]==='p')PRIV=PRIV.filter(x=>x.id!==+d.del.slice(1));else BOARD=BOARD.filter(x=>x.id!==+d.del);closeDr();render();return toast(d.del[0]==='p'?'Karteczka usunięta':'Karteczka zdjęta z tablic')}
@@ -1090,6 +1183,8 @@ document.addEventListener('click',e=>{
   if(d.crm)return toast(`Otwiera się ${CO[d.crm]} CRM na karcie klienta (bez logowania).`);
 });
 document.addEventListener('input',e=>{if(e.target.dataset.pnote){PROJ.find(x=>x.id===+e.target.dataset.pnote).note=e.target.value}});
+document.addEventListener('submit',e=>{if(e.target.id!=='rptF')return;e.preventDefault();const f=$('#rFrom').value,t=$('#rTo').value;if(!f||!t)return;
+  if(t<f)return toast('Data „do” jest wcześniejsza niż „od”');st.rFrom=f;st.rTo=t;RPT.key='';rptLoad();render()});
 document.addEventListener('change',e=>{
   if(e.target.id==='calRep'){st.calRep=e.target.value;render();return}
   if(e.target.id==='clRep'){st.clRep=e.target.value;render();return}

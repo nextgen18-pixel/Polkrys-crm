@@ -43,6 +43,7 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
   if (!colsR.includes('auto')) db.exec('ALTER TABLE routes ADD COLUMN auto INTEGER NOT NULL DEFAULT 1');
   const colsS = db.prepare('PRAGMA table_info(route_stops)').all().map((c) => c.name);
   if (!colsS.includes('manual_at')) db.exec('ALTER TABLE route_stops ADD COLUMN manual_at INTEGER');
+  if (!colsS.includes('is_new')) db.exec('ALTER TABLE route_stops ADD COLUMN is_new INTEGER NOT NULL DEFAULT 0'); // „jadę do nowego klienta”
   // trasy tworzone automatycznie z umówionych spotkań
   if (!colsR.includes('from_meetings')) db.exec("ALTER TABLE routes ADD COLUMN from_meetings INTEGER NOT NULL DEFAULT 0; ALTER TABLE routes ADD COLUMN meet_sig TEXT NOT NULL DEFAULT ''");
   if (!db.prepare('PRAGMA table_info(routes)').all().some((c) => c.name === 'depart_manual')) db.exec('ALTER TABLE routes ADD COLUMN depart_manual INTEGER NOT NULL DEFAULT 0');
@@ -232,7 +233,7 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
       createdAt: r.created_at, updatedAt: r.updated_at, mine: r.owner_id === u.id,
       stops: stops.map((s) => ({
         id: s.id, clientId: s.client_id, name: s.name, city: s.city, address: s.address, postal: s.postal, country: s.country,
-        lat: s.lat, lng: s.lng, geoPending: s.lat === null && needsGeo(s), phone: s.phone, phoneCc: s.phone_cc, visitMin: s.visit_min, status: s.status, arrivedAt: s.arrived_at, doneAt: s.done_at, meetingId: s.meeting_id, apptAt: s.appt_at,
+        lat: s.lat, lng: s.lng, geoPending: s.lat === null && needsGeo(s), phone: s.phone, phoneCc: s.phone_cc, visitMin: s.visit_min, status: s.status, arrivedAt: s.arrived_at, doneAt: s.done_at, meetingId: s.meeting_id, apptAt: s.appt_at, isNew: !!s.is_new,
         notes: nmap.get(s.client_id) || 0, canSee: core().canSeeClient(u, { id: s.client_id, owner_id: s.owner_id, bok_id: s.bok_id, stage: s.stage }),
       })),
     };
@@ -251,7 +252,7 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
     const list = (Array.isArray(stops) ? stops : []).slice(0, 60);
     const seen = new Set();
     db.prepare('DELETE FROM route_stops WHERE route_id=?').run(routeId);
-    const ins = db.prepare('INSERT INTO route_stops (route_id,client_id,position,visit_min,status,arrived_at,done_at,meeting_id,appt_at) VALUES (?,?,?,?,?,?,?,?,?)');
+    const ins = db.prepare('INSERT INTO route_stops (route_id,client_id,position,visit_min,status,arrived_at,done_at,meeting_id,appt_at,is_new) VALUES (?,?,?,?,?,?,?,?,?,?)');
     list.forEach((s, i) => {
       const cid = Number(s.clientId);
       if (!cid || seen.has(cid)) return;
@@ -259,7 +260,7 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
       const c = core().clientById(cid);
       if (!c || !core().canSeeClient(req.user, c)) return;
       const p = prev.get(cid);
-      ins.run(routeId, cid, i + 1, Math.min(600, Math.max(5, Number(s.visitMin) || p?.visit_min || 45)), p?.status || 'todo', p?.arrived_at || null, p?.done_at || null, p?.meeting_id || null, p?.appt_at || null);
+      ins.run(routeId, cid, i + 1, Math.min(600, Math.max(5, Number(s.visitMin) || p?.visit_min || 45)), p?.status || 'todo', p?.arrived_at || null, p?.done_at || null, p?.meeting_id || null, p?.appt_at || null, s.isNew === undefined ? (p?.is_new || 0) : (s.isNew ? 1 : 0));
     });
   }
 
@@ -317,10 +318,10 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
         }
         const prev = new Map(db.prepare('SELECT * FROM route_stops WHERE route_id=? AND meeting_id IS NOT NULL').all(r.id).map((x) => [x.meeting_id, x]));
         db.prepare('DELETE FROM route_stops WHERE route_id=?').run(r.id);
-        const ins = db.prepare('INSERT INTO route_stops (route_id,client_id,position,visit_min,status,arrived_at,done_at,meeting_id,appt_at,manual_at) VALUES (?,?,?,?,?,?,?,?,?,?)');
+        const ins = db.prepare('INSERT INTO route_stops (route_id,client_id,position,visit_min,status,arrived_at,done_at,meeting_id,appt_at,manual_at,is_new) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
         let pos = 0;
-        ms.forEach((m) => { const p = prev.get(m.id); ins.run(r.id, m.client_id, ++pos, p ? p.visit_min : Math.min(600, Math.max(5, m.duration_min || 60)), p?.status || 'todo', p?.arrived_at || null, p?.done_at || null, m.id, m.meeting_at, null); });
-        manual.forEach((x) => ins.run(r.id, x.client_id, ++pos, x.visit_min, x.status, x.arrived_at, x.done_at, null, null, x.manual_at));
+        ms.forEach((m) => { const p = prev.get(m.id); ins.run(r.id, m.client_id, ++pos, p ? p.visit_min : Math.min(600, Math.max(5, m.duration_min || 60)), p?.status || 'todo', p?.arrived_at || null, p?.done_at || null, m.id, m.meeting_at, null, p?.is_new || 0); });
+        manual.forEach((x) => ins.run(r.id, x.client_id, ++pos, x.visit_min, x.status, x.arrived_at, x.done_at, null, null, x.manual_at, x.is_new || 0));
       }
     });
     tx();
@@ -347,9 +348,9 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
       return {
         id: s.id, ownerId: s.ownerId, owner: s.owner, title: s.title, startedAt: s.startedAt, mine: s.mine,
         done: s.stops.filter((x) => x.status === 'done').length, total: s.stops.length,
-        current: cur ? { name: cur.canSee ? cur.name : 'u klienta', city: cur.city, since: cur.arrivedAt, clientId: cur.canSee ? cur.clientId : null } : null,
-        next: next ? { name: next.canSee ? next.name : 'klient', city: next.city, clientId: next.canSee ? next.clientId : null } : null,
-        stops: s.stops.map((x) => ({ name: x.canSee ? x.name : 'klient', city: x.city, status: x.status, lat: x.lat, lng: x.lng })),
+        current: cur ? { name: cur.canSee ? cur.name : 'u klienta', city: cur.city, since: cur.arrivedAt, clientId: cur.canSee ? cur.clientId : null, isNew: cur.isNew } : null,
+        next: next ? { name: next.canSee ? next.name : 'klient', city: next.city, clientId: next.canSee ? next.clientId : null, isNew: next.isNew } : null,
+        stops: s.stops.map((x) => ({ name: x.canSee ? x.name : 'klient', city: x.city, status: x.status, lat: x.lat, lng: x.lng, isNew: x.isNew })),
       };
     }));
   }));
@@ -449,4 +450,11 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
     }
     res.json({ ok: true });
   }));
+  /** Panel centralny: dopisuje do kolejki klientów bez położenia na mapie */
+  return {
+    geoMissing() {
+      const rows = db.prepare("SELECT id, address, postal, city, country, geo_q, geo_manual FROM clients WHERE geo_manual=0 AND (city<>'' OR address<>'')").all();
+      enqueue(rows.filter(needsGeo).map((c) => c.id));
+    },
+  };
 };

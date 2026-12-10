@@ -100,8 +100,8 @@ function liveRoutesHtml(live) {
   return `<div class="live-routes">${live.map((r) => `<div class="live-r glass">
     <span class="live-dot"></span>${avatar(r.ownerId)}
     <div class="grow"><b>${esc(r.owner)}</b> jest w trasie <span class="m">od ${hm(r.startedAt)} · ${r.done}/${r.total} wizyt</span><br>
-      ${r.current ? `📍 teraz u: <b>${r.current.clientId ? `<button class="link" data-open-client="${r.current.clientId}">${esc(r.current.name)}</button>` : esc(r.current.name)}</b>${r.current.city ? ` (${esc(r.current.city)})` : ''} <span class="m">od ${hm(r.current.since)}</span>`
-        : r.next ? `➜ jedzie do: <b>${r.next.clientId ? `<button class="link" data-open-client="${r.next.clientId}">${esc(r.next.name)}</button>` : esc(r.next.name)}</b>${r.next.city ? ` (${esc(r.next.city)})` : ''}` : 'wraca'}
+      ${r.current ? `📍 teraz u: <b>${r.current.clientId ? `<button class="link" data-open-client="${r.current.clientId}">${esc(r.current.name)}</button>` : esc(r.current.name)}</b>${r.current.city ? ` (${esc(r.current.city)})` : ''}${r.current.isNew ? ' <span class="pill new-cl">🆕 nowy klient</span>' : ''} <span class="m">od ${hm(r.current.since)}</span>`
+        : r.next ? `➜ jedzie do: <b>${r.next.clientId ? `<button class="link" data-open-client="${r.next.clientId}">${esc(r.next.name)}</button>` : esc(r.next.name)}</b>${r.next.city ? ` (${esc(r.next.city)})` : ''}${r.next.isNew ? ' <span class="pill new-cl">🆕 nowy klient</span>' : ''}` : 'wraca'}
     </div></div>`).join('')}</div>`;
 }
 function flashNoteScroll() {

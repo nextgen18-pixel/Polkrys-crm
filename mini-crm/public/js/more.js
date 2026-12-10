@@ -80,6 +80,7 @@ async function complaintDialog(k, presetClient) {
       <label class="field"><span>Termin rozwiązania</span><input type="datetime-local" name="dueAt" value="${k ? (k.dueAt ? toLocalInput(k.dueAt) : '') : toLocalInput(new Date(Date.now() + 7 * 864e5).setHours(15, 0, 0, 0))}" ${ro ? 'disabled' : ''}></label>
       <label class="field"><span>Przypomnienie</span><select name="remindBefore" ${ro ? 'disabled' : ''}>${optList(REMIND_OPTS, k ? (k.remindBefore ?? '') : 1440)}</select></label>
     </div>${k?.overdue ? '<div class="hint red-hint">⚠ Termin rozwiązania minął – zamknij reklamację albo przesuń termin.</div>' : ''}`}
+    ${k ? `<div class="btn-row"><button type="button" class="btn sm" data-mailref="complaint|${k.id}|${esc(k.number + ' · ' + k.clientName)}">✉️ Napisz w tej sprawie</button></div>` : ''}
     <div class="field"><span class="lbl">Załączniki</span>
       <ul class="evs">${(k?.files || []).map((f) => `<li data-cfid="${f.id}"><a href="/api/complaint-files/${f.id}" target="_blank" rel="noopener">📎 ${esc(f.filename)}</a><span class="m">${fmtSize(f.size)}</span>${ro ? '' : '<button type="button" class="icon-btn del" data-cfdel>✕</button>'}</li>`).join('') || (k ? '<li class="m">Brak.</li>' : '')}</ul>
       ${ro ? '' : '<label class="drop">📎 Wybierz zdjęcia, PDF… <input type="file" name="files" multiple></label><div class="m small" data-picked></div>'}
@@ -147,42 +148,64 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => { const s = e.target.closest('[data-csel]'); if (s && s.closest('#view')) { S.complFilter[s.dataset.csel] = s.value; renderView(); } });
 
 /* ================= Pliki ================= */
-S.fileFilter = { mode: 'all', type: '', client: '' };
+// Moje pliki (prywatne, „Tylko ja” – nie widzi ich nikt inny, także administrator) · Udostępnione mi (z oznaczeniem „NOWY”, dopóki nie otworzysz) · Dla wszystkich
+S.fileFilter = { mode: 'mine', type: '', client: '' };
+S.newFiles = 0;
 const fileKind = (m) => (/^image\//.test(m) ? 'img' : m === 'application/pdf' ? 'pdf' : /sheet|excel|csv/.test(m) ? 'xls' : /word|document/.test(m) ? 'doc' : 'other');
+async function refreshNewFiles() {
+  try { const n = (await api('/api/files/unseen')).count || 0; if (n !== S.newFiles) { S.newFiles = n; if (typeof renderNav === 'function') renderNav(); } } catch { /* brak sekcji Pliki */ }
+}
 async function renderFiles(v, sec) {
   await loadClients();
   const files = await api('/api/files');
   const f = S.fileFilter;
-  const list = files.filter((x) => (f.mode === 'all' || (f.mode === 'mine' ? x.uploadedById === S.me.id : x.uploadedById !== S.me.id))
+  const shared = files.filter((x) => !x.mine && x.sharedBy);
+  const nNew = shared.filter((x) => x.isNew).length;
+  if (S.newFiles !== nNew) { S.newFiles = nNew; renderNav(); }
+  if (f.auto !== false && nNew && f.mode === 'mine' && !f.touched) f.mode = 'shared';
+  const inMode = (x) => (f.mode === 'all' ? true : f.mode === 'mine' ? x.mine : f.mode === 'shared' ? !x.mine && x.visibility !== 'all' : x.visibility === 'all');
+  const list = files.filter((x) => inMode(x)
     && (!f.type || fileKind(x.mime) === f.type) && (!f.client || x.clientId === Number(f.client))
-    && (!S.q || fold([x.filename, x.description, x.clientName, x.uploadedBy].join(' ')).includes(fold(S.q))));
-  const visHtml = (x) => (x.visibility === 'all' ? '<span class="pill blue">Wszyscy</span>' : x.visibility === 'me' ? '<span class="pill grey">🔒 tylko autor</span>'
+    && (!S.q || fold([x.filename, x.description, x.clientName, x.uploadedBy, x.sharedBy, x.origin].join(' ')).includes(fold(S.q))));
+  if (f.mode === 'shared') list.sort((a, b) => (b.isNew - a.isNew) || ((b.sharedAt || b.createdAt) - (a.sharedAt || a.createdAt)));
+  const visHtml = (x) => (x.visibility === 'all' ? '<span class="pill blue">Wszyscy</span>' : x.visibility === 'me' ? '<span class="pill grey">🔒 tylko ja</span>'
     : [...x.roles.map((r) => `<span class="pill orange">${esc(ROLE_NAMES[r] || r)}</span>`), ...x.users.map((u) => avatar(u))].join(''));
-  const thumb = (x) => { const k = fileKind(x.mime); return k === 'img' ? `<img src="/api/files/${x.id}" alt="" loading="lazy">` : `<span>${{ pdf: 'PDF', xls: 'XLS', doc: 'DOC' }[k] || (x.filename.split('.').pop() || '').toUpperCase().slice(0, 4)}</span>`; };
+  const thumb = (x) => { const k = fileKind(x.mime); return k === 'img' ? `<img src="/api/files/${x.id}?thumb=1" alt="" loading="lazy">` : `<span>${{ pdf: 'PDF', xls: 'XLS', doc: 'DOC' }[k] || (x.filename.split('.').pop() || '').toUpperCase().slice(0, 4)}</span>`; };
+  const cnt = (n, red) => (n ? ` <span class="cnt${red ? ' red' : ''}">${n}</span>` : '');
+  const tab = (m, l, n, red) => `<button data-ff="mode" data-v="${m}" class="${f.mode === m ? 'on' : ''}">${l}${cnt(n, red)}</button>`;
+  const hint = { mine: 'Twoje pliki. „🔒 tylko ja” widzisz wyłącznie Ty. Przycisk „Udostępnij” wysyła plik wybranym osobom – trafi do ich zakładki „Udostępnione mi”.',
+    shared: 'Pliki, które ktoś Ci udostępnił. „NOWY” znika po otwarciu. „Zapisz u siebie” robi Twoją kopię w „Moich plikach”.',
+    common: 'Pliki widoczne dla wszystkich w firmie.', all: 'Wszystkie pliki, które możesz zobaczyć.' }[f.mode];
   v.innerHTML = `
     <div class="toolbar">
-      <div class="seg"><button data-ff="mode" data-v="all" class="${f.mode === 'all' ? 'on' : ''}">Wszystkie</button><button data-ff="mode" data-v="mine" class="${f.mode === 'mine' ? 'on' : ''}">Moje</button><button data-ff="mode" data-v="shared" class="${f.mode === 'shared' ? 'on' : ''}">Udostępnione mi</button></div>
+      <div class="seg">${tab('mine', '📁 Moje pliki', files.filter((x) => x.mine).length)}${tab('shared', '📨 Udostępnione mi', nNew || shared.filter((x) => x.visibility !== 'all').length, !!nNew)}${tab('common', '🏢 Dla wszystkich')}${tab('all', 'Wszystkie')}</div>
       <label class="chip-sel ${f.type ? 'on' : ''}"><span>Typ</span><select data-fsel="type">${optList([['', 'wszystkie'], ['pdf', 'PDF'], ['img', 'Zdjęcia'], ['xls', 'Arkusze'], ['doc', 'Dokumenty'], ['other', 'Inne']], f.type)}</select></label>
       <label class="chip-sel ${f.client ? 'on' : ''}"><span>Klient</span><select data-fsel="client">${clientOpts(f.client, 'wszyscy')}</select></label>
       <span class="spacer"></span>
-      ${canEditSection(sec.id) ? '<button class="btn pri" data-file-up>⇧ Wyślij plik</button>' : ''}
+      ${canEditSection(sec.id) ? '<button class="btn pri" data-file-up>⇧ Dodaj plik</button>' : ''}
     </div>
-    <div class="files">${list.map((x) => `<div class="file glass" data-fid="${x.id}">
-      <a class="th k-${fileKind(x.mime)}" href="/api/files/${x.id}" target="_blank" rel="noopener">${thumb(x)}</a>
-      <div class="fb"><b title="${esc(x.filename)}">${esc(x.filename)}</b><small>${fmtSize(x.size)} · ${esc(x.uploadedBy)} · ${fmtDate(x.createdAt)}</small>
+    <p class="m small" style="margin:-4px 2px 12px">${hint}</p>
+    <div class="files">${list.map((x) => `<div class="file glass${x.isNew ? ' fnew' : ''}" data-fid="${x.id}">
+      <a class="th k-${fileKind(x.mime)}" href="/api/files/${x.id}" target="_blank" rel="noopener" data-fopen>${thumb(x)}${x.isNew ? '<em class="fnew-b">NOWY</em>' : ''}</a>
+      <div class="fb"><b title="${esc(x.filename)}">${esc(x.filename)}</b>
+        ${x.sharedBy && !x.mine ? `<small class="fsh">📨 Udostępnione od <b>${esc(x.sharedBy)}</b>${x.sharedAt ? ' · ' + fmtDT(x.sharedAt) : ''}</small>` : ''}
+        <small>${fmtSize(x.size)} · ${x.mine ? 'Ty' : esc(x.uploadedBy)} · ${fmtDate(x.createdAt)}</small>
+        ${x.origin ? `<small class="fsh">↪ ${esc(x.origin)}</small>` : ''}
         ${x.clientName ? `<small>👤 ${esc(x.clientName)}</small>` : ''}${x.description ? `<small class="ellip">${esc(x.description)}</small>` : ''}
         <div class="vis">👁 ${visHtml(x)}</div>
-        <div class="btn-row"><a class="btn sm" href="/api/files/${x.id}?download=1">⬇</a>${x.uploadedById === S.me.id || S.me.isAdmin ? '<button class="btn sm" data-file-acc>Kto widzi</button><button class="btn sm danger" data-file-del>✕</button>' : ''}</div>
-      </div></div>`).join('') || '<div class="empty card glass">Brak plików.</div>'}</div>`;
+        <div class="btn-row"><a class="btn sm" href="/api/files/${x.id}?download=1" data-fopen title="Pobierz">⬇</a>${x.mine
+          ? '<button class="btn sm" data-file-share>👥 Udostępnij</button><button class="btn sm" data-file-acc>Kto widzi</button><button class="btn sm danger" data-file-del title="Usuń">✕</button>'
+          : `<button class="btn sm" data-file-copy>📥 Zapisz u siebie</button>${x.sharedBy && x.visibility !== 'all' ? '<button class="btn sm" data-file-hide title="Usuń z „Udostępnione mi”">Ukryj</button>' : ''}${S.me.isAdmin && x.visibility === 'all' ? '<button class="btn sm danger" data-file-del title="Usuń">✕</button>' : ''}`}</div>
+      </div></div>`).join('') || `<div class="empty card glass">${{ mine: 'Nie masz jeszcze własnych plików. Kliknij „⇧ Dodaj plik”.', shared: 'Nikt Ci jeszcze nic nie udostępnił.' }[f.mode] || 'Brak plików.'}</div>`}</div>`;
   S.filesCache = files;
 }
 function accessFields(x) {
-  const vis = x?.visibility || 'custom';
+  const vis = x?.visibility || 'me';
   return `<div class="field"><span class="lbl">Kto może widzieć ten plik? *</span>
-    <div class="seg full"><label><input type="radio" name="visibility" value="me" ${vis === 'me' ? 'checked' : ''}> Tylko ja</label><label><input type="radio" name="visibility" value="custom" ${vis === 'custom' ? 'checked' : ''}> Wybrane osoby / role</label><label><input type="radio" name="visibility" value="all" ${vis === 'all' ? 'checked' : ''}> Wszyscy</label></div>
+    <div class="seg full"><label><input type="radio" name="visibility" value="me" ${vis === 'me' ? 'checked' : ''}> 🔒 Tylko ja</label><label><input type="radio" name="visibility" value="custom" ${vis === 'custom' ? 'checked' : ''}> 👥 Wybrane osoby</label><label><input type="radio" name="visibility" value="all" ${vis === 'all' ? 'checked' : ''}> 🏢 Wszyscy</label></div>
     <div class="pick" data-pick>
-      <div class="m small">Role:</div><div class="chk-grid">${Object.keys(ROLE_NAMES).map((r) => `<label><input type="checkbox" name="roles" value="${r}" ${x?.roles?.includes(r) ? 'checked' : ''}> ${ROLE_NAMES[r]}</label>`).join('')}</div>
       <div class="m small">Osoby:</div><div class="chk-grid">${S.cfg.users.filter((u) => u.id !== S.me.id).map((u) => `<label><input type="checkbox" name="users" value="${u.id}" ${x?.users?.includes(u.id) ? 'checked' : ''}> ${esc(u.name)}</label>`).join('')}</div>
+      <div class="m small">albo całe role:</div><div class="chk-grid">${Object.keys(ROLE_NAMES).map((r) => `<label><input type="checkbox" name="roles" value="${r}" ${x?.roles?.includes(r) ? 'checked' : ''}> ${ROLE_NAMES[r]}</label>`).join('')}</div>
     </div></div>`;
 }
 function wireAccess(form) {
@@ -190,37 +213,71 @@ function wireAccess(form) {
   form.querySelectorAll('input[name=visibility]').forEach((r) => r.addEventListener('change', sync)); sync();
 }
 function uploadFileDialog() {
-  const m = modal('Wyślij plik', `
+  const m = modal('Dodaj plik', `
     <label class="drop big">📄 Wybierz pliki (PDF, zdjęcia, dokumenty)<input type="file" name="files" multiple required></label><div class="m small" data-picked></div>
     ${accessFields(null)}
     <div class="grid2"><label class="field"><span>Powiąż z klientem (opcjonalnie)</span><select name="clientId">${clientOpts('', '— bez klienta —')}</select></label>
     <label class="field"><span>Opis</span><input name="description" maxlength="500"></label></div>`, {
-    wide: true, submit: 'Wyślij',
+    wide: true, submit: 'Dodaj',
     onSubmit: async (fd, form) => {
       const files = form.querySelector('input[type=file]').files;
       if (!files.length) throw new Error('Wybierz plik');
       const vis = fd.get('visibility');
-      if (vis === 'custom' && !fd.getAll('users').length && !fd.getAll('roles').length) throw new Error('Zaznacz osoby lub role, które mogą widzieć plik');
+      if (vis === 'custom' && !fd.getAll('users').length && !fd.getAll('roles').length) throw new Error('Zaznacz osoby, którym udostępniasz plik');
       const out = new FormData();
       [...files].forEach((f) => out.append('files', f));
       out.append('visibility', vis); out.append('users', fd.getAll('users').join(',')); out.append('roles', fd.getAll('roles').join(','));
       out.append('clientId', fd.get('clientId') || ''); out.append('description', fd.get('description') || '');
       await api('/api/files', { method: 'POST', body: out });
-      toast('Wysłano'); renderView();
+      toast(vis === 'custom' ? 'Dodano i udostępniono' : 'Dodano'); S.fileFilter.mode = vis === 'all' ? 'common' : 'mine'; S.fileFilter.touched = true; renderView();
     },
   });
   wireAccess(m.form);
   m.form.querySelector('input[type=file]').addEventListener('change', (e) => { m.form.querySelector('[data-picked]').textContent = [...e.target.files].map((f) => f.name).join(', '); });
 }
+function shareFileDialog(x) {
+  const already = new Set(x.users || []);
+  const ppl = S.cfg.users.filter((u) => u.id !== S.me.id);
+  const m = modal(`👥 Udostępnij: ${x.filename}`, `
+    <p class="m small">Plik pojawi się u tych osób w „Pliki → Udostępnione mi” jako <b>NOWY</b>, z informacją, że jest od Ciebie. Dostaną też powiadomienie.</p>
+    <input class="fshare-q" placeholder="Szukaj osoby…" data-fshq>
+    <div class="chk-grid" data-fshl>${ppl.map((u) => `<label data-n="${esc(fold(u.name))}"><input type="checkbox" name="users" value="${u.id}" ${already.has(u.id) ? 'checked disabled' : ''}> ${esc(u.name)}${already.has(u.id) ? ' <span class="m small">(ma dostęp)</span>' : ''}</label>`).join('')}</div>`, {
+    submit: 'Udostępnij',
+    onSubmit: async (fd) => {
+      const users = fd.getAll('users');
+      if (!users.length) throw new Error('Zaznacz osoby');
+      await api(`/api/files/${x.id}/share`, { method: 'POST', body: { users } });
+      toast(`Udostępniono: ${users.length} ${users.length === 1 ? 'osobie' : 'osobom'}`); renderView();
+    },
+  });
+  m.form.querySelector('[data-fshq]').addEventListener('input', (e) => { const q = fold(e.target.value); m.form.querySelectorAll('[data-fshl] label').forEach((l) => { l.style.display = !q || l.dataset.n.includes(q) ? '' : 'none'; }); });
+}
+function copyFileDialog(x) {
+  modal(`📥 Zapisz u siebie: ${x.filename}`, `
+    <p class="m small">Zrobimy Twoją własną kopię pliku${x.sharedBy ? ` (z dopiskiem „od ${esc(x.sharedBy)}”)` : ''}. Oryginał zniknie z „Udostępnione mi”.</p>
+    <div class="seg full"><label><input type="radio" name="visibility" value="me" checked> 📁 Do moich plików (tylko ja)</label><label><input type="radio" name="visibility" value="all"> 🏢 Do plików dla wszystkich</label></div>`, {
+    submit: 'Zapisz',
+    onSubmit: async (fd) => {
+      await api(`/api/files/${x.id}/copy`, { method: 'POST', body: { visibility: fd.get('visibility') } });
+      S.fileFilter.mode = fd.get('visibility') === 'all' ? 'common' : 'mine'; S.fileFilter.touched = true;
+      toast('Zapisano u Ciebie'); renderView();
+    },
+  });
+}
 document.addEventListener('click', async (e) => {
   if (!e.target.closest('#view')) return;
-  const ff = e.target.closest('[data-ff]'); if (ff) { S.fileFilter[ff.dataset.ff] = ff.dataset.v; return renderView(); }
+  const ff = e.target.closest('[data-ff]'); if (ff) { S.fileFilter[ff.dataset.ff] = ff.dataset.v; S.fileFilter.touched = true; return renderView(); }
   if (e.target.closest('[data-file-up]')) return uploadFileDialog();
   const card = e.target.closest('[data-fid]');
   if (!card) return;
   const x = S.filesCache?.find((f) => f.id === Number(card.dataset.fid));
+  if (!x) return;
+  if (e.target.closest('[data-fopen]')) return;
   try {
     if (e.target.closest('[data-file-del]')) { if (!(await confirmDialog(`Usunąć plik „${x.filename}”?`))) return; await api(`/api/files/${x.id}`, { method: 'DELETE' }); return renderView(); }
+    if (e.target.closest('[data-file-share]')) return shareFileDialog(x);
+    if (e.target.closest('[data-file-copy]')) return copyFileDialog(x);
+    if (e.target.closest('[data-file-hide]')) { await api(`/api/files/${x.id}/hide`, { method: 'POST' }); toast('Usunięto z „Udostępnione mi”'); return renderView(); }
     if (e.target.closest('[data-file-acc]')) {
       const m = modal(`Kto widzi: ${x.filename}`, accessFields(x), {
         wide: true,
@@ -234,6 +291,14 @@ document.addEventListener('click', async (e) => {
     }
   } catch (er) { toast(er.message, true); }
 });
+// otwarcie pliku (podgląd albo pobranie) = przeczytany: zdejmij „NOWY” od razu (faza przechwytywania – przed podglądem)
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('#view [data-fopen]'); if (!a) return;
+  const card = a.closest('[data-fid]'); const x = S.filesCache?.find((f) => f.id === Number(card?.dataset.fid));
+  if (!x?.isNew) return;
+  x.isNew = false; card.classList.remove('fnew'); card.querySelector('.fnew-b')?.remove(); S.newFiles = Math.max(0, S.newFiles - 1); renderNav();
+  api(`/api/files/${x.id}/seen`, { method: 'POST' }).catch(() => {});
+}, true);
 document.addEventListener('change', (e) => { const s = e.target.closest('[data-fsel]'); if (s && s.closest('#view')) { S.fileFilter[s.dataset.fsel] = s.value; renderView(); } });
 
 /* ================= Czat (1:1 i grupy) ================= */
@@ -325,7 +390,8 @@ function onChatMessage(m) {
     if (!(onChat && isCurrent)) playChatSound();
     if (!looking) { C.missed = (C.missed || 0) + 1; blinkTitle(C.missed); }
     if (onChat && isCurrent) markRead();
-    else { C.unread++; toast(`💬 ${m.groupName ? m.groupName + ' · ' : ''}${m.fromName}: ${m.body.slice(0, 60)}`); }
+    else { C.unread++; if (!vRoom(m.body)) toast(`💬 ${m.groupName ? m.groupName + ' · ' : ''}${m.fromName}: ${m.body.slice(0, 60)}`); }
+    if (vRoom(m.body) && Date.now() - m.at < 120e3) vRing(m);
   }
   updateChatBadge();
   if (sectionById(S.view)?.type === 'chat') loadChatLists().then(() => renderChatPane(isCurrent));
@@ -510,23 +576,23 @@ function renderChatPane(scrollBottom) {
   pane.className = `chat glass ${w ? 'has-conv' : ''}`;
   pane.innerHTML = `
     <div class="chat-list">
-      <div class="chat-lh"><b>Czat</b><button class="icon-btn snd ${chatSoundOn() ? '' : 'off'}" data-chat="sound" title="${chatSoundOn() ? 'Dźwięk nowych wiadomości: włączony (kliknij, aby wyłączyć)' : 'Dźwięk nowych wiadomości: wyłączony (kliknij, aby włączyć)'}">${chatSoundOn() ? '🔔' : '🔕'}</button><span class="m">${[...C.online].filter((id) => id !== S.me.id).length} online</span><span class="spacer"></span><button class="btn sm pri" data-chat="new-group">＋ Grupa</button></div>
+      <div class="chat-lh"><b>Czat</b><button class="icon-btn snd ${chatSoundOn() ? '' : 'off'}" data-chat="sound" title="${chatSoundOn() ? 'Dźwięk nowych wiadomości: włączony (kliknij, aby wyłączyć)' : 'Dźwięk nowych wiadomości: wyłączony (kliknij, aby włączyć)'}">${chatSoundOn() ? '🔔' : '🔕'}</button><span class="m">${[...C.online].filter((id) => id !== S.me.id).length} online</span><span class="spacer"></span><button class="btn sm pri" data-chat="new-group">＋ Grupa</button>${VID.on ? '<button class="btn sm vcall" data-chat="video-group" title="Zadzwoń do kilku osób naraz – nic się nie zapisuje, każda osoba dostaje połączenie">📹 Grupowa</button>' : ''}</div>
       <div class="chat-scroll">
         <div class="navg">Grupy</div>
         ${C.groups.map((g) => `<button class="contact ${w?.group === g.id ? 'active' : ''}" data-chat="g" data-id="${g.id}"><span class="av grp">${esc(initials(g.name))}</span>
           <span class="c-main"><b>${esc(g.name)}</b><span class="c-sub">${g.last ? `${g.last.mine ? 'Ty' : esc(g.last.name?.split(' ')[0] || '')}: ${esc(ggConvert(g.last.body))}` : `${g.members.length} os.`}</span></span>${g.unread ? `<span class="badge">${g.unread}</span>` : ''}</button>`).join('') || '<p class="m pad">Brak grup.</p>'}
         <div class="navg">Osoby</div>
         ${C.contacts.some((c) => c.as) ? `<div class="navg">Rozmowy jako ${esc(C.contacts.find((c) => c.as).asName)} (wspólne)</div>${C.contacts.filter((c) => c.as).map((c) => `<button class="contact ${sameW(w, { user: c.id, as: c.as }) ? 'active' : ''}" data-chat="u" data-id="${c.id}" data-as="${c.as}">${avatar(c.id, false, c.online ? 'on' : '')}
-          <span class="c-main"><b>${esc(c.name)} <span class="pill orange">→ ${esc(c.asName)}</span></b><span class="c-sub">${c.last ? `${c.last.mine ? esc(c.asName) + ': ' : ''}${esc(ggConvert(c.last.body))}` : ''}</span></span>${c.unread ? `<span class="badge">${c.unread}</span>` : ''}</button>`).join('')}<div class="navg">Osoby</div>` : ''}
+          <span class="c-main"><b>${esc(c.name)} <span class="pill orange">→ ${esc(c.asName)}</span></b><span class="c-sub">${c.last ? `${c.last.mine ? esc(c.asName) + ': ' : ''}${esc(vText(ggConvert(c.last.body)))}` : ''}</span></span>${c.unread ? `<span class="badge">${c.unread}</span>` : ''}</button>`).join('')}<div class="navg">Osoby</div>` : ''}
         ${C.contacts.filter((c) => !c.as).map((c) => `<button class="contact ${sameW(w, { user: c.id }) ? 'active' : ''}" data-chat="u" data-id="${c.id}">${avatar(c.id, false, c.online ? 'on' : '')}
-          <span class="c-main"><b>${esc(c.name)}${c.shared ? ` <span class="pill orange" title="Konto wspólne – wiadomość dostaną wszystkie osoby (${c.shared})">👥 ${c.shared} os.</span>` : c.role === 'bok' ? ' <span class="pill orange">BOK</span>' : ''}</b><span class="c-sub">${c.last ? `${c.last.mine ? 'Ty: ' : ''}${esc(ggConvert(c.last.body))}` : status(c)}</span></span>${c.unread ? `<span class="badge">${c.unread}</span>` : ''}</button>`).join('')}
+          <span class="c-main"><b>${esc(c.name)}${c.shared ? ` <span class="pill orange" title="Konto wspólne – wiadomość dostaną wszystkie osoby (${c.shared})">👥 ${c.shared} os.</span>` : c.role === 'bok' ? ' <span class="pill orange">BOK</span>' : ''}</b><span class="c-sub">${c.last ? `${c.last.mine ? 'Ty: ' : ''}${esc(vText(ggConvert(c.last.body)))}` : status(c)}</span></span>${c.unread ? `<span class="badge">${c.unread}</span>` : ''}</button>`).join('')}
       </div>
     </div>
     <div class="chat-conv">
       ${w ? `<div class="chat-ch"><button class="icon-btn back" data-chat="back">‹</button>
           ${grp ? `<span class="av grp">${esc(initials(grp.name))}</span><div class="who"><b>${esc(grp.name)}</b><span class="st">${grp.members.length} osoby · ${grp.members.filter((id) => C.online.has(id)).length} online</span></div>`
             : usr ? `${avatar(usr.id, false, usr.online ? 'on' : '')}<div class="who"><b>${esc(usr.name)}${usr.as ? ` <span class="pill orange">piszesz jako ${esc(usr.asName)}</span>` : ''}</b>${usr.shared ? `<span class="st">${usr.online ? 'online' : 'offline'} · konto wspólne – wiadomość dostanie ${usr.shared} os.</span>` : status(usr)}</div>` : ''}
-          <span class="spacer"></span><button class="btn sm" data-chat="hist" title="Starsze dni rozmowy – przeglądanie i usuwanie">🗂 Historia${(C.days || []).filter((d) => d.from < dayStart()).length ? ` (${(C.days || []).filter((d) => d.from < dayStart()).length})` : ''}</button>${grp ? '<button class="btn sm" data-chat="members">👥 Członkowie</button>' : ''}</div>
+          <span class="spacer"></span>${VID.on ? '<button class="btn sm vcall" data-chat="video" title="Rozpocznij wideorozmowę – rozmówca dostanie zaproszenie z przyciskiem „Dołącz”">📹<span class="bl"> Połącz wideo</span></button>' : ''}<button class="btn sm" data-chat="hist" title="Starsze dni rozmowy – przeglądanie i usuwanie">🗂<span class="bl"> Historia</span>${(C.days || []).filter((d) => d.from < dayStart()).length ? ` (${(C.days || []).filter((d) => d.from < dayStart()).length})` : ''}</button>${grp ? '<button class="btn sm" data-chat="members">👥<span class="bl"> Członkowie</span></button>' : ''}</div>
         <div class="chat-msgs">
           ${C.day ? `<div class="hist-banner">📅 Historia: <b>${esc(dayLabel(C.day.from))}</b><span class="spacer"></span><button class="btn sm" data-chat="today">← Wróć do dzisiaj</button><button class="btn sm danger" data-chat="delday">🗑 Usuń ten dzień</button></div>` : ''}
           ${C.more ? '<button class="link center" data-chat="older">Wcześniejsze wiadomości</button>' : ''}
@@ -536,7 +602,7 @@ function renderChatPane(scrollBottom) {
             lastDay = day;
             const mine = m.from === meId;
             const read = mine && m === lastMine ? (grp ? (m.readBy ? ` · ✓✓ przeczytane przez ${m.readBy}` : ' · ✓ wysłane') : m.readAt ? ' · ✓✓ przeczytane' : ' · ✓ wysłane') : '';
-            return `${sep}<div class="msg ${mine ? 'me' : ''}">${grp && !mine ? `<div class="mw">${avatar(m.from)} ${esc(m.fromName || userName(m.from))}</div>` : ''}${m.deleted ? '<div class="bub deleted">🚫 Wiadomość wycofana</div>' : `${m.file ? chatFileHtml(m.file) : ''}${m.body ? `<div class="bub ${!m.file && onlyEmoji(ggConvert(m.body)) ? 'big-emo' : ''}">${esc(ggConvert(m.body))}</div>` : ''}`}<button class="msg-act" data-mact="${m.id}" title="Cofnij wysłanie / usuń" aria-label="Opcje wiadomości">⋯</button><div class="meta">${m.authorName ? `${esc(m.authorName)} · ` : ''}${hm(m.at)}${read}</div></div>`;
+            return `${sep}<div class="msg ${mine ? 'me' : ''}">${grp && !mine ? `<div class="mw">${avatar(m.from)} ${esc(m.fromName || userName(m.from))}</div>` : ''}${m.deleted ? '<div class="bub deleted">🚫 Wiadomość wycofana</div>' : `${m.file ? chatFileHtml(m.file) : ''}${m.body ? (vRoom(m.body) ? vCard(m, mine) : `<div class="bub ${!m.file && onlyEmoji(ggConvert(m.body)) ? 'big-emo' : ''}">${esc(ggConvert(m.body))}</div>`) : ''}`}<button class="msg-act" data-mact="${m.id}" title="Cofnij wysłanie / usuń" aria-label="Opcje wiadomości">⋯</button><div class="meta">${m.authorName ? `${esc(m.authorName)} · ` : ''}${hm(m.at)}${read}</div></div>`;
           }).join('') || (C.day ? '<p class="m center pad">Brak wiadomości z tego dnia.</p>' : (C.days || []).some((d) => d.from < dayStart())
             ? `<p class="m center pad">☀️ Nowy dzień – nowa rozmowa.<br><small>Ostatnio pisaliście: ${esc(dayLabel((C.days || []).find((d) => d.from < dayStart()).from))} · <button class="link" data-chat="hist">🗂 zobacz historię</button></small></p>`
             : '<p class="m center pad">Napisz pierwszą wiadomość 👋</p>')}
@@ -581,6 +647,8 @@ document.addEventListener('click', async (e) => {
   else if (a === 'back') { C.with = null; renderChatPane(false); reportPresence(); }
   else if (a === 'new-group') groupDialog(null);
   else if (a === 'hist') chatHistoryDialog();
+  else if (a === 'video-group') vGroupCallDialog();
+  else if (a === 'video') vStartCall(C.with);
   else if (a === 'sound') { const on = !chatSoundOn(); try { localStorage.setItem('chat_sound', on ? '1' : '0'); } catch { /* brak */ } renderChatPane(false); if (on) playChatSound(); toast(on ? '🔔 Dźwięk wiadomości włączony' : '🔕 Dźwięk wiadomości wyłączony'); }
   else if (a === 'today') { C.day = null; await loadConv(); renderChatPane(true); }
   else if (a === 'delday') {
@@ -632,12 +700,15 @@ document.addEventListener('submit', async (e) => {
 });
 /* Otwieranie adresu z powiadomienia (?client=, ?meeting=, ?chat=…) */
 function openFromParams(d) {
+  if (d.video) vAsk(d.video, d.chat ? { user: Number(d.chat) } : d.chatgroup ? { group: Number(d.chatgroup) } : null);
   if (d.chat) return openChatWith({ user: Number(d.chat) });
   if (d.chatgroup) return openChatWith({ group: Number(d.chatgroup) });
+  if (d.mail) return openMail(Number(d.mail));
   if (d.meeting) return openMeeting(Number(d.meeting));
   if (d.complaint) { const s = S.cfg.sections.find((x) => x.type === 'complaints'); if (s) { go(s.id); setTimeout(() => openComplaint(Number(d.complaint)), 300); } return; }
   if (d.client) return openClient(Number(d.client));
   if (d.note) S.flashNote = Number(d.note);
+  if (d.section === '__admin') { if (S.me.isAdmin) { S.adminTab = 'users'; if (S.view === '__admin') renderView(); else go('__admin'); } return; }
   if (d.section) { const s = S.cfg.sections.find((x) => x.type === d.section || x.id === d.section); if (s) { go(s.id); if (d.note) setTimeout(flashNoteScroll, 700); } return; }
   if (d.security) return securityDialog();
   const dash = S.cfg.sections.find((x) => x.type === 'dashboard'); if (dash) go(dash.id);
@@ -693,8 +764,8 @@ const SECTION_TYPE_NAMES = { dashboard: 'Pulpit', team: 'Zespół (widok wszystk
 const NOTE_KINDS = [['main', '📝 Notatki (zwykłe)'], ['bok', '🎧 Notatki BOK']];
 const FEATURE_NAMES = [['export', 'Eksport do Excela'], ['import', 'Import z Excela'], ['deleteClients', 'Usuwanie klientów'], ['changeOwner', 'Zmiana opiekuna / opiekuna BOK'], ['addNotes', 'Dodawanie notatek u widocznych klientów (także przy podglądzie)'], ['calculator', 'Kalkulator kartonów (koszty, BOBST) i szybka oferta']];
 async function renderAdmin(v) {
-  await loadConfig();
-  const tabs = [['sections', 'Sekcje (zakładki)'], ['columns', 'Kolumny'], ['groups', 'Grupy klientów'], ['perms', 'Uprawnienia'], ['users', 'Użytkownicy'], ['regions', '🗺 Regiony'], ['other', 'Statusy i kolory'], ['log', 'Dziennik logowań']];
+  await loadConfig(); renderNav(); // licznik próśb o konto przy „Administracja”
+  const tabs = [['sections', 'Sekcje (zakładki)'], ['columns', 'Kolumny'], ['groups', 'Grupy klientów'], ['perms', 'Uprawnienia'], ['users', `Użytkownicy${S.me.pendingUsers ? ` ⏳ ${S.me.pendingUsers}` : ''}`], ['regions', '🗺 Regiony'], ['other', 'Statusy i kolory'], ['log', 'Dziennik logowań']];
   v.innerHTML = `<div class="toolbar"><div class="seg wrap">${tabs.map(([k, l]) => `<button data-atab="${k}" class="${S.adminTab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div><div id="admin-body"></div>`;
   const body = document.getElementById('admin-body');
   const fn = { sections: adminSections, columns: adminColumns, groups: adminGroups, perms: adminPerms, users: adminUsers, regions: adminRegions, other: adminOther, log: adminLog }[S.adminTab];
@@ -893,17 +964,19 @@ async function adminUsers(body) {
   const all = await api('/api/users');
   // osoby na wspólnym koncie pokazujemy pod kontem
   const users = all.filter((u) => !u.parentId || !all.some((a) => a.id === u.parentId)).flatMap((u) => [u, ...all.filter((m) => m.parentId === u.id)]);
-  body.innerHTML = `<div class="card glass pad">
+  body.innerHTML = `<div id="hub-priv"></div><div class="card glass pad">
     <div class="sec-h"><h3>Konta użytkowników (${users.length})</h3><span class="spacer"></span><button class="btn pri" data-u-new>＋ Nowe konto</button></div>
     <label class="chk wrap-chk"><input type="checkbox" data-regon ${S.cfg.allowRegister !== false ? 'checked' : ''}> <span>Na ekranie logowania pokazuj <b>„Utwórz nowe konto”</b> – nowe konta czekają na Twoje zatwierdzenie (dostaniesz powiadomienie)</span></label>
     ${users.some((u) => u.status === 'pending') ? `<div class="pend"><h3>⏳ Czekają na zatwierdzenie</h3>${users.filter((u) => u.status === 'pending').map((u) => `<div class="adm-row" data-uid="${u.id}"><span class="grow"><b>${esc(u.name)}</b> <small class="m">${esc(u.login)}${u.email ? ' · ' + esc(u.email) : ''} · ${fmtDT(u.createdAt)}</small></span>
       <select data-prole>${optList(Object.entries(ROLE_NAMES), 'sales')}</select><button class="btn sm pri" data-u="approve">✔ Zatwierdź</button><button class="btn sm danger" data-u="reject">Odrzuć</button></div>`).join('')}</div>` : ''}
-    <div class="adm-list">${users.filter((u) => u.status !== 'pending').map((u) => `<div class="adm-row ${u.parentId ? 'member' : ''}" data-uid="${u.id}">${u.parentId ? '<span class="m">↳</span>' : ''}${avatar(u.id, false, C.online.has(u.id) || u.id === S.me.id ? 'on' : '')}
+    <div class="adm-list">${users.filter((u) => u.status !== 'pending').map((u) => u.hub ? `<div class="adm-row" data-uid="${u.id}"><span class="av" style="background:#002776">🔗</span>
+      <span class="grow"><b>${esc(u.name)}</b> <small class="m">Panel centralny · konto techniczne</small> <span class="pill blue" title="Przez to konto Panel centralny wysyła zadania, ogłoszenia, prośby o spotkanie i pisze na czacie. Tworzy się samo – nie da się go usunąć. Nie jest widoczne w Zespole.">🔗 Panel centralny</span></span></div>` : `<div class="adm-row ${u.parentId ? 'member' : ''}" data-uid="${u.id}">${u.parentId ? '<span class="m">↳</span>' : ''}${avatar(u.id, false, C.online.has(u.id) || u.id === S.me.id ? 'on' : '')}
       <span class="grow"><b>${esc(u.name)}</b> <small class="m">${u.parentId ? 'loguje się przez wspólne konto' : esc(u.login)}</small>${u.members ? ` <span class="pill orange">👥 wspólne konto · ${u.members} os.</span>` : ''} ${u.totp ? '<span class="pill green">2FA</span>' : ''}${u.locked ? '<span class="pill orange">zablokowane</span>' : ''}${u.custom ? '<span class="pill blue" title="Ma indywidualne uprawnienia">🔑 indywidualne</span>' : ''}</span>
       ${u.role !== 'admin' ? `<select data-scope title="Do których klientów ma dostęp">${optList([['', 'klienci: wg roli'], ['own', 'klienci: swoi'], ['all', 'klienci: WSZYSCY']], u.clientsScope)}</select>` : ''}
       <select data-role ${u.id === S.me.id ? 'disabled' : ''}>${optList(Object.entries(ROLE_NAMES), u.role)}</select>
       ${u.role !== 'admin' && !u.parentId ? '<button class="btn sm" data-u="members">👥 Osoby</button>' : ''}
       ${u.role !== 'admin' ? '<button class="btn sm" data-u="perms">🔑 Uprawnienia</button>' : ''}
+      ${!u.parentId ? `<button class="btn sm" data-u="team" title="Czy ta osoba jest widoczna w zakładce „Zespół” (np. dyrektor spoza zespołu można ukryć)">${u.hideTeam ? '🙈 Ukryty w Zespole' : '👥 Widoczny w Zespole'}</button>` : ''}
       ${u.locked ? '<button class="btn sm" data-u="unlock">Odblokuj</button>' : ''}${u.totp && u.id !== S.me.id ? '<button class="btn sm" data-u="2fa">Reset 2FA</button>' : ''}
       <button class="btn sm" data-u="pw">Hasło</button>${u.id === S.me.id ? '' : '<button class="icon-btn del" data-u="del" title="Usuń konto">✕</button>'}</div>`).join('')}</div>
     <p class="muted">Klienci usuniętego konta przechodzą do Ciebie – nic nie ginie.</p></div>`;
@@ -930,6 +1003,7 @@ async function adminUsers(body) {
       if (b.dataset.u === 'approve') { const role = b.closest('[data-uid]').querySelector('[data-prole]').value; await api(`/api/users/${u.id}`, { method: 'PATCH', body: { status: 'active', role } }); toast(`Zatwierdzono konto: ${u.name}`); await loadConfig(); return renderView(); }
       if (b.dataset.u === 'reject') { if (!(await confirmDialog(`Odrzucić prośbę o konto „${u.name}”? Konto zostanie usunięte.`, 'Odrzuć'))) return; await api(`/api/users/${u.id}`, { method: 'DELETE' }); toast('Odrzucono'); return renderView(); }
       if (b.dataset.u === 'members') return membersDialog(u, all);
+      if (b.dataset.u === 'team') { await api(`/api/users/${u.id}`, { method: 'PATCH', body: { hideTeam: !u.hideTeam } }); toast(u.hideTeam ? `${u.name} znów widoczny w zakładce „Zespół”` : `${u.name} ukryty w zakładce „Zespół”`); return renderView(); }
       if (b.dataset.u === 'unlock') { await api(`/api/users/${u.id}/unlock`, { method: 'POST' }); toast('Odblokowano'); }
       if (b.dataset.u === '2fa') { if (!(await confirmDialog(`Wyłączyć 2FA dla „${u.name}”? (np. gdy zgubił telefon)`, 'Wyłącz 2FA'))) return; await api(`/api/users/${u.id}/reset-2fa`, { method: 'POST' }); toast('Wyłączono 2FA'); }
       if (b.dataset.u === 'pw') { const pw = await promptDialog(`Nowe hasło: ${u.name}`, 'Nowe hasło (min. 8 znaków)'); if (!pw) return; await api(`/api/users/${u.id}/password`, { method: 'POST', body: { password: pw } }); toast('Hasło zmienione'); }
@@ -1109,7 +1183,8 @@ async function googleDialog() {
     <h3>📅 Kalendarz Google – automatycznie</h3>
     ${!st.configured ? '<div class="hint">Administrator musi najpierw skonfigurować klucze Google (instrukcja w README). Do tego czasu użyj subskrypcji poniżej.</div>'
       : st.connected ? `<p class="muted">✅ Połączono. Każde nowe, zmienione lub usunięte spotkanie i przypomnienie od razu pojawia się / znika w Twoim Kalendarzu Google.</p>
-        <div class="btn-row"><button type="button" class="btn sm" data-gsync>Wyślij istniejące</button><button type="button" class="btn sm danger" data-gdisc>Odłącz konto Google</button></div>`
+        <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0 10px;white-space:normal"><input type="checkbox" data-gpull ${st.pull ? 'checked' : ''} style="flex:none;margin-top:3px"> <span style="flex:1;min-width:0;white-space:normal"><b>Również w drugą stronę:</b> wydarzenia, które dodasz, zmienisz lub usuniesz w Kalendarzu Google, pojawiają się w kalendarzu CRM (sprawdzane co ok. 3 min)${st.pull && st.pulledAt ? ` · ostatnio ${esc(fmtDT(st.pulledAt))}` : ''}</span></label>
+        <div class="btn-row"><button type="button" class="btn sm" data-gsync>Synchronizuj teraz</button><button type="button" class="btn sm danger" data-gdisc>Odłącz konto Google</button></div>`
       : '<p class="muted">Połącz raz swoje konto Google – spotkania i przypomnienia będą dodawane automatycznie.</p><a class="btn pri" href="/api/google/connect">Połącz z Google</a>'}
     <h3>📱 Kalendarz w telefonie</h3>
     <p class="muted"><b>iPhone:</b> dotknij przycisku i potwierdź „Subskrybuj”.</p><a class="btn" href="${esc(webcal)}">🍏 Dodaj do kalendarza iPhone</a>
@@ -1119,7 +1194,9 @@ async function googleDialog() {
   const f = m.form;
   f.querySelector('[data-copy]').addEventListener('click', async () => { const i = f.querySelector('#ical-url'); i.select(); try { await navigator.clipboard.writeText(i.value); } catch { document.execCommand('copy'); } toast('Skopiowano link'); });
   f.querySelector('[data-reset]').addEventListener('click', async (e) => { e.preventDefault(); await api('/api/ical?reset=1'); googleDialog(); toast('Stary link przestał działać'); });
-  f.querySelector('[data-gsync]')?.addEventListener('click', async () => { try { const r = await api('/api/google/sync', { method: 'POST' }); toast(`Wysłano do Google: ${r.synced}`); } catch (er) { toast(er.message, true); } });
+  const pulledTxt = (p) => (p ? ` · z Google: ${p.added} nowe, ${p.updated} zmienione, ${p.deleted} usunięte` : '');
+  f.querySelector('[data-gsync]')?.addEventListener('click', async () => { try { const r = await api('/api/google/sync', { method: 'POST' }); toast(`Wysłano do Google: ${r.synced}${pulledTxt(r.pulled)}`); if (r.pulled && (r.pulled.added || r.pulled.updated || r.pulled.deleted)) renderView(); } catch (er) { toast(er.message, true); } });
+  f.querySelector('[data-gpull]')?.addEventListener('change', async (e) => { try { const r = await api('/api/google/pull', { method: 'POST', body: { on: e.target.checked } }); toast(e.target.checked ? `Włączono pobieranie z Google${pulledTxt(r.pulled)}` : 'Wyłączono pobieranie z Google'); } catch (er) { toast(er.message, true); } });
   f.querySelector('[data-gdisc]')?.addEventListener('click', async () => { await api('/api/google/disconnect', { method: 'POST' }); toast('Odłączono Google'); googleDialog(); });
 }
 function excelDialog() {
@@ -1258,3 +1335,148 @@ boot().catch((e) => {
   $app.innerHTML = `<div class="auth-wrap"><div class="auth-card glass"><h1>Błąd</h1><p>${esc(e.message)}</p><button class="btn pri" id="reload-btn">Odśwież</button></div></div>`;
   document.getElementById('reload-btn').addEventListener('click', () => location.reload());
 });
+
+/* ---------- Administracja → Użytkownicy: co widzi Panel centralny (kierownictwo) ---------- */
+const HUBPRIV = [
+  ['general', 'Ogólnie', 'terminy spotkań (bez nazwy klienta i notatek), nieobecności, trasy (z nazwami klientów), liczba otwartych reklamacji, klienci tylko jako punkty na mapie i liczby na handlowca (bez nazw). Bez notatek, ofert, raportów.'],
+  ['medium', 'Średnio', 'jak wyżej, a do tego lista i mapa klientów (nazwa, miasto, opiekun, etap, status, data ostatniego kontaktu) i nazwa klienta przy spotkaniach. Reklamacje bez opisów. Dalej bez notatek, telefonów i ofert.'],
+  ['full', 'Wszystko', 'pełny wgląd: klienci, notatki, oferty, raporty z rozbiciem na osoby, opisy reklamacji.'],
+];
+async function hubPrivBox() {
+  const box = document.getElementById('hub-priv'); if (!box) return;
+  let p; try { p = await api('/api/hub-privacy'); } catch { return; }
+  if (!p.enabled) return;
+  box.innerHTML = `<div class="card glass pad hubpriv"><div class="sec-h"><h3>🔗 Co widzi Panel centralny (kierownictwo)</h3></div>
+    <p class="m small" style="margin-top:0">Decyduje administrator tego CRM-u. Panel nigdy nie widzi rozmów handlowców na czacie – tylko swoje własne rozmowy.</p>
+    ${HUBPRIV.map(([k, n, d]) => `<label class="chk wrap-chk"><input type="radio" name="hubpriv" value="${k}" ${p.level === k ? 'checked' : ''}> <span><b>${n}</b>${k === 'general' ? ' (zalecane)' : ''} – ${d}</span></label>`).join('')}</div>`;
+  box.querySelectorAll('input[name=hubpriv]').forEach((i) => i.addEventListener('change', async () => {
+    try { await api('/api/hub-privacy', { method: 'PUT', body: { level: i.value } }); toast('Zapisano – panel zobaczy zmianę w ciągu 2 minut'); } catch (er) { toast(er.message, true); }
+  }));
+}
+new MutationObserver(() => { const b = document.getElementById('hub-priv'); if (b && !b.dataset.done) { b.dataset.done = 1; hubPrivBox(); } }).observe(document.body, { childList: true, subtree: true });
+
+/* ======================= Wideorozmowy (Jitsi na własnym serwerze) ======================= */
+const VID = { on: false, ringing: null };
+const V_RE = /\[\[wideo:([a-z0-9-]{10,64})\]\]/;
+const vRoom = (s) => V_RE.exec(String(s || ''))?.[1] || '';
+const vText = (s) => (vRoom(s) ? '📹 Wideorozmowa' : s);
+/** po zalogowaniu (wywołuje start aplikacji) */
+const vInit = () => api('/api/video/config').then((c) => { VID.on = !!c.enabled; if (VID.on) renderView(); }).catch(() => {});
+/** Okno rozmowy wewnątrz CRM-u: duże / pomniejszone w rogu / pełny ekran; rozmowa trwa przy przechodzeniu między sekcjami */
+const vRoomOfUrl = (u) => { try { return new URL(u).pathname.replace(/^\//, '').toLowerCase(); } catch { return ''; } };
+function vDock(url) {
+  let el = document.querySelector('.vdock');
+  if (el && !confirm('Trwa inna wideorozmowa. Zakończyć ją i przejść do nowej?')) return;
+  el?.remove();
+  el = document.createElement('div'); el.className = 'vdock';
+  el.innerHTML = `<div class="vdock-bar"><b>📹 Wideorozmowa</b><span class="vdock-sp"></span>
+    <button type="button" data-vd="min" title="Pomniejsz / powiększ">▁</button><button type="button" data-vd="full" title="Pełny ekran">⛶</button>
+    <button type="button" data-vd="tab" title="Otwórz w nowej karcie">↗</button><button type="button" data-vd="end" class="vdock-end" title="Zakończ rozmowę">Zakończ</button></div>
+    <iframe allow="camera; microphone; display-capture; fullscreen; autoplay; clipboard-write; screen-wake-lock" allowfullscreen></iframe>`;
+  el.querySelector('iframe').src = url;
+  document.body.appendChild(el);
+  el.querySelector('.vdock-bar').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-vd]');
+    if (!b) { if (el.classList.contains('min')) el.classList.remove('min'); return; }
+    const a = b.dataset.vd;
+    if (a === 'min') el.classList.toggle('min');
+    else if (a === 'full') { el.classList.remove('min'); (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.())?.catch?.(() => {}); }
+    else if (a === 'tab') { window.open(url, '_blank'); el.remove(); }
+    else if (a === 'end') { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); el.remove(); const rm = vRoomOfUrl(url); if (rm) api(`/api/video/ring/${rm}/cancel`, { method: 'POST' }).catch(() => {}); }
+  });
+}
+/** Dołącza do pokoju: okno rozmowy w CRM-ie */
+async function vJoin(room) {
+  api(`/api/video/ring/${room}/answer`, { method: 'POST' }).catch(() => {});
+  try {
+    const r = await api('/api/video/join', { method: 'POST', body: { room } });
+    vDock(r.url);
+  } catch (e) { toast(e.message, true); }
+}
+function vCard(m, mine) {
+  const room = vRoom(m.body);
+  const who = mine ? 'Zaprosiłeś(-aś) do wideorozmowy' : `${esc(m.fromName || userName(m.from))} zaprasza do wideorozmowy`;
+  return `<div class="vinv"><b>📹 Wideorozmowa</b><small>${who} · ${hm(m.at)}</small><button type="button" class="btn sm pri" data-vjoin="${room}">Dołącz</button></div>`;
+}
+async function vStartCall(w) {
+  if (!w) return;
+  try {
+    const { room } = await api('/api/video/room', { method: 'POST' });
+    const m = await api(w.group ? `/api/chat/groups/${w.group}/messages` : `/api/chat/${w.user}`, { method: 'POST', body: { body: `📹 Zaproszenie na wideorozmowę [[wideo:${room}]]`, ...(w.as ? { as: w.as } : {}) } });
+    if (JSON.stringify(C.with) === JSON.stringify(w) && !C.messages.some((x) => x.id === m.id)) { C.messages.push(m); renderChatPane(true); }
+    const r = await api('/api/video/join', { method: 'POST', body: { room } });
+    vDock(r.url);
+  } catch (e) { toast(e.message, true); }
+}
+/** Rozmowa grupowa „na szybko”: wybierasz osoby i dzwonisz – grupa się nie zapisuje (każdy dostaje zaproszenie w swojej rozmowie) */
+function vGroupCallDialog() {
+  const ppl = S.cfg.users.filter((u) => u.id !== S.me.id && !u.blocked).sort((a, b) => String(a.name).localeCompare(String(b.name), 'pl'));
+  modal('📹 Rozmowa grupowa', `
+    <p class="m" style="margin-top:0">Zaznacz osoby – zadzwonimy do wszystkich naraz. Grupa się nie zapisuje.</p>
+    <label class="field"><span>Szukaj</span><input data-vgq placeholder="Imię lub nazwisko…" autocomplete="off"></label>
+    <div class="field"><div class="chk-grid">${ppl.map((u) => `<label data-vgn="${esc(String(u.name).toLowerCase())}"><input type="checkbox" name="m" value="${u.id}"> ${esc(u.name)}</label>`).join('')}</div></div>`, {
+    submit: '📹 Zadzwoń', cancel: 'Anuluj',
+    onSubmit: async (fd) => {
+      const ids = fd.getAll('m').map(Number);
+      if (!ids.length) throw new Error('Zaznacz co najmniej jedną osobę');
+      const { room } = await api('/api/video/room', { method: 'POST' });
+      const names = ids.map((id) => userName(id)).join(', ');
+      await Promise.all(ids.map((id) => api(`/api/chat/${id}`, { method: 'POST', body: { body: `📹 Rozmowa grupowa (${names}) [[wideo:${room}]]` } }).catch(() => null)));
+      vJoin(room);
+    },
+  });
+  $modal.querySelector('[data-vgq]')?.addEventListener('input', (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    $modal.querySelectorAll('[data-vgn]').forEach((l) => { l.style.display = !q || l.dataset.vgn.includes(q) || l.querySelector('input').checked ? '' : 'none'; });
+  });
+}
+/** Dzwonek połączenia: melodyjka w pętli + wibracje (Android), aż do odebrania / odrzucenia / rezygnacji dzwoniącego */
+const VT = { ctx: null, timer: null };
+function vToneStart() {
+  vToneStop();
+  try { VT.ctx = VT.ctx || new (window.AudioContext || window.webkitAudioContext)(); VT.ctx.resume?.(); } catch { VT.ctx = null; }
+  const play = () => {
+    const c = VT.ctx;
+    if (!c || c.state !== 'running') { try { playChatSound(); } catch { /* brak dźwięku */ } }
+    else {
+      const t0 = c.currentTime + 0.02;
+      [[659, 0], [784, 0.17], [1047, 0.34], [659, 0.75], [784, 0.92], [1047, 1.09]].forEach(([f, d]) => {
+        const o = c.createOscillator(); const g = c.createGain(); o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t0 + d); g.gain.linearRampToValueAtTime(0.35, t0 + d + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t0 + d + 0.33);
+        o.connect(g).connect(c.destination); o.start(t0 + d); o.stop(t0 + d + 0.36);
+      });
+    }
+    try { navigator.vibrate?.([700, 300, 700]); } catch { /* brak wibracji */ }
+  };
+  play(); VT.timer = setInterval(play, 2800);
+}
+function vToneStop() { clearInterval(VT.timer); VT.timer = null; try { navigator.vibrate?.(0); } catch { /* brak */ } }
+/** Połączenie przychodzące: okno z dzwonkiem – dzwoni do 45 s */
+function vRing(m) {
+  const room = vRoom(m.body); if (!room || VID.ringing === room) return;
+  VID.ringing = room;
+  document.querySelector('.vring')?.remove();
+  const el = document.createElement('div'); el.className = 'vring';
+  el.innerHTML = `<div class="vring-c glass-strong"><div class="vring-av">${esc(initials(m.fromName || userName(m.from)))}</div><h3>${esc(m.fromName || userName(m.from))}</h3>
+    <p>${m.groupName ? `dzwoni do grupy „${esc(m.groupName)}” – wideorozmowa 📹` : /Rozmowa grupowa \(/.test(m.body || '') ? `dzwoni – rozmowa grupowa 📹<br><small class="m">${esc((/Rozmowa grupowa \(([^)]*)\)/.exec(m.body) || [])[1] || '')}</small>` : 'dzwoni – wideorozmowa 📹'}</p>
+    <div class="vring-b"><button class="btn danger" data-vr="no">Odrzuć</button><button class="btn pri" data-vr="yes">📹 Odbierz</button></div></div>`;
+  document.body.appendChild(el);
+  const end = () => { vToneStop(); clearInterval(poll); clearTimeout(limit); el.remove(); if (VID.ringing === room) VID.ringing = null; };
+  vToneStart();
+  const limit = setTimeout(end, Math.max(5000, 45000 - (Date.now() - (m.at || Date.now()))));
+  // dzwoniący zrezygnował albo odebrano na innym urządzeniu – przestań dzwonić
+  const poll = setInterval(() => { api(`/api/video/ring/${room}`).then((s) => { if (s.state !== 'ringing' && s.state !== 'none') end(); }).catch(() => {}); }, 3000);
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-vr]'); if (!b) return;
+    end();
+    if (b.dataset.vr === 'yes') vJoin(room);
+    else api(`/api/video/ring/${room}/decline`, { method: 'POST' }).catch(() => {});
+  });
+}
+/** Wejście z powiadomienia (?video=pokój) – przycisk potrzebny, żeby przeglądarka pozwoliła otworzyć kartę */
+function vAsk(room, w) {
+  if (!/^[a-z0-9-]{10,64}$/.test(room)) return;
+  if (w) openChatWith(w);
+  modal('📹 Wideorozmowa', '<p>Dołączyć teraz do wideorozmowy?</p><p class="m">Rozmowa otworzy się w okienku w CRM-ie – możesz je pomniejszyć i dalej pracować.</p>', { submit: '📹 Dołącz', onSubmit: () => { vJoin(room); } });
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-vjoin]'); if (b) { e.preventDefault(); vJoin(b.dataset.vjoin); } });

@@ -8,6 +8,13 @@
  */
 module.exports = function chat({ app, db, auth, wrap, HttpError, now, notifyUser, upload, UPLOAD_DIR, MAX_UPLOAD_MB }) {
   const fs = require('fs'); const path = require('path');
+  const VMARK = /\[\[wideo:([a-z0-9-]{10,64})\]\]/;
+  /** powiadomienie o wiadomości – zaproszenie na wideorozmowę wygląda jak połączenie przychodzące */
+  const vPush = (fromName, body, base) => {
+    const v = VMARK.exec(body || '');
+    if (!v) return null;
+    return { ...base, title: `📹 ${fromName} zaprasza na wideorozmowę`, body: 'Dotknij, aby dołączyć do rozmowy.', url: `${base.url}${base.url.includes('?') ? '&' : '?'}video=${v[1]}`, tag: `video-${v[1]}`, noBanner: true, sticky: true };
+  };
   db.exec(`
     CREATE TABLE IF NOT EXISTS messages (
       id INTEGER PRIMARY KEY,
@@ -68,7 +75,9 @@ module.exports = function chat({ app, db, auth, wrap, HttpError, now, notifyUser
     && ((w.user && r.state.chatWith === w.user) || (w.group && r.state.chatGroup === w.group)));
   const isOnlineSelf = (id) => (conns.get(id)?.size || 0) > 0;
   // konto wspólne jest online, gdy pracuje na nim którakolwiek z osób
-  const isOnline = (id) => isOnlineSelf(id) || membersOfAcc(id).some(isOnlineSelf);
+  // konto Panelu centralnego jest „dostępne”, gdy ktoś ma panel otwarty (ostatnia aktywność do 3 min)
+  const hubLive = (id) => { const u = db.prepare('SELECT is_hub, last_seen FROM users WHERE id=?').get(id); return !!u?.is_hub && (u.last_seen || 0) > Date.now() - 3 * 60e3; };
+  const isOnline = (id) => isOnlineSelf(id) || hubLive(id) || membersOfAcc(id).some(isOnlineSelf);
   const onlineIds = () => { const ids = new Set([...conns.keys()].filter(isOnlineSelf)); sharedAccounts().forEach((a) => { if (isOnline(a)) ids.add(a); }); return [...ids]; };
 
   function send(userId, event, data) {
@@ -129,16 +138,18 @@ module.exports = function chat({ app, db, auth, wrap, HttpError, now, notifyUser
   app.get('/api/chat/contacts', auth, (req, res) => {
     const me = req.user.id;
     const acc = parentOf(me);
-    const users = db.prepare('SELECT id, name, login, role, is_admin, last_seen FROM users WHERE id<>? AND (? IS NULL OR id<>?) ORDER BY name').all(me, acc, acc);
+    const users = db.prepare('SELECT id, name, login, role, is_admin, last_seen, COALESCE(is_hub,0) is_hub FROM users WHERE id<>? AND (? IS NULL OR id<>?) ORDER BY name').all(me, acc, acc);
     const nMembers = new Map(db.prepare('SELECT parent_id id, COUNT(*) n FROM users WHERE parent_id IS NOT NULL GROUP BY parent_id').all().map((r) => [r.id, r.n]));
     const unread = new Map(db.prepare('SELECT from_id, COUNT(*) n FROM messages WHERE to_id=? AND read_at IS NULL AND group_id IS NULL GROUP BY from_id').all(me).map((r) => [r.from_id, r.n]));
     const lastQ = db.prepare(`SELECT * FROM messages WHERE group_id IS NULL AND ((from_id=? AND to_id=?) OR (from_id=? AND to_id=?)) AND ${NOT_HIDDEN} ORDER BY id DESC LIMIT 1`);
     const last = { get: (a, b, c, d) => lastQ.get(a, b, c, d, a) };
     const lbody = (m) => preview(m).slice(0, 80);
-    const out = users.map((u) => {
+    // własne konto techniczne z Panelu centralnego (ta sama osoba) – nie pokazujemy rozmowy „ze sobą”
+    const myName = String(req.user.name || '').trim().toLowerCase();
+    const out = users.filter((u) => !(u.is_hub && myName && String(u.name || '').trim().toLowerCase() === myName && !unread.get(u.id) && !last.get(me, u.id, u.id, me))).map((u) => {
       const m = last.get(me, u.id, u.id, me);
       return {
-        id: u.id, name: u.name, login: u.login, role: u.is_admin ? 'admin' : u.role,
+        id: u.id, name: u.is_hub ? `${u.name} (Panel centralny)` : u.name, login: u.login, role: u.is_admin ? 'admin' : u.role, hub: !!u.is_hub,
         online: isOnline(u.id), lastSeen: u.last_seen,
         unread: unread.get(u.id) || 0, shared: nMembers.get(u.id) || 0,
         last: m ? { body: lbody(m), at: m.created_at, mine: m.from_id === me } : null,
@@ -243,8 +254,10 @@ module.exports = function chat({ app, db, auth, wrap, HttpError, now, notifyUser
     db.prepare('UPDATE chat_group_members SET last_read_id=? WHERE group_id=? AND user_id=?').run(msg.id, g.id, req.user.id);
     for (const u of memberIds(g.id)) {
       send(u, 'message', msg);
-      if (u !== req.user.id) notifyUser(u, { title: `💬 ${g.name}`, body: `${req.user.name}: ${(body || fileLabel(file)).slice(0, 120)}`, url: `/?chatgroup=${g.id}`, tag: `chatg-${g.id}-${msg.id}`, noBanner: true, sticky: false }).catch(() => {});
+      if (u !== req.user.id) { const base = { title: `💬 ${g.name}`, body: `${req.user.name}: ${(body || fileLabel(file)).slice(0, 120)}`, url: `/?chatgroup=${g.id}`, tag: `chatg-${g.id}-${msg.id}`, noBanner: true, sticky: false }; notifyUser(u, vPush(`${req.user.name} (${g.name})`, body, base) || base).catch(() => {}); }
     }
+    { const base = { title: `💬 ${g.name}`, body: '', url: `/?chatgroup=${g.id}`, tag: `chatg-${g.id}-${msg.id}`, noBanner: true, sticky: false };
+      ringStart(body, req.user.id, memberIds(g.id).filter((u) => u !== req.user.id), vPush(`${req.user.name} (${g.name})`, body, base), `${req.user.name} (${g.name})`, base.url); }
     res.json(msg);
   }));
   app.post('/api/chat/groups/:id/read', auth, wrap((req, res) => {
@@ -300,7 +313,7 @@ module.exports = function chat({ app, db, auth, wrap, HttpError, now, notifyUser
     if (asAcc) sendAcc(me, 'message', { ...msg, fromName }); else send(me, 'message', { ...msg, fromName });
     // Push przy każdej wiadomości (telefon / komputer); w otwartym CRM wiadomość pokazuje się w czacie
     const url = membersOfAcc(other.id).length ? `/?chat=${me}&as=${other.id}` : `/?chat=${me}`;
-    notifyUser(other.id, { title: `💬 ${fromName}`, body: (body || fileLabel(file)).slice(0, 140), url, tag: `chat-${me}-${msg.id}`, noBanner: true, sticky: false }).catch(() => {});
+    { const base = { title: `💬 ${fromName}`, body: (body || fileLabel(file)).slice(0, 140), url, tag: `chat-${me}-${msg.id}`, noBanner: true, sticky: false }; notifyUser(other.id, vPush(fromName, body, base) || base).catch(() => {}); ringStart(body, me, [other.id], vPush(fromName, body, base), fromName, url); }
     if (asAcc) membersOfAcc(me).filter((x) => x !== req.user.id).forEach((x) => notifyUser(x, { title: `💬 ${req.user.name} → ${other.name} (jako ${nameOf(me)})`, body: (body || fileLabel(file)).slice(0, 140), url: `/?chat=${other.id}&as=${me}`, tag: `chat-acc-${msg.id}`, noBanner: true, sticky: false }, false).catch(() => {}));
     res.json({ ...msg, fromName });
   }));
@@ -391,6 +404,52 @@ module.exports = function chat({ app, db, auth, wrap, HttpError, now, notifyUser
       if (m.group_id) memberIds(m.group_id).forEach((u) => send(u, 'unsend', ev)); else { sendAcc(m.to_id, 'unsend', ev); sendAcc(m.from_id, 'unsend', ev); }
     } else {
       db.prepare('INSERT OR IGNORE INTO message_hidden (user_id, message_id) VALUES (?,?)').run(c.viewer, m.id);
+    }
+    res.json({ ok: true });
+  }));
+
+  /* ---------- Dzwonienie: połączenie wideo „dzwoni” (powtarzane powiadomienia), dopóki ktoś nie odbierze, nie odrzuci albo dzwoniący nie zrezygnuje – maks. 45 s ---------- */
+  db.exec(`CREATE TABLE IF NOT EXISTS video_ring (room TEXT NOT NULL, user_id INTEGER NOT NULL, from_id INTEGER NOT NULL, from_name TEXT NOT NULL DEFAULT '',
+    payload TEXT NOT NULL, chat_url TEXT NOT NULL DEFAULT '/', started_at INTEGER NOT NULL, last_push INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'ringing', PRIMARY KEY (room, user_id))`);
+  const RING_MS = 45000; const RING_EVERY = 6000;
+  function ringStart(body, fromId, targets, payload, fromName, chatUrl) {
+    const v = VMARK.exec(body || ''); if (!v || !payload) return;
+    const t = now();
+    const ins = db.prepare('INSERT OR IGNORE INTO video_ring (room,user_id,from_id,from_name,payload,chat_url,started_at,last_push) VALUES (?,?,?,?,?,?,?,?)');
+    for (const u of targets) { if (db.prepare('SELECT is_hub FROM users WHERE id=?').get(u)?.is_hub) continue; ins.run(v[1], u, fromId, fromName, JSON.stringify({ ...payload, title: `📹 ${fromName} dzwoni…`, body: 'Wideorozmowa – dotknij, aby odebrać.' }), chatUrl, t, t); }
+  }
+  const myRingIds = (req) => [req.user.id, parentOf(req.user.id)].filter(Boolean);
+  const ringTimer = setInterval(() => {
+    const t = now();
+    for (const r of db.prepare("SELECT * FROM video_ring WHERE state='ringing'").all()) {
+      if (t - r.started_at > RING_MS) {
+        db.prepare("UPDATE video_ring SET state='missed' WHERE room=? AND user_id=?").run(r.room, r.user_id);
+        const p = JSON.parse(r.payload);
+        notifyUser(r.user_id, { title: `📵 Nieodebrane połączenie: ${r.from_name}`, body: 'Dotknij, aby otworzyć rozmowę na czacie.', url: r.chat_url, tag: p.tag, noBanner: true, sticky: false }).catch(() => {});
+      } else if (t - r.last_push >= RING_EVERY && !isLooking(r.user_id)) {
+        db.prepare('UPDATE video_ring SET last_push=? WHERE room=? AND user_id=?').run(t, r.room, r.user_id);
+        notifyUser(r.user_id, JSON.parse(r.payload)).catch(() => {});
+      }
+    }
+    db.prepare('DELETE FROM video_ring WHERE started_at < ?').run(t - 86400000);
+  }, 2000);
+  ringTimer.unref?.();
+  /** stan dzwonienia dla mnie: ringing / answered / declined / cancelled / missed / none */
+  app.get('/api/video/ring/:room', auth, wrap((req, res) => {
+    const ids = myRingIds(req);
+    const r = db.prepare(`SELECT state FROM video_ring WHERE room=? AND user_id IN (${ids.map(() => '?').join(',')}) ORDER BY state='ringing' DESC LIMIT 1`).get(String(req.params.room), ...ids);
+    res.json({ state: r?.state || 'none' });
+  }));
+  /** odebrano / odrzucono (osoba wywoływana) albo zrezygnowano (dzwoniący) */
+  app.post('/api/video/ring/:room/:act', auth, wrap((req, res) => {
+    const room = String(req.params.room); const act = req.params.act;
+    if (!['answer', 'decline', 'cancel'].includes(act)) throw new HttpError(404, 'Nie znaleziono');
+    if (act === 'cancel') {
+      const me = actorOf(req);
+      db.prepare("UPDATE video_ring SET state='cancelled' WHERE room=? AND from_id IN (?,?) AND state='ringing'").run(room, me, req.user.id);
+    } else {
+      const ids = myRingIds(req);
+      db.prepare(`UPDATE video_ring SET state=? WHERE room=? AND state='ringing' AND user_id IN (${ids.map(() => '?').join(',')})`).run(act === 'answer' ? 'answered' : 'declined', room, ...ids);
     }
     res.json({ ok: true });
   }));

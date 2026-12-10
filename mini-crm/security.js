@@ -102,12 +102,15 @@ module.exports = function security({ app, db, now, sha256, HttpError, wrap, noti
     res.setHeader('Referrer-Policy', 'same-origin');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(self), payment=(), usb=()');
+    // serwer wideo (VIDEO_URL) może działać w okienku CRM-u – tylko on dostaje kamerę, mikrofon i udostępnianie ekranu
+    let vo = ''; try { vo = process.env.VIDEO_URL ? new URL(process.env.VIDEO_URL).origin : ''; } catch { vo = ''; }
+    const vq = vo ? ` "${vo}"` : '';
+    res.setHeader('Permissions-Policy', `camera=(self${vq}), microphone=(self${vq}), display-capture=(self${vq}), fullscreen=(self${vq}), autoplay=(self${vq}), geolocation=(self), payment=(), usb=()`);
     if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     if (!req.path.startsWith('/api/attachments/')) {
       res.setHeader('Content-Security-Policy', [
         "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob: https://tile.openstreetmap.org",
-        "connect-src 'self'", "media-src 'self' blob:", "font-src 'self'", "object-src 'none'", "base-uri 'self'", "frame-ancestors 'none'",
+        "connect-src 'self'", "media-src 'self' blob:", `frame-src 'self'${vo ? ' ' + vo : ''}`, "font-src 'self'", "object-src 'none'", "base-uri 'self'", "frame-ancestors 'none'",
         "form-action 'self'", "worker-src 'self'", "manifest-src 'self'",
       ].join('; '));
     }

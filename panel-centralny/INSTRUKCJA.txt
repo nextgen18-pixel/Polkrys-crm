@@ -38,7 +38,6 @@ KOLEJNOŚĆ (raz, przy pierwszym wdrożeniu)
      mkdir -p /opt/panel-centralny && \cp -rf /tmp/panel-centralny/. /opt/panel-centralny/
      cd /opt/panel-centralny && cp .env.example .env && nano .env
    W .env uzupełnij:
-     DIRECTOR_NAME   imię i nazwisko (tak podpisane są zadania i ogłoszenia w CRM-ach)
      POLKRYS_KEY     klucz 1 (ten sam co HUB_KEY Polkrysa)
      RTM_KEY         klucz 2 (ten sam co HUB_KEY RTM)
      POLKRYS_URL     zostaw http://polkrys-crm-crm-1:3000, chyba że kontener Polkrysa
@@ -56,8 +55,23 @@ KOLEJNOŚĆ (raz, przy pierwszym wdrożeniu)
 
 6. Otwórz https://panel.polkrys-crm.pl
    Za pierwszym razem panel prosi o założenie konta dyrektora (login + hasło, min. 8 znaków).
-   To jedyne konto panelu. W CRM-ach panel działa jako użytkownik „dyrektor”, którego
-   tworzy sam (zadania, prośby o termin, ogłoszenia, czat).
+   To konto główne i administrator panelu. W CRM-ach działa jako konto techniczne „dyrektor”
+   podpisane imieniem i nazwiskiem z panelu (zadania, prośby o termin, ogłoszenia, czat).
+
+   KONTA DODATKOWE (prezes, członek zarządu…): Moje konto → „Konta panelu” → „＋ Nowe konto”.
+     Pełny dostęp     – wysyła zadania, ogłoszenia, prośby o termin, pisze na czacie.
+     Tylko podgląd    – widzi wszystko, niczego nie wysyła (bez czatu).
+     Administrator    – jak pełny dostęp, a do tego zakłada i usuwa konta.
+   Każda osoba ma własne prywatne notatki, „Moich klientów”, wizyty i ustawienia; zadania,
+   ogłoszenia, cele, projekty i pliki są wspólne. W CRM-ach każda osoba z pełnym dostępem ma
+   własne konto techniczne („panel-<nr>”) – handlowcy widzą, kto wysłał zadanie, i piszą do niej
+   na czacie osobno. Przy każdym koncie wybierasz też rodzaj: Dyrektor sprzedaży, Prezes, Członek zarządu, Inne.
+   Kont technicznych nie da się usunąć w CRM-ie (w Administracji mają
+   oznaczenie „Panel centralny”) i nie są widoczne w zakładce Zespół.
+   PROJEKTY W CRM-ACH: każda osoba wpisana w etap projektu (albo z zadaniem z etapu) widzi projekt
+   w swoim CRM-ie w sekcji „Projekty” – tylko do podglądu. Zmiana daty etapu w panelu przesuwa też
+   termin zadań już wysłanych z tego etapu. Pracownicy CRM mogą zakładać własne projekty
+   (widzą je autor i dodane osoby; panel ich nie widzi).
    Na pasku po lewej musi być zielony status obu firm. Jeśli któraś jest czerwona:
      docker logs --tail 50 panel-centralny
    Najczęstsze przyczyny: różne klucze w .env, zła nazwa kontenera Polkrysa w POLKRYS_URL
@@ -78,6 +92,16 @@ Wszystkie dane panelu są w /opt/panel-centralny/data:
   panel.db   prywatne notatki, „Moi klienci”, projekty, cele, ogłoszenia, ustawienia
   uploads/   pliki z zakładki Pliki
 Dane handlowców (klienci, notatki, kalendarze) są dalej w CRM-ach – panel ich nie kopiuje.
+
+CO WIDZI PANEL (PRYWATNOŚĆ HANDLOWCÓW)
+-------------------------------------
+Ustawia administrator każdego CRM-u osobno: Administracja → Użytkownicy → „Co widzi Panel centralny”.
+  Ogólnie (domyślnie) – terminy spotkań bez nazwy klienta i notatek, nieobecności, trasy (z nazwami klientów),
+                        liczba otwartych reklamacji. Bez klientów, notatek, ofert i raportów.
+  Średnio             – jak wyżej + nazwa klienta przy spotkaniach, reklamacje bez opisów.
+  Wszystko            – pełny wgląd (klienci, notatki, oferty, raporty na osobę).
+CRM sam nie wysyła panelowi tego, czego nie udostępnia. Panel nie może zmienić tego ustawienia.
+Czat: panel widzi tylko własne rozmowy z handlowcami, nigdy rozmów handlowców między sobą.
 
 BEZPIECZEŃSTWO
 --------------

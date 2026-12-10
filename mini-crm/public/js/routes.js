@@ -1,6 +1,6 @@
 'use strict';
 /* ================= Trasy i mapa klientów (wersja bez kluczy API) ================= */
-S.rt = { onlyRoute: (() => { try { return localStorage.getItem('rt_only') === '1'; } catch { return false; } })(), tab: 'planned', routes: [], archive: [], cur: null, clients: [], pending: 0, settings: null, flt: { owner: '', group: '', q: '', stage: '' }, side: (() => { try { return localStorage.getItem('rt_side') !== '0'; } catch { return true; } })(), map: null, layers: null, poll: null, moving: null };
+S.rt = { onlyRoute: (() => { try { return localStorage.getItem('rt_only') === '1'; } catch { return false; } })(), tab: 'planned', routes: [], archive: [], cur: null, clients: [], pending: 0, settings: null, flt: { owner: '', group: '', q: '', stage: '', cat: (() => { try { return localStorage.getItem('rt_cat') || 'all'; } catch { return 'all'; } })() }, side: (() => { try { return localStorage.getItem('rt_side') !== '0'; } catch { return true; } })(), map: null, layers: null, poll: null, moving: null };
 
 /* ---------- Leaflet (z własnego serwera) ---------- */
 let leafletP = null;
@@ -152,12 +152,13 @@ async function renderRoutes(v, sec) {
       <div class="rt-map-bar">
         <input type="search" data-rtf="q" placeholder="Szukaj klienta na mapie…" value="${esc(S.rt.flt.q)}">
         <label class="chip-sel ${S.rt.flt.owner ? 'on' : ''}"><span>Opiekun</span><select data-rtf="owner">${userOpts(S.rt.flt.owner, () => true, 'wszyscy')}</select></label>
-        <label class="chip-sel ${S.rt.flt.stage ? 'on' : ''}"><span>Pokaż</span><select data-rtf="stage">${[['', 'wszystkich'], ['client', 'klientów'], ['lead', 'potencjalnych'], ['cold', 'bez kontaktu 45+ dni']].map(([k, n]) => `<option value="${k}" ${S.rt.flt.stage === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label class="chip-sel ${S.rt.flt.stage ? 'on' : ''}" title="Pokaż tylko klientów, z którymi nie było kontaktu od 45 dni"><span>Kontakt</span><select data-rtf="stage">${[['', 'dowolny'], ['cold', 'brak 45+ dni']].map(([k, n]) => `<option value="${k}" ${S.rt.flt.stage === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <label class="chip-sel ${S.rt.flt.group ? 'on' : ''}"><span>Grupa</span><select data-rtf="group"><option value="">wszystkie</option>${S.cfg.groups.map((g) => `<option value="${esc(g.key)}" ${S.rt.flt.group === g.key ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
         <label class="chk rt-only ${S.rt.onlyRoute ? 'on' : ''}" title="Ukryj pinezki klientów spoza otwartej trasy"><input type="checkbox" data-rt-only ${S.rt.onlyRoute ? 'checked' : ''}> tylko klienci z trasy</label>
         <span class="m small" id="rt-geo"></span>
         <span class="rt-tools"><button type="button" class="btn sm" data-rt-side title="Zwiń lub rozwiń panel planowania tras">${S.rt.side ? '⇤ Schowaj trasy' : '⇥ Pokaż trasy'}</button><button type="button" class="btn sm" data-rt-full title="Mapa na cały ekran">⛶ Pełny ekran</button></span>
       </div>
+      <div class="rt-cats" id="rt-cats"></div>
       <div id="rt-map"></div>
       <div class="rt-legend" id="rt-legend"></div>
     </div></div>`;
@@ -224,13 +225,50 @@ function initMap() {
   setTimeout(() => map.invalidateSize(), 50);
 }
 /* ---------- Kolor pinezki = opiekun klienta (stały dla danej osoby) + legenda ---------- */
-const OWNER_COLORS = ['#1F6FEB', '#E5484D', '#30A46C', '#F76B15', '#8E4EC6', '#0894B3', '#D6409F', '#946800', '#3E63DD', '#2B9A66', '#CA244D', '#6E56CF', '#5C7C2F', '#AD5700'];
+const OWNER_COLORS = ['#1F6FEB', '#E5484D', '#30A46C', '#F76B15', '#8E4EC6', '#0894B3', '#D6409F', '#1B4965', '#3E63DD', '#2B9A66', '#CA244D', '#6E56CF', '#5C7C2F', '#AD5700'];
 function ownerColor(id) {
   if (!id) return '#7A8699';
   const ids = (S.cfg.users || []).map((u) => u.id).sort((a, b) => a - b);
   const i = ids.indexOf(Number(id));
   return OWNER_COLORS[(i < 0 ? Number(id) : i) % OWNER_COLORS.length];
 }
+/* ---------- Kategorie na mapie: Klienci (kolor opiekuna) · Potencjalni i klienci z innych list (żółte) ---------- */
+const MAP_YELLOW = '#F5C400';
+/** kategorie: obecni klienci, potencjalni + każda lista ręczna (np. „Klienci od Kasi”) – nowe listy dochodzą same */
+function mapCats() {
+  const secs = S.cfg.sections || [];
+  return [
+    { key: 'client', name: secs.find((s) => s.type === 'clients')?.name || 'Klienci', label: 'Klient' },
+    { key: 'lead', name: secs.find((s) => s.type === 'leads')?.name || 'Potencjalni klienci', label: 'Potencjalny klient' },
+    ...secs.filter((s) => s.type === 'clientlist' && s.manual).map((s) => ({ key: `l:${s.id}`, name: s.name, label: s.name })),
+  ];
+}
+/** kategoria klienta: lista ręczna (jak w zakładkach – klient z listy nie jest w „Klienci”) → potencjalny → klient */
+function mapCatOf(c) {
+  if (!S.rt.memberOf || S.rt.memberOfAt !== S.members) {
+    const manual = new Set(mapCats().filter((k) => k.key.startsWith('l:')).map((k) => k.key.slice(2)));
+    S.rt.memberOf = new Map();
+    Object.entries(S.members || {}).forEach(([sid, ids]) => { if (manual.has(sid)) ids.forEach((id) => { if (!S.rt.memberOf.has(id)) S.rt.memberOf.set(id, `l:${sid}`); }); });
+    S.rt.memberOfAt = S.members;
+  }
+  return S.rt.memberOf.get(c.id) || (c.stage === 'lead' ? 'lead' : 'client');
+}
+const mapCatLabel = (c) => { const k = mapCatOf(c); return (mapCats().find((x) => x.key === k) || {}).label || 'Klient'; };
+const mapPinColor = (c) => (mapCatOf(c) === 'client' ? ownerColor(c.ownerId) : MAP_YELLOW);
+function drawCats(all) {
+  const el = document.getElementById('rt-cats'); if (!el) return;
+  const cnt = new Map(); all.forEach((c) => { const k = mapCatOf(c); cnt.set(k, (cnt.get(k) || 0) + 1); });
+  const cats = mapCats().filter((k) => k.key === 'client' || k.key === 'lead' || cnt.get(k.key));
+  if (S.rt.flt.cat !== 'all' && !cats.some((k) => k.key === S.rt.flt.cat)) S.rt.flt.cat = 'all';
+  const cur = S.rt.flt.cat;
+  el.innerHTML = `<span class="m small">Mapa:</span><div class="seg wrap">${cats.map((k) => `<button type="button" class="${cur === k.key ? 'on' : ''}" data-rt-cat="${esc(k.key)}" title="${k.key === 'client' ? 'Twoi obecni klienci – kolor pinezki = opiekun' : 'Żółte pinezki'}">${k.key === 'client' ? '' : '<span class="lg-dot y"></span>'}${esc(k.name)} <small>${cnt.get(k.key) || 0}</small></button>`).join('')}<button type="button" class="${cur === 'all' ? 'on' : ''}" data-rt-cat="all" title="Wszyscy klienci ze wszystkich zakładek na jednej mapie">🗺 Wspólna <small>${all.length}</small></button></div>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-rt-cat]'); if (!b || !S.rt.map) return;
+  S.rt.flt.cat = b.dataset.rtCat;
+  try { localStorage.setItem('rt_cat', S.rt.flt.cat); } catch { /* brak */ }
+  drawMap(true);
+});
 function drawLegend(list) {
   const el = document.getElementById('rt-legend'); if (!el) return;
   const cnt = new Map(); list.forEach((c) => cnt.set(c.ownerId || 0, (cnt.get(c.ownerId || 0) || 0) + 1));
@@ -238,7 +276,7 @@ function drawLegend(list) {
   const owners = [...cnt.entries()].map(([id, n]) => ({ id, n, name: id ? userName(id) : 'bez opiekuna' })).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   el.innerHTML = `<span class="lg-t">Opiekunowie:</span>${owners.map((o) => `<button type="button" class="lg-i ${sel === o.id ? 'on' : ''}" data-lg-owner="${o.id}" title="${sel === o.id ? 'Pokaż wszystkich' : 'Pokaż tylko klientów tej osoby'}"><span class="lg-dot" style="background:${ownerColor(o.id)}"></span>${esc(o.name)} <small>${o.n}</small></button>`).join('') || '<span class="m small">brak klientów na mapie</span>'}
     ${sel ? '<button type="button" class="lg-i" data-lg-owner="">✕ pokaż wszystkich</button>' : ''}
-    <span class="lg-sep"></span><span class="lg-i st"><span class="lg-dot hollow"></span>potencjalny klient</span><span class="lg-i st"><span class="pin-num lg-num">1</span>przystanek trasy</span><span class="lg-i st">🏁 start</span>`;
+    <span class="lg-sep"></span><span class="lg-i st"><span class="lg-dot y"></span>potencjalni i klienci z innych list (najedź, by zobaczyć kategorię)</span><span class="lg-i st"><span class="pin-num lg-num">1</span>przystanek trasy</span><span class="lg-i st">🏁 start</span>`;
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-lg-owner]'); if (!b) return;
@@ -246,11 +284,12 @@ document.addEventListener('click', (e) => {
   const sel = document.querySelector('[data-rtf="owner"]'); if (sel) { sel.value = S.rt.flt.owner; sel.closest('.chip-sel')?.classList.toggle('on', !!S.rt.flt.owner); }
   drawMap(true);
 });
-function mapClients(anyOwner) {
+function mapClients(anyOwner, anyCat) {
   const f = S.rt.flt; const q = fold(f.q);
   const cold = Date.now() - 45 * 864e5;
-  const stOk = (c) => !f.stage || (f.stage === 'lead' ? c.stage === 'lead' : f.stage === 'client' ? c.stage !== 'lead' : (c.lastNote || c.createdAt || 0) < cold);
-  return S.rt.clients.filter((c) => c.lat != null && (anyOwner || !f.owner || c.ownerId === Number(f.owner)) && (!f.group || c.group === f.group) && stOk(c) && (!q || fold(`${c.name} ${c.city}`).includes(q)));
+  const stOk = (c) => f.stage !== 'cold' || (c.lastNote || c.createdAt || 0) < cold;
+  return S.rt.clients.filter((c) => c.lat != null && (anyOwner || !f.owner || c.ownerId === Number(f.owner)) && (!f.group || c.group === f.group) && stOk(c) && (!q || fold(`${c.name} ${c.city}`).includes(q))
+    && (anyCat || !f.cat || f.cat === 'all' || mapCatOf(c) === f.cat));
 }
 function drawMap(fit) {
   const map = S.rt.map; if (!map) return;
@@ -262,13 +301,14 @@ function drawMap(fit) {
   const singles = clusterClients(list.filter((c) => !inRoute.has(c.id)), map);
   singles.forEach((c) => {
     const col = ownerColor(c.ownerId);
-    const lead = c.stage === 'lead';
-    const m = L.marker([c.lat, c.lng], { icon: L.divIcon({ className: 'pin-wrap', html: `<span class="mpin ${lead ? 'lead' : ''}" style="${lead ? `border-color:${col}` : `background:${col}`}"></span>`, iconSize: [12, 12], iconAnchor: [6, 6] }), title: `${c.name} · ${c.ownerId ? userName(c.ownerId) : 'bez opiekuna'}`, draggable: S.rt.moving === c.id });
+    const y = mapCatOf(c) !== 'client';
+    const m = L.marker([c.lat, c.lng], { icon: L.divIcon({ className: 'pin-wrap', html: `<span class="mpin ${y ? 'y' : ''}" style="${y ? `border-color:${col}` : `background:${col}`}"></span>`, iconSize: y ? [14, 14] : [12, 12], iconAnchor: y ? [7, 7] : [6, 6] }), title: `${c.name} · ${mapCatLabel(c)} · ${c.ownerId ? userName(c.ownerId) : 'bez opiekuna'}`, draggable: S.rt.moving === c.id, zIndexOffset: y ? 0 : 50 });
     m.bindPopup(() => popupHtml(c, false));
     if (S.rt.moving === c.id) { m.on('dragend', async () => { const p = m.getLatLng(); try { await api(`/api/map/clients/${c.id}`, { method: 'PUT', body: { lat: p.lat, lng: p.lng } }); c.lat = p.lat; c.lng = p.lng; c.manual = true; toast('Zapisano nowe położenie'); } catch (er) { toast(er.message, true); } S.rt.moving = null; drawMap(false); }); }
     S.rt.layers.clients.addLayer(m);
   });
   drawLegend(only ? [] : mapClients(true));
+  drawCats(only ? [] : mapClients(false, true));
   // trasa
   S.rt.layers.route.clearLayers();
   const pts = [];
@@ -311,15 +351,17 @@ function clusterClients(list, map) {
   const singles = [];
   grid.forEach((g) => {
     if (g.length < 3) { singles.push(...g); return; }
-    const cnt = new Map(); g.forEach((c) => cnt.set(c.ownerId || 0, (cnt.get(c.ownerId || 0) || 0) + 1));
+    const ck = (c) => (mapCatOf(c) === 'client' ? c.ownerId || 0 : 'y');
+    const cnt = new Map(); g.forEach((c) => cnt.set(ck(c), (cnt.get(ck(c)) || 0) + 1));
     const parts = [...cnt.entries()].sort((a, b) => b[1] - a[1]);
-    let acc = 0; const stops = parts.map(([id, n]) => { const a = acc; acc += n / g.length * 100; return `${ownerColor(id)} ${a}% ${acc}%`; }).join(',');
+    const pc = (id) => (id === 'y' ? MAP_YELLOW : ownerColor(id));
+    let acc = 0; const stops = parts.map(([id, n]) => { const a = acc; acc += n / g.length * 100; return `${pc(id)} ${a}% ${acc}%`; }).join(',');
     const lat = g.reduce((s, c) => s + c.lat, 0) / g.length; const lng = g.reduce((s, c) => s + c.lng, 0) / g.length;
     const sz = g.length >= 100 ? 44 : g.length >= 25 ? 38 : 32;
     const m = L.marker([lat, lng], { icon: L.divIcon({ className: 'pin-wrap', html: `<span class="mclu" style="width:${sz}px;height:${sz}px;background:conic-gradient(${stops})"><b>${g.length}</b></span>`, iconSize: [sz, sz], iconAnchor: [sz / 2, sz / 2] }),
-      title: `${g.length} klientów: ${parts.map(([id, n]) => `${id ? userName(id) : 'bez opiekuna'} ${n}`).join(', ')}`, zIndexOffset: 100 });
+      title: `${g.length} klientów: ${parts.map(([id, n]) => `${id === 'y' ? 'potencjalni / inne listy' : id ? userName(id) : 'bez opiekuna'} ${n}`).join(', ')}`, zIndexOffset: 100 });
     const b = L.latLngBounds(g.map((c) => [c.lat, c.lng]));
-    if (map.distance(b.getSouthWest(), b.getNorthEast()) < 80) m.bindPopup(() => `<div class="pop"><b>${g.length} klientów w tym samym miejscu</b><div style="max-height:220px;overflow:auto;margin-top:6px">${g.map((c) => `<div><span class="lg-dot" style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${ownerColor(c.ownerId)}"></span> ${esc(c.name)}</div>`).join('')}</div></div>`);
+    if (map.distance(b.getSouthWest(), b.getNorthEast()) < 80) m.bindPopup(() => `<div class="pop"><b>${g.length} klientów w tym samym miejscu</b><div style="max-height:220px;overflow:auto;margin-top:6px">${g.map((c) => `<div><span class="lg-dot" style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${mapPinColor(c)}"></span> ${esc(c.name)} <small class="m">${esc(mapCatLabel(c))}</small></div>`).join('')}</div></div>`);
     else m.on('click', () => map.fitBounds(b, { padding: [40, 40], maxZoom: Math.min(z + 3, 14) }));
     S.rt.layers.clients.addLayer(m);
   });
@@ -346,7 +388,8 @@ document.addEventListener('fullscreenchange', () => setTimeout(() => S.rt.map?.i
 function popupHtml(c, inRoute) {
   const r = rtCur();
   const editable = r && r.mine && r.status !== 'done' && S.rt.edit;
-  return `<div class="pop"><b>${flag(c.group)} ${esc(c.name)}</b><br><span class="m">${esc([c.address, [c.postal, c.city].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</span>
+  const ck = mapCatOf(c);
+  return `<div class="pop"><b>${flag(c.group)} ${esc(c.name)}</b><br><span class="pop-cat ${ck === 'client' ? '' : 'y'}">${esc(mapCatLabel(c))}</span><br><span class="m">${esc([c.address, [c.postal, c.city].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</span>
     ${c.phone ? `<br><a href="tel:${esc((c.phoneCc || '') + c.phone)}">📞 ${esc(c.phoneCc || '')} ${esc(c.phone)}</a>` : ''}
     ${c.ownerId ? `<br><span class="m">opiekun: ${esc(userName(c.ownerId))}</span>` : ''}
     <div class="pop-b">
@@ -373,7 +416,7 @@ function rtSuggHtml(r) {
   if (!q) return '';
   const list = S.clients.filter((c) => !r.stops.some((s) => s.clientId === c.id) && fold(`${c.name} ${c.city || ''} ${c.address || ''}`).includes(q)).slice(0, 12);
   return list.map((c) => `<button type="button" class="rt-sg" data-rt-pick="${c.id}"><b>${esc(c.name)}</b><small class="m">${esc([c.address, c.city].filter(Boolean).join(', '))}</small></button>`).join('')
-    || '<div class="m small pad">Brak pasujących klientów</div>';
+    + `${list.length ? '' : '<div class="m small pad">Brak takiego klienta w bazie.</div>'}<button type="button" class="rt-sg rt-sg-new" data-rt-newc><b>🆕 Nowy klient: „${esc((S.rt.q || '').trim())}”</b><small class="m">dopisz do bazy i dodaj do trasy jako nowego klienta</small></button>`;
 }
 /* ---------- Panel boczny ---------- */
 /** podgląd: kogo jeszcze mam dziś odwiedzić + najbliższe zaplanowane trasy (klienci) */
@@ -451,7 +494,7 @@ function editorHtml(r) {
         <div class="rt-leg">${l.leg ? `↓ ≈ ${Math.round(l.leg.km)} km · ${fmtMin(l.leg.min)}` : i === 0 && r.start?.lat == null ? '↓ ustaw start, aby policzyć dojazd' : s.lat == null ? (s.geoPending ? '↓ ⏳ ustalanie położenia…' : '↓ brak położenia') : ''}</div>
         <div class="rt-stop">
           <span class="rt-n">${i + 1}</span>
-          <div class="grow"><b>${s.canSee ? `<button class="link" data-rt="client" data-id="${s.clientId}">${esc(s.name)}</button>` : esc(s.name)}</b>${s.notes ? ` <span class="pill blue" title="Notatki z tej trasy">📝 ${s.notes}</span>` : ''}${s.apptAt ? ` <span class="pill green" title="Umówione spotkanie z kalendarza">🤝 spotkanie ${hm(s.apptAt)}</span>` : ''}${rtLate(r, s)}<br>
+          <div class="grow"><b>${s.canSee ? `<button class="link" data-rt="client" data-id="${s.clientId}">${esc(s.name)}</button>` : esc(s.name)}</b>${s.notes ? ` <span class="pill blue" title="Notatki z tej trasy">📝 ${s.notes}</span>` : ''}${s.apptAt ? ` <span class="pill green" title="Umówione spotkanie z kalendarza">🤝 spotkanie ${hm(s.apptAt)}</span>` : ''}${s.isNew ? ' <span class="pill new-cl" title="Pierwsza wizyta u nowego klienta – widać to też na Tablicy ogólnej i w Panelu centralnym">🆕 nowy klient</span>' : ''}${rtLate(r, s)}<br>
             <small class="m">${s.address || s.city ? esc(fullAddr(s).replace(/, Polska$/, '')) : 'brak adresu'}${!hasStreet(s) ? ' · <b class="warn-t">⚠ brak ulicy – nawigacja poprowadzi do centrum miejscowości</b>' : ''}${s.lat == null ? (s.geoPending ? ' · ⏳ ustalanie położenia…' : ' · ⚠ nie znaleziono adresu') : ''}</small>
             ${s.lat == null && !s.geoPending && r.mine && S.rt.edit ? `<button class="btn sm" data-rt="place" data-id="${s.clientId}">📍 Wskaż na mapie</button>` : ''}<br>
             <small class="rt-eta">${s.status === 'done' ? `✓ odwiedzono ${s.doneAt ? hm(s.doneAt) : ''}` : s.status === 'skipped' ? 'pominięto' : s.status === 'here' ? `📍 u klienta od ${hm(s.arrivedAt)}${r.auto !== false ? ` · kolejny klient ok. <b>${hm((s.arrivedAt || 0) + s.visitMin * 60e3)}</b> (auto)` : ''}` : `przyjazd ok. <b>${hm(l.arrive)}</b> · wyjazd ok. ${hm(l.leave)}`}</small></div>
@@ -464,7 +507,7 @@ function editorHtml(r) {
           ${s.status === 'todo' || s.status === 'here' ? '<button class="btn sm ghost" data-st="skipped">Pomiń</button>' : '<button class="btn sm ghost" data-st="todo">↺ Cofnij</button>'}
           ${s.phone ? `<a class="btn sm" href="tel:${esc((s.phoneCc || '') + s.phone)}">📞</a>` : ''}
         </div>` : ''}
-        ${r.mine && S.rt.edit && s.canSee ? `<div class="rt-stop-acts"><a class="btn sm" href="${esc(navUrl(s))}" target="_blank" rel="noopener" title="${esc(fullAddr(s))}">🧭 Nawiguj</a>${!hasStreet(s) ? '<button class="btn sm" data-rt="addr">✎ Uzupełnij adres</button>' : ''}<button class="btn sm" data-rt="note">📝 Notatka</button><button class="btn sm" data-rt="task">✓ Zadanie</button></div>` : ''}
+        ${r.mine && S.rt.edit && s.canSee ? `<div class="rt-stop-acts"><a class="btn sm" href="${esc(navUrl(s))}" target="_blank" rel="noopener" title="${esc(fullAddr(s))}">🧭 Nawiguj</a>${!hasStreet(s) ? '<button class="btn sm" data-rt="addr">✎ Uzupełnij adres</button>' : ''}<button class="btn sm ${s.isNew ? 'on' : ''}" data-rt="newtog" title="Oznacz jako wizytę u nowego klienta">🆕 ${s.isNew ? 'nowy klient ✓' : 'nowy klient?'}</button><button class="btn sm" data-rt="note">📝 Notatka</button><button class="btn sm" data-rt="task">✓ Zadanie</button></div>` : ''}
       </li>`;
     }).join('') || '<li class="m pad">Dodaj klientów: kliknij pinezkę na mapie → „Dodaj do trasy”, albo wybierz z listy poniżej.</li>'}</ol>
     ${p.back ? `<div class="rt-leg">↓ powrót ≈ ${Math.round(p.back.km)} km · ${fmtMin(p.back.min)}</div>` : ''}
@@ -491,18 +534,18 @@ async function saveRoute(r, body) {
   rtReplace(fresh); drawSide(); drawMap(false);
   return fresh;
 }
-const saveStops = (r, stops) => saveRoute(r, { stops: stops.map((s) => ({ clientId: s.clientId, visitMin: s.visitMin })) });
+const saveStops = (r, stops) => saveRoute(r, { stops: stops.map((s) => ({ clientId: s.clientId, visitMin: s.visitMin, isNew: !!s.isNew })) });
 async function newRoute(clientIds = []) {
   const d = new Date(Date.now() + 864e5);
   const r = await api('/api/routes', { method: 'POST', body: { title: `Trasa ${pad(d.getDate())}.${pad(d.getMonth() + 1)}`, planDate: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, clientIds } });
   S.rt.routes.push(r); S.rt.cur = r.id; S.rt.tab = 'planned';
   return r;
 }
-async function addStops(ids) {
+async function addStops(ids, isNew = false) {
   let r = rtCur();
   if (!r || !r.mine || r.archived) r = await newRoute([]);
   const vm = S.rt.settings?.visitMin || 45;
-  const add = ids.filter((id) => !r.stops.some((s) => s.clientId === id)).map((id) => ({ clientId: id, visitMin: vm }));
+  const add = ids.filter((id) => !r.stops.some((s) => s.clientId === id)).map((id) => ({ clientId: id, visitMin: vm, isNew }));
   if (!add.length) return toast('Ten klient już jest na trasie');
   await saveStops(r, [...r.stops, ...add]);
   toast(add.length === 1 ? 'Dodano do trasy' : `Dodano do trasy: ${add.length}`);
@@ -655,6 +698,7 @@ document.addEventListener('click', async (e) => {
           rtReplace(await api(`/api/routes/${r.id}`)); S.detail.delete(stop.clientId); drawSide(); drawMap(false); startGeoPoll(); toast('Zapisano adres');
         },
       });
+      case 'newtog': await saveStops(r, r.stops.map((x) => (x === stop ? { ...x, isNew: !x.isNew } : x))); return toast(stop.isNew ? 'Zdjęto oznaczenie „nowy klient”' : 'Oznaczono: nowy klient');
       case 'note': {
         const body = await promptDialog(`Notatka · ${stop.name}`, 'Treść (zapisze się w notatkach klienta, wpisz @ aby oznaczyć osobę)', '', { multiline: true, mention: true });
         if (!body) return;
@@ -702,8 +746,33 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' || !e.target.matches?.('[data-rt-q]')) return;
   e.preventDefault(); document.querySelector('#rt-sugg [data-rt-pick]')?.click();
 });
+// nowy klient spoza bazy – wpis prosto z trasy
+function rtNewClientDialog(name) {
+  const secOf = (t) => S.cfg.sections.find((x) => x.type === t);
+  const canLead = secOf('leads') && canEditSection(secOf('leads').id); const canCl = secOf('clients') && canEditSection(secOf('clients').id);
+  if (!canLead && !canCl) return toast('Nie masz uprawnień do dodawania klientów', true);
+  modal('🆕 Nowy klient na trasę', `<label class="field"><span>Nazwa firmy / klienta</span><input name="name" value="${esc(name)}" maxlength="200" required></label>
+    <label class="field"><span>Ulica i numer</span><input name="address" placeholder="np. ul. Okólna 45"></label>
+    <div class="grid2"><label class="field"><span>Kod pocztowy</span><input name="postal" placeholder="00-000"></label><label class="field"><span>Miejscowość</span><input name="city" required></label></div>
+    <label class="field"><span>Telefon (opcjonalnie)</span><input name="phone" inputmode="tel"></label>
+    ${canLead && canCl ? `<label class="field"><span>Zapisz w bazie jako</span><select name="stage"><option value="lead">Potencjalny klient</option><option value="client">Klient</option></select></label>` : ''}
+    <label class="chk"><input type="checkbox" name="isNew" checked> <span>Oznacz na trasie jako <b>🆕 nowy klient</b> – widać to na Tablicy ogólnej i u kierownictwa w Panelu centralnym</span></label>`, {
+    submit: 'Dodaj do trasy',
+    onSubmit: async (fd) => {
+      const nm = String(fd.get('name') || '').trim(); if (!nm) throw new Error('Podaj nazwę klienta');
+      if (!String(fd.get('city') || '').trim()) throw new Error('Podaj miejscowość – bez niej trasa nie policzy dojazdu');
+      const stage = fd.get('stage') || (canLead ? 'lead' : 'client');
+      const { id } = await api('/api/clients', { method: 'POST', body: { name: nm, address: fd.get('address'), postal: fd.get('postal'), city: fd.get('city'), phone: fd.get('phone'), stage } });
+      await loadClients(true); S.rt.q = '';
+      await addStops([id], !!fd.get('isNew'));
+      drawSide(true); drawMap(false); if (typeof startGeoPoll === 'function') startGeoPoll();
+    },
+  });
+  setTimeout(() => document.querySelector('.modal input[name=city]')?.focus(), 50);
+}
 // mousedown zamiast click: wybór działa, zanim pole straci fokus
 document.addEventListener('mousedown', async (e) => {
+  if (e.target.closest('[data-rt-newc]')) { e.preventDefault(); return rtNewClientDialog((S.rt.q || '').trim()); }
   const b = e.target.closest('[data-rt-pick]'); if (!b) return;
   e.preventDefault();
   S.rt.q = '';

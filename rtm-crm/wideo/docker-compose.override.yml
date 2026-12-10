@@ -1,0 +1,19 @@
+# Ustawienia serwera wideo Polkrys / RTM (dokładane do oficjalnego docker-compose.yml).
+# - strona Jitsi (kontener „web”) dołącza do sieci „web”, w której działa wspólna brama Caddy (/opt/proxy);
+#   Caddy kieruje https://wideo.polkrys-crm.pl → wideo-web:8000
+# - wygląd i ustawienia rozmów: custom-config.js, custom-interface_config.js (bez znaków Jitsi, bez P2P i zewnętrznego STUN)
+# - tła rozmów (tla/*.jpg + tla/branding.json) są widoczne pod https://wideo.polkrys-crm.pl/static/tla/
+services:
+  web:
+    volumes:
+      - ./tla:/usr/share/jitsi-meet/static/tla:ro,z
+      - ./custom-config.js:/config/custom-config.js:ro,z
+      - ./custom-interface_config.js:/config/custom-interface_config.js:ro,z
+    networks:
+      meet.jitsi:
+      web:
+        aliases:
+          - wideo-web
+networks:
+  web:
+    external: true

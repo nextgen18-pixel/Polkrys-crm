@@ -394,11 +394,34 @@ app.post('/api/register', wrap((req, res) => {
   if (db.prepare('SELECT 1 FROM users WHERE login=?').get(login.trim())) throw new HttpError(400, 'Taki login już istnieje – wybierz inny');
   const r = db.prepare("INSERT INTO users (login,name,password_hash,is_admin,role,status,email,created_at) VALUES (?,?,?,0,'sales','pending',?,?)")
     .run(login.trim(), str(name, 100).trim(), bcrypt.hashSync(password, 10), str(email, 200).trim(), now());
-  db.prepare("SELECT id FROM users WHERE (is_admin=1 OR role='admin') AND status<>'pending'").all().forEach((ad) => notifyUser(ad.id, {
+  regAdmins().forEach((ad) => notifyUser(ad.id, {
     title: '👤 Prośba o nowe konto', body: `${str(name, 100).trim()} (${login.trim()}) chce założyć konto w CRM. Zatwierdź w Administracja → Użytkownicy.`, url: '/?section=__admin', tag: `reg-${r.lastInsertRowid}`,
   }).catch(() => {}));
   res.json({ ok: true });
 }));
+
+/* ---------- prośby o nowe konto: administratorzy CRM-u (bez kont technicznych panelu) + przypomnienia ---------- */
+function regAdmins() { return db.prepare("SELECT id FROM users WHERE (is_admin=1 OR role='admin') AND status<>'pending' AND COALESCE(is_hub,0)=0").all(); }
+app.get('/api/pending-users', auth, (req, res) => {
+  if (!req.user.is_admin && req.user.role !== 'admin') return res.json([]);
+  res.json(db.prepare("SELECT id, name, login, email, created_at FROM users WHERE status='pending' ORDER BY created_at").all()
+    .map((u) => ({ id: u.id, name: u.name, login: u.login, email: u.email, createdAt: u.created_at })));
+});
+const REG_EVERY_H = Number(process.env.REG_REMIND_HOURS) || 3; // co ile godzin przypominać o czekającej prośbie
+function regRemind() {
+  const h = Number(new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+  if (h < 8 || h >= 20) return; // bez przypomnień w nocy
+  const list = db.prepare("SELECT id, name, login, created_at FROM users WHERE status='pending' AND created_at<? ORDER BY created_at").all(now() - REG_EVERY_H * 3600e3);
+  if (!list.length) return;
+  const last = Number(db.prepare("SELECT json FROM app_settings WHERE key='reg_reminded_at'").get()?.json || 0);
+  if (now() - last < REG_EVERY_H * 3600e3) return;
+  db.prepare("INSERT INTO app_settings (key,json) VALUES ('reg_reminded_at',?) ON CONFLICT(key) DO UPDATE SET json=excluded.json").run(String(now()));
+  const who = list.slice(0, 3).map((u) => u.name).join(', ') + (list.length > 3 ? ` i ${list.length - 3} inne` : '');
+  regAdmins().forEach((ad) => notifyUser(ad.id, {
+    title: `⏳ Prośba o konto czeka (${list.length})`, body: `${who} – nadal czeka na zatwierdzenie. Kliknij, żeby zatwierdzić albo odrzucić.`, url: '/?section=__admin', tag: 'reg-remind',
+  }).catch(() => {}));
+}
+setInterval(() => { try { regRemind(); } catch (e) { console.error('regRemind', e.message); } }, 10 * 60e3);
 
 app.post('/api/logout', (req, res) => {
   const token = req.cookies[COOKIE];
@@ -429,9 +452,9 @@ app.post('/api/me/password', auth, wrap((req, res) => {
 
 /* ----- Użytkownicy (admin) ----- */
 app.get('/api/users', auth, admin, (req, res) => {
-  res.json(db.prepare("SELECT id,login,name,is_admin,role,created_at,totp_enabled,locked_until,perms,parent_id,status,email FROM users ORDER BY status='pending' DESC, name").all()
+  res.json(db.prepare("SELECT id,login,name,is_admin,role,created_at,totp_enabled,locked_until,perms,parent_id,status,email,hide_team,is_hub FROM users ORDER BY status='pending' DESC, name").all()
     .map((u) => { let p = null; try { p = JSON.parse(u.perms || 'null'); } catch { /* brak */ }
-      return { ...publicUser(u), status: u.status, email: u.email, parentId: u.parent_id || null, members: db.prepare('SELECT COUNT(*) n FROM users WHERE parent_id=?').get(u.id).n, createdAt: u.created_at, totp: !!u.totp_enabled, locked: u.locked_until > now(), custom: !!p, clientsScope: p?.clientsScope || '', clientsOf: p?.clientsOf || [] }; }));
+      return { ...publicUser(u), status: u.status, email: u.email, hideTeam: !!u.hide_team, hub: !!u.is_hub, parentId: u.parent_id || null, members: db.prepare('SELECT COUNT(*) n FROM users WHERE parent_id=?').get(u.id).n, createdAt: u.created_at, totp: !!u.totp_enabled, locked: u.locked_until > now(), custom: !!p, clientsScope: p?.clientsScope || '', clientsOf: p?.clientsOf || [] }; }));
 });
 app.post('/api/users', auth, admin, wrap((req, res) => {
   const { name, login, password } = req.body || {};
@@ -446,6 +469,7 @@ app.post('/api/users', auth, admin, wrap((req, res) => {
 }));
 app.patch('/api/users/:id', auth, admin, wrap((req, res) => {
   const id = Number(req.params.id);
+  if (db.prepare('SELECT is_hub FROM users WHERE id=?').get(id)?.is_hub) throw new HttpError(400, 'To konto techniczne Panelu centralnego – nie da się go zmienić ani usunąć');
   const b = req.body || {};
   if (b.status === 'active') {
     const u = db.prepare('SELECT * FROM users WHERE id=?').get(id);
@@ -459,6 +483,7 @@ app.patch('/api/users/:id', auth, admin, wrap((req, res) => {
     db.prepare('UPDATE users SET role=?, is_admin=? WHERE id=?').run(b.role, b.role === 'admin' ? 1 : 0, id);
   }
   if (typeof b.name === 'string' && b.name.trim()) db.prepare('UPDATE users SET name=? WHERE id=?').run(str(b.name, 100).trim(), id);
+  if (typeof b.hideTeam === 'boolean') db.prepare('UPDATE users SET hide_team=? WHERE id=?').run(b.hideTeam ? 1 : 0, id);
   res.json({ ok: true });
 }));
 app.put('/api/admin/register', auth, admin, wrap((req, res) => {
@@ -466,6 +491,8 @@ app.put('/api/admin/register', auth, admin, wrap((req, res) => {
   res.json({ ok: true });
 }));
 app.post('/api/users/:id/password', auth, admin, wrap((req, res) => {
+  const id = Number(req.params.id);
+  if (db.prepare('SELECT is_hub FROM users WHERE id=?').get(id)?.is_hub) throw new HttpError(400, 'To konto techniczne Panelu centralnego – nie da się go zmienić ani usunąć');
   const { password } = req.body || {};
   if (str(password).length < 8) throw new HttpError(400, 'Hasło musi mieć min. 8 znaków');
   db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(bcrypt.hashSync(password, 10), Number(req.params.id));
@@ -474,6 +501,7 @@ app.post('/api/users/:id/password', auth, admin, wrap((req, res) => {
 }));
 app.delete('/api/users/:id', auth, admin, wrap((req, res) => {
   const id = Number(req.params.id);
+  if (db.prepare('SELECT is_hub FROM users WHERE id=?').get(id)?.is_hub) throw new HttpError(400, 'To konto techniczne Panelu centralnego – nie da się go zmienić ani usunąć');
   if (id === req.user.id) throw new HttpError(400, 'Nie możesz usunąć samego siebie');
   // klienci firmy zostają: przechodzą do administratora, który usuwa konto
   db.prepare('UPDATE clients SET owner_id=? WHERE owner_id=?').run(req.user.id, id);
@@ -523,9 +551,13 @@ require('./excel')({ app, db, auth, wrap, HttpError, now, requireRole, getSettin
 const lists = require('./lists')({ app, db, auth, wrap, HttpError, now, requireRole, gcal, notifyUser, getCore: () => core, getHub: () => hubApi });
 core.lateMigrate();
 
+require('./video')({ app, auth, wrap, HttpError, prefix: 'pk', idPrefix: 'pk-' });
 require('./board')({ app, db, auth, wrap, HttpError, now, notifyUser, getCore: () => core, getHub: () => hubApi });
-hubApi = require('./hub')({ app, db, auth, wrap, HttpError, now, notifyUser, getCore: () => core, hubMw });
-require('./routes')({ app, db, auth, wrap, HttpError, now, getCore: () => core });
+let projApi = null;
+let routesApi = null;
+hubApi = require('./hub')({ app, db, auth, wrap, HttpError, now, notifyUser, getCore: () => core, hubMw, getProj: () => projApi, getRoutes: () => routesApi, getLists: () => lists });
+projApi = require('./projects')({ app, db, auth, wrap, HttpError, now, notifyUser, getUpload: () => upload.array('files', 10), UPLOAD_DIR, MAX_UPLOAD_MB });
+routesApi = require('./routes')({ app, db, auth, wrap, HttpError, now, getCore: () => core });
 core.regions = require('./regions')({ app, db, auth, wrap, HttpError, now, getCore: () => core });
 require('./offers')({ app, db, auth, wrap, HttpError, now, getCore: () => core, UPLOAD_DIR });
 require('./calc')({ app, db, auth, wrap, HttpError, now, getCore: () => core });
@@ -549,7 +581,7 @@ app.get('/api/ws/:ownerId', auth, wrap((req, res) => {
   res.json({
     role,
     settings: getSettings(ownerId),
-    lists: lists.loadLists(ownerId),
+    lists: lists.loadLists(ownerId, req),
     clients: clients.map((c) => ({
       ...c,
       checklist: items.get(c.id).map((i) => ({ ...i, done: !!i.done })),
@@ -829,6 +861,12 @@ app.get('/api/push/status', auth, (req, res) => {
 }
 let sseNotify = null; // ustawiane przez moduł czatu: wysyła powiadomienie do otwartych okien CRM
 async function notifyUser(userId, payload, _fan = true) {
+  // konto Panelu centralnego: powiadomienie trafia do skrzynki, z której odbiera je panel (czat panel czyta osobno)
+  const hu = db.prepare('SELECT is_hub FROM users WHERE id=?').get(userId);
+  if (hu?.is_hub) {
+    if (!/^chat/.test(payload.tag || '')) db.prepare('INSERT INTO hub_inbox (user_id,title,body,url,at) VALUES (?,?,?,?,?)').run(userId, String(payload.title || '').slice(0, 200), String(payload.body || '').slice(0, 500), String(payload.url || '').slice(0, 300), now());
+    return 0;
+  }
   // konto wspólne (np. BOK): powiadomienie trafia też do każdej osoby pracującej na tym koncie
   if (_fan) {
     const mem = db.prepare('SELECT id FROM users WHERE parent_id=?').all(userId).map((x) => x.id);
@@ -884,6 +922,7 @@ async function tick() {
 setInterval(tick, 20e3);
 
 /* ----- Czat i status online ----- */
+require('./mail')({ app, db, auth, wrap, HttpError, now, notifyUser, upload, UPLOAD_DIR });
 sseNotify = require('./chat')({ app, db, auth, wrap, HttpError, now, notifyUser, upload, UPLOAD_DIR, MAX_UPLOAD_MB }).notifyOpen;
 
 /* ----- Frontend (PWA) ----- */

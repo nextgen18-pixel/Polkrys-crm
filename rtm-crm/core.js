@@ -18,8 +18,8 @@ const BUILTIN_ROLES = [
   { key: 'bok', name: 'BOK', builtin: true, base: 'bok' },
   { key: 'boss', name: 'Prezes', builtin: true, base: 'boss' },
 ];
-const SECTION_TYPES = ['dashboard', 'team', 'clients', 'leads', 'clientlist', 'calendar', 'tasks', 'board', 'pubboard', 'routes', 'complaints', 'files', 'chat'];
-const FULL_BY_DEFAULT = ['dashboard', 'chat', 'board', 'pubboard', 'routes'];
+const SECTION_TYPES = ['dashboard', 'team', 'clients', 'leads', 'clientlist', 'calendar', 'tasks', 'projects', 'board', 'pubboard', 'routes', 'complaints', 'files', 'chat'];
+const FULL_BY_DEFAULT = ['dashboard', 'chat', 'board', 'pubboard', 'projects', 'routes'];
 const FEATURES = ['export', 'deleteClients', 'changeOwner', 'import', 'addNotes'];
 const DEFAULT_SECTIONS = [
   { id: 'dashboard', type: 'dashboard', name: 'Pulpit', icon: '▦' },
@@ -29,6 +29,7 @@ const DEFAULT_SECTIONS = [
   { id: 'de', type: 'clientlist', name: 'Klienci – Niemcy', icon: '🇩🇪', filter: { country: 'DE' } },
   { id: 'calendar', type: 'calendar', name: 'Kalendarz', icon: '▤' },
   { id: 'tasks', type: 'tasks', name: 'Zadania', icon: '✓' },
+  { id: 'projects', type: 'projects', name: 'Projekty', icon: '🚩' },
   { id: 'pubboard', type: 'pubboard', name: 'Tablica ogólna', icon: '📌' },
   { id: 'myboard', type: 'board', name: 'Moja tablica', icon: '▥' },
   { id: 'routes', type: 'routes', name: 'Trasy', icon: '🚗' },
@@ -99,12 +100,16 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
     CREATE TABLE IF NOT EXISTS file_access (
       file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE, user_id INTEGER, role TEXT);
     CREATE INDEX IF NOT EXISTS idx_file_access ON file_access(file_id);
+    CREATE TABLE IF NOT EXISTS file_inbox (
+      file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE, user_id INTEGER NOT NULL, shared_by INTEGER,
+      shared_at INTEGER NOT NULL, seen_at INTEGER, hidden INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (file_id, user_id));
   `);
   const addCol = (table, name, def) => {
     const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
     if (!cols.includes(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${def}`);
   };
   addCol('users', 'role', "TEXT NOT NULL DEFAULT ''");
+  addCol('files', 'origin', "TEXT NOT NULL DEFAULT ''"); // np. „od Dawid Nowak” – kopia pliku udostępnionego
   addCol('users', 'perms', 'TEXT');
   addCol('users', 'status', "TEXT NOT NULL DEFAULT 'active'"); // active | pending (czeka na zatwierdzenie)
   addCol('users', 'email', "TEXT NOT NULL DEFAULT ''"); // indywidualne uprawnienia (JSON) – nadpisują ustawienia roli
@@ -178,6 +183,17 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
     setSetting('sections_v5', true);
   }
 
+  // sekcja Projekty dopisywana raz do zapisanej konfiguracji menu (za Zadaniami)
+  if (!getSetting('sections_v6', false)) {
+    const cur = getSetting('sections', null);
+    if (cur && !cur.some((c) => c.type === 'projects')) {
+      const i = cur.findIndex((c) => c.type === 'tasks');
+      cur.splice(i >= 0 ? i + 1 : cur.length, 0, DEFAULT_SECTIONS.find((d) => d.id === 'projects'));
+      setSetting('sections', cur);
+    }
+    setSetting('sections_v6', true);
+  }
+
   // jednorazowe przeniesienie: notatka tekstowa klienta → wpis w historii notatek
   if (!getSetting('migrated_v2', false)) {
     db.transaction(() => {
@@ -197,6 +213,17 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
     return [...BUILTIN_ROLES.map((r) => ({ ...r, name: names[r.key] || r.name })), ...custom.map((r) => ({ key: r.key, name: r.name, base: r.base || 'sales', builtin: false }))];
   }
   const roleKeys = () => rolesList().map((r) => r.key);
+  // jednorazowo: rola „Dyrektor handlowy” z takimi samymi uprawnieniami jak Prezes (admin może ją potem zmienić)
+  if (!getSetting('role_director_v1', false)) {
+    const custom = getSetting('custom_roles', []);
+    if (!custom.some((x) => x.key === 'director' || /^dyrektor handlowy$/i.test(x.name))) {
+      custom.push({ key: 'director', name: 'Dyrektor handlowy', base: 'boss' });
+      setSetting('custom_roles', custom);
+      const perms = getSetting('perms', {});
+      if (perms.boss) { perms.director = JSON.parse(JSON.stringify(perms.boss)); setSetting('perms', perms); }
+    }
+    setSetting('role_director_v1', true);
+  }
   // Prywatność klientów (jednorazowo): każdy widzi tylko swoich klientów (opiekun / opiekun BOK);
   // wszystkich widzą wyłącznie Administrator i Prezes. Później administrator może to zmienić w Uprawnieniach.
   if (!getSetting('privacy_v1', false)) {
@@ -342,13 +369,13 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
   app.get('/api/config', auth, (req, res) => {
     const cfg = getConfig();
     const u = req.user;
-    const users = db.prepare("SELECT id, name, login, role, is_admin, parent_id FROM users WHERE status<>'pending' ORDER BY name").all()
-      .map((x) => ({ id: x.id, name: x.name, login: x.login, role: roleOf(x), parentId: x.parent_id || null }));
+    const users = db.prepare("SELECT id, name, login, role, is_admin, parent_id, COALESCE(is_hub,0) is_hub FROM users WHERE status<>'pending' ORDER BY name").all()
+      .map((x) => ({ id: x.id, name: x.is_hub ? `${x.name} (Panel centralny)` : x.name, login: x.login, role: roleOf(x), parentId: x.parent_id || null, ...(x.is_hub ? { hub: true } : {}) }));
     const sections = personalMenu(u, cfg.sections.map((s) => ({ ...s, level: sectionLevel(u, s.id) })).filter((s) => s.level !== 'none'));
     const builtinColumns = cfg.builtinColumns.filter((c) => columnLevel(u, c.key) !== 'none');
     const columns = cfg.columns.map((c) => ({ ...c, level: columnLevel(u, c.key) })).filter((c) => c.level !== 'none');
     res.json({
-      me: { id: u.id, name: u.name, login: u.login, role: roleOf(u), isAdmin: isAdmin(u), mineFirst: getSetting(`mine_first_${u.id}`, roleOf(u) !== 'bok'), theme: getSetting(`ui_theme_${u.id}`, null)?.t || null },
+      me: { id: u.id, name: u.name, login: u.login, role: roleOf(u), isAdmin: isAdmin(u), mineFirst: getSetting(`mine_first_${u.id}`, roleOf(u) !== 'bok'), theme: getSetting(`ui_theme_${u.id}`, null)?.t || null, pendingUsers: isAdmin(u) ? db.prepare("SELECT COUNT(*) n FROM users WHERE status='pending'").get().n : 0 },
       roles: cfg.roles, sections, groups: cfg.groups, categories: cfg.categories, columns, builtinColumns, statuses: cfg.statuses, colors: cfg.colors,
       features: Object.fromEntries(FEATURES.map((f) => [f, feature(u, f)])),
       hiddenSections: sections.hiddenSecs || [],
@@ -595,8 +622,11 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
   function mentionedUsers(text) {
     const t = String(text || '').toLowerCase();
     if (!t.includes('@')) return [];
-    return db.prepare('SELECT id, name, login FROM users').all()
-      .filter((u) => new RegExp(`@(${[u.login, u.name].map((x) => x.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}\\d])`, 'u').test(t));
+    // konto panelu (to samo imię co np. konto handlowca) oznacza się jako „@Imię Nazwisko (Panel centralny)” albo loginem
+    const PC = ' (panel centralny)';
+    const rx = (x) => x.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return db.prepare('SELECT id, name, login, COALESCE(is_hub,0) is_hub FROM users').all()
+      .filter((u) => new RegExp(`@(${(u.is_hub ? [u.login, u.name + PC] : [u.login, u.name]).map(rx).join('|')})(?![\\p{L}\\d]${u.is_hub ? '' : '| \\(panel centralny\\)'})`, 'u').test(t));
   }
   /** Powiadamia oznaczone osoby; zwraca ich id */
   function notifyMentions(text, author, { where, url, tag }, skip = []) {
@@ -619,7 +649,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
         (SELECT COUNT(*) FROM checklist_items i WHERE i.client_id=c.id AND i.done=1) AS tasks_done,
         (SELECT COUNT(*) FROM checklist_items i WHERE i.client_id=c.id AND i.done=0 AND i.due_at IS NOT NULL AND i.due_at<@t) AS od_tasks,
         (SELECT COUNT(*) FROM reminders r WHERE r.client_id=c.id AND r.done=0 AND r.remind_at<@t) AS od_rems,
-        (SELECT COUNT(*) FROM list_items li JOIN lists l ON l.id=li.list_id WHERE (li.client_id=c.id OR (l.kind='goals' AND l.client_id=c.id)) AND li.done=0 AND li.due_at IS NOT NULL AND li.due_at<@t) AS od_list,
+        (SELECT COUNT(*) FROM list_items li JOIN lists l ON l.id=li.list_id WHERE ((li.client_id=c.id AND (l.kind<>'todo' OR l.owner_id=@uid)) OR (l.kind='goals' AND l.client_id=c.id)) AND li.done=0 AND li.due_at IS NOT NULL AND li.due_at<@t) AS od_list, -- cudze prywatne zadania się nie liczą
         (SELECT COUNT(*) FROM lists m WHERE m.kind='meeting' AND m.client_id=c.id AND m.meeting_at + m.duration_min*60000 < @t
             AND TRIM(m.note)='' AND NOT EXISTS (SELECT 1 FROM list_items x WHERE x.list_id=m.id AND x.done=1)) AS od_meet,
         (SELECT COUNT(*) FROM complaints k WHERE k.client_id=c.id AND k.status<>'closed') AS open_compl,
@@ -632,7 +662,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
             UNION ALL SELECT MAX(m.meeting_at) FROM lists m WHERE m.kind='meeting' AND m.client_id=c.id AND m.meeting_at<@t
             UNION ALL SELECT MAX(i.done_at) FROM checklist_items i WHERE i.client_id=c.id)) AS last_contact
       FROM clients c WHERE ${v.sql} ${extraWhere ? 'AND ' + extraWhere : ''} ORDER BY c.name COLLATE NOCASE`)
-      .all({ t }, ...v.params, ...extraParams);
+      .all({ t, uid: u.id }, ...v.params, ...extraParams);
     const ids = rows.map((r) => r.id);
     const lastNotes = new Map();
     const kinds = visibleNoteKinds(u);
@@ -1004,16 +1034,21 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
   }));
 
   /* ======================= Pliki (biblioteka z kontrolą dostępu) ======================= */
+  // Pliki prywatne („Tylko ja”) i udostępnione wybranym osobom widzą wyłącznie autor i te osoby – także administrator ich nie widzi.
   function canSeeFile(u, f) {
-    if (isAdmin(u) || f.uploaded_by === u.id || f.visibility === 'all') return true;
+    if (f.uploaded_by === u.id || f.visibility === 'all') return true;
     if (f.visibility === 'custom') {
       return !!db.prepare('SELECT 1 FROM file_access WHERE file_id=? AND (user_id=? OR role=?)').get(f.id, u.id, roleOf(u));
     }
     return false;
   }
-  function fileShape(f, users) {
+  function fileShape(f, users, me) {
     const acc = db.prepare('SELECT user_id, role FROM file_access WHERE file_id=?').all(f.id);
+    const ib = me && f.uploaded_by !== me.id ? db.prepare('SELECT * FROM file_inbox WHERE file_id=? AND user_id=?').get(f.id, me.id) : null;
     return {
+      origin: f.origin || '', mine: !!me && f.uploaded_by === me.id,
+      sharedBy: ib ? users.get(ib.shared_by)?.name || '' : '', sharedById: ib?.shared_by || null, sharedAt: ib?.shared_at || null,
+      isNew: !!ib && !ib.seen_at, hidden: !!ib?.hidden,
       id: f.id, filename: f.filename, mime: f.mime, size: f.size, description: f.description, visibility: f.visibility,
       users: acc.filter((a) => a.user_id).map((a) => a.user_id), roles: acc.filter((a) => a.role).map((a) => a.role),
       uploadedBy: users.get(f.uploaded_by)?.name || '', uploadedById: f.uploaded_by, clientId: f.client_id,
@@ -1028,10 +1063,25 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
     (roles || []).filter((r) => roleKeys().includes(r)).forEach((r) => ins.run(fileId, null, r));
   }
   const arr = (v) => (Array.isArray(v) ? v : typeof v === 'string' && v ? v.split(',') : []);
+  /** „Udostępnione mi”: wpis w skrzynce odbiorcy (świeży, dopóki go nie otworzy) + powiadomienie */
+  function shareInbox(fileIds, targets, by, names) {
+    const up = db.prepare(`INSERT INTO file_inbox (file_id,user_id,shared_by,shared_at,seen_at,hidden) VALUES (?,?,?,?,NULL,0)
+      ON CONFLICT(file_id,user_id) DO UPDATE SET shared_by=excluded.shared_by, shared_at=excluded.shared_at, seen_at=NULL, hidden=0`);
+    const t = new Set([...targets].map(Number).filter(Boolean)); t.delete(by.id);
+    fileIds.forEach((fid) => t.forEach((uid) => up.run(fid, uid, by.id, now())));
+    t.forEach((uid) => notifyUser(uid, { title: `▣ ${by.name} udostępnia Ci ${fileIds.length > 1 ? `pliki (${fileIds.length})` : 'plik'}`, body: names.join(', ').slice(0, 200), url: '/?section=files', tag: 'files' }).catch(() => {}));
+  }
+  const roleUsers = (roles) => (roles.length ? db.prepare(`SELECT id FROM users WHERE role IN (${roles.map(() => '?').join(',')})`).all(...roles).map((x) => x.id) : []);
+  const seenFile = (fid, uid) => db.prepare('UPDATE file_inbox SET seen_at=? WHERE file_id=? AND user_id=? AND seen_at IS NULL').run(now(), fid, uid);
   app.get('/api/files', auth, wrap((req, res) => {
     requireSection(req.user, 'files', false);
     const users = userMap();
-    res.json(db.prepare('SELECT * FROM files ORDER BY id DESC').all().filter((f) => canSeeFile(req.user, f)).map((f) => fileShape(f, users)));
+    const all = req.query.hidden === '1';
+    res.json(db.prepare('SELECT * FROM files ORDER BY id DESC').all().filter((f) => canSeeFile(req.user, f)).map((f) => fileShape(f, users, req.user)).filter((f) => all || !f.hidden));
+  }));
+  app.get('/api/files/unseen', auth, wrap((req, res) => {
+    const n = db.prepare('SELECT i.file_id, f.* FROM file_inbox i JOIN files f ON f.id=i.file_id WHERE i.user_id=? AND i.seen_at IS NULL AND i.hidden=0').all(req.user.id).filter((f) => canSeeFile(req.user, f)).length;
+    res.json({ count: n });
   }));
   app.post('/api/files', auth, wrap(async (req, res) => {
     requireSection(req.user, 'files', true);
@@ -1050,14 +1100,8 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
       ids.push(Number(r.lastInsertRowid));
       saveAccess(Number(r.lastInsertRowid), visibility, users, roles);
     });
-    // powiadom osoby, którym udostępniono plik
-    const targets = new Set();
-    if (visibility === 'custom') {
-      users.map(Number).forEach((x) => targets.add(x));
-      if (roles.length) db.prepare(`SELECT id FROM users WHERE role IN (${roles.map(() => '?').join(',')})`).all(...roles).forEach((x) => targets.add(x.id));
-    }
-    targets.delete(req.user.id);
-    targets.forEach((uid) => notifyUser(uid, { title: '▣ Udostępniono Ci plik', body: `${req.user.name}: ${(req.files || []).map(fileName).join(', ')}`, url: '/?section=files', tag: 'files' }).catch(() => {}));
+    // osoby, którym udostępniono plik: trafia do ich „Udostępnione mi” (świeży) + powiadomienie
+    if (visibility === 'custom') shareInbox(ids, [...users, ...roleUsers(roles)], req.user, (req.files || []).map(fileName));
     res.json({ ok: true, ids });
   }));
   const fileOr404 = (id, req) => {
@@ -1065,15 +1109,60 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
     if (!f || !canSeeFile(req.user, f)) throw new HttpError(404, 'Nie znaleziono pliku');
     return f;
   };
-  app.get('/api/files/:id', auth, wrap((req, res) => sendFile(res, req, fileOr404(req.params.id, req))));
-  app.get('/api/files/:id/preview', auth, wrap(async (req, res) => res.json(await require('./preview').preview(UPLOAD_DIR, fileOr404(req.params.id, req)))));
+  app.get('/api/files/:id', auth, wrap((req, res) => { const f = fileOr404(req.params.id, req); if (req.query.thumb !== '1') seenFile(f.id, req.user.id); sendFile(res, req, f); }));
+  app.get('/api/files/:id/preview', auth, wrap(async (req, res) => { const f = fileOr404(req.params.id, req); seenFile(f.id, req.user.id); res.json(await require('./preview').preview(UPLOAD_DIR, f)); }));
+  app.post('/api/files/:id/seen', auth, wrap((req, res) => { seenFile(fileOr404(req.params.id, req).id, req.user.id); res.json({ ok: true }); }));
+  // odbiorca chowa plik z „Udostępnione mi” (autor nadal go ma)
+  app.post('/api/files/:id/hide', auth, wrap((req, res) => {
+    const f = fileOr404(req.params.id, req);
+    db.prepare(`INSERT INTO file_inbox (file_id,user_id,shared_by,shared_at,seen_at,hidden) VALUES (?,?,?,?,?,1)
+      ON CONFLICT(file_id,user_id) DO UPDATE SET hidden=1, seen_at=COALESCE(seen_at,excluded.seen_at)`).run(f.id, req.user.id, f.uploaded_by, now(), now());
+    res.json({ ok: true });
+  }));
+  // „Zapisz u siebie”: własna kopia pliku (prywatna albo dla wszystkich), oryginał znika z „Udostępnione mi”
+  app.post('/api/files/:id/copy', auth, wrap((req, res) => {
+    requireSection(req.user, 'files', true);
+    const f = fileOr404(req.params.id, req);
+    const b = req.body || {};
+    const vis = b.visibility === 'all' ? 'all' : 'me';
+    const ib = db.prepare('SELECT shared_by FROM file_inbox WHERE file_id=? AND user_id=?').get(f.id, req.user.id);
+    const fromName = db.prepare('SELECT name FROM users WHERE id=?').get(ib?.shared_by || f.uploaded_by)?.name || '';
+    const stored = require('crypto').randomBytes(16).toString('hex');
+    fs.copyFileSync(path.join(UPLOAD_DIR, f.stored_name), path.join(UPLOAD_DIR, stored));
+    const origin = f.uploaded_by === req.user.id ? f.origin : (fromName ? `od ${fromName}` : f.origin);
+    const r = db.prepare('INSERT INTO files (filename,stored_name,mime,size,uploaded_by,client_id,description,visibility,created_at,origin) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .run(f.filename, stored, f.mime, f.size, req.user.id, f.client_id, f.description, vis, now(), str(origin, 120));
+    if (f.uploaded_by !== req.user.id) db.prepare(`INSERT INTO file_inbox (file_id,user_id,shared_by,shared_at,seen_at,hidden) VALUES (?,?,?,?,?,1)
+      ON CONFLICT(file_id,user_id) DO UPDATE SET hidden=1, seen_at=COALESCE(seen_at,excluded.seen_at)`).run(f.id, req.user.id, f.uploaded_by, now(), now());
+    res.json({ ok: true, id: Number(r.lastInsertRowid) });
+  }));
+  // „Udostępnij”: dopisuje osoby do pliku (autor albo administrator przy pliku dla wszystkich)
+  app.post('/api/files/:id/share', auth, wrap((req, res) => {
+    const f = fileOr404(req.params.id, req);
+    if (f.uploaded_by !== req.user.id && !(isAdmin(req.user) && f.visibility === 'all')) throw new HttpError(403, 'Udostępnić może osoba, która dodała plik. Zapisz plik u siebie i udostępnij swoją kopię.');
+    const users = arr(req.body?.users).map(Number).filter((x) => x && x !== req.user.id && db.prepare("SELECT 1 FROM users WHERE id=? AND status<>'pending'").get(x));
+    if (!users.length) throw new HttpError(400, 'Wybierz osoby');
+    if (f.visibility === 'me') db.prepare("UPDATE files SET visibility='custom' WHERE id=?").run(f.id);
+    if (f.visibility !== 'all') {
+      const ins = db.prepare('INSERT INTO file_access (file_id,user_id,role) VALUES (?,?,NULL)');
+      users.forEach((u) => { if (!db.prepare('SELECT 1 FROM file_access WHERE file_id=? AND user_id=?').get(f.id, u)) ins.run(f.id, u); });
+    }
+    shareInbox([f.id], users, req.user, [f.filename]);
+    res.json({ ok: true });
+  }));
   app.patch('/api/files/:id', auth, wrap((req, res) => {
     const f = fileOr404(req.params.id, req);
     if (!isAdmin(req.user) && f.uploaded_by !== req.user.id) throw new HttpError(403, 'Zmieniać dostęp może tylko osoba, która wysłała plik');
     const b = req.body || {};
     if (['me', 'all', 'custom'].includes(b.visibility)) {
+      const before = new Set([...db.prepare('SELECT user_id FROM file_access WHERE file_id=? AND user_id IS NOT NULL').all(f.id).map((x) => x.user_id),
+        ...roleUsers(db.prepare('SELECT role FROM file_access WHERE file_id=? AND role IS NOT NULL').all(f.id).map((x) => x.role))]);
       db.prepare('UPDATE files SET visibility=? WHERE id=?').run(b.visibility, f.id);
       saveAccess(f.id, b.visibility, arr(b.users), arr(b.roles));
+      if (b.visibility === 'custom') {
+        const added = [...arr(b.users).map(Number), ...roleUsers(arr(b.roles))].filter((x) => !before.has(x));
+        if (added.length) shareInbox([f.id], added, req.user, [f.filename]);
+      }
     }
     if (typeof b.description === 'string') db.prepare('UPDATE files SET description=? WHERE id=?').run(str(b.description, 500), f.id);
     res.json({ ok: true });
@@ -1092,6 +1181,8 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
    * opts: { from, to, mine, owner, bok, includeOverdue }
    */
   function collectEvents(u, opts) {
+    // administrator to zwykły użytkownik CRM w kalendarzu i na pulpicie – widzi tylko swoje sprawy (nie kalendarze wszystkich)
+    if (isAdmin(u)) opts = { ...opts, mine: true, owner: '', bok: '' };
     const v = visibleWhere(u);
     const t = now();
     const cf = [];
@@ -1121,16 +1212,16 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
     // spotkania, na które ktoś został zaproszony (i nie odrzucił)
     const invited = (uid) => `m.id IN (SELECT meeting_id FROM meeting_attendees WHERE user_id=${Number(uid)} AND status<>'declined')`;
     const meetClient = opts.owner
-      ? `(m.client_id IN (SELECT c.id FROM clients c WHERE ${cw})${team ? ` OR m.owner_id=${Number(opts.owner)} OR ${invited(opts.owner)}` : ''})`
+      ? `(m.client_id IN (SELECT c.id FROM clients c WHERE ${cw})${team ? ` OR (m.owner_id=${Number(opts.owner)} AND (COALESCE(m.is_event,0)=0 OR m.owner_id=${Number(u.id)})) OR ${invited(opts.owner)}` : ''})`
       : opts.bok ? `m.client_id IN (SELECT c.id FROM clients c WHERE ${cw})`
-        : `(m.client_id IN (SELECT c.id FROM clients c WHERE ${cw}) OR m.owner_id=${Number(u.id)} OR ${invited(u.id)}${team && !opts.mine ? ' OR m.client_id IS NULL' : ''})`;
+        : `(m.client_id IN (SELECT c.id FROM clients c WHERE ${cw}) OR m.owner_id=${Number(u.id)} OR ${invited(u.id)}${team && !opts.mine ? ' OR (m.client_id IS NULL AND COALESCE(m.is_event,0)=0)' : ''})`;
     db.prepare(`SELECT m.*, c.name AS client_name, c.city, (SELECT COUNT(*) FROM meeting_attendees x WHERE x.meeting_id=m.id AND x.status<>'declined') AS att_n FROM lists m LEFT JOIN clients c ON c.id=m.client_id
       WHERE m.kind='meeting' AND ${meetClient} AND ${between('m.meeting_at')}`).all(...cps)
-      .forEach((m) => ret('meeting', { id: m.id, title: m.title, at: m.meeting_at, end: m.meeting_at + (m.duration_min || 60) * 60e3, clientId: m.client_id, clientName: m.client_name || '', location: m.location || m.city || '', ownerId: m.owner_id, shared: m.att_n > 0, invited: m.owner_id !== u.id && !!db.prepare('SELECT 1 FROM meeting_attendees WHERE meeting_id=? AND user_id=?').get(m.id, u.id) }));
+      .forEach((m) => ret('meeting', { id: m.id, title: m.title, isEvent: !!m.is_event, at: m.meeting_at, end: m.meeting_at + (m.duration_min || 60) * 60e3, clientId: m.client_id, clientName: m.client_name || '', location: m.location || m.city || '', ownerId: m.owner_id, shared: m.att_n > 0, invited: m.owner_id !== u.id && !!db.prepare('SELECT 1 FROM meeting_attendees WHERE meeting_id=? AND user_id=?').get(m.id, u.id), ...(m.video_room ? { video: true, videoRoom: m.video_room } : {}), myStatus: m.owner_id === u.id ? null : (db.prepare('SELECT status FROM meeting_attendees WHERE meeting_id=? AND user_id=?').get(m.id, u.id)?.status || null) }));
     // spotkania minione bez notatki (zaległe)
     if (opts.includeOverdue) {
       db.prepare(`SELECT m.*, c.name AS client_name FROM lists m LEFT JOIN clients c ON c.id=m.client_id
-        WHERE m.kind='meeting' AND ${meetClient} AND m.meeting_at + m.duration_min*60000 < ${t} AND m.meeting_at > ${t - 30 * 864e5}
+        WHERE m.kind='meeting' AND COALESCE(m.is_event,0)=0 AND ${meetClient} AND m.meeting_at + m.duration_min*60000 < ${t} AND m.meeting_at > ${t - 30 * 864e5}
         AND TRIM(m.note)='' AND NOT EXISTS (SELECT 1 FROM list_items x WHERE x.list_id=m.id AND x.done=1)`).all(...cps)
         .forEach((m) => ret('meeting-nonote', { id: m.id, title: m.title, at: m.meeting_at, clientId: m.client_id, clientName: m.client_name || '', overdue: true }));
     }
@@ -1138,7 +1229,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
     if (!opts.owner && !opts.bok) {
       db.prepare(`SELECT li.*, l.title AS list_title, l.kind, l.client_id AS goal_client, c.name AS client_name FROM list_items li JOIN lists l ON l.id=li.list_id
         LEFT JOIN clients c ON c.id=COALESCE(li.client_id, l.client_id)
-        WHERE l.owner_id=? AND l.kind IN ('todo','meeting') AND li.done=0 AND li.due_at IS NOT NULL AND (${between('li.due_at')} OR (${opts.includeOverdue ? 1 : 0} AND li.due_at<${t}))`).all(u.id)
+        WHERE (l.owner_id=? OR (l.kind='todo' AND li.id IN (SELECT item_id FROM item_people WHERE user_id=?))) AND l.kind IN ('todo','meeting') AND li.done=0 AND li.due_at IS NOT NULL AND (${between('li.due_at')} OR (${opts.includeOverdue ? 1 : 0} AND li.due_at<${t}))`).all(u.id, u.id)
         .forEach((i) => ret('task', { id: i.id, title: i.text, at: i.due_at, clientId: i.client_id || null, clientName: i.client_name || '', listTitle: i.list_title, overdue: i.due_at < t, color: i.color, src: 'list', listId: i.list_id }));
     }
     // cele klientów z terminem (miesiąc)
@@ -1155,14 +1246,14 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
     const days = Math.min(90, Math.max(1, Number(req.query.days) || 7));
     const d0 = new Date(); d0.setHours(0, 0, 0, 0);
     const from = d0.getTime(); const to = from + days * 864e5; const past = from - days * 864e5;
-    const users = db.prepare("SELECT id, name, login, role, is_admin, parent_id FROM users WHERE status<>'pending' ORDER BY name").all();
+    const users = db.prepare("SELECT id, name, login, role, is_admin, parent_id FROM users WHERE status<>'pending' AND hide_team=0 AND is_hub=0 ORDER BY name").all();
     const kinds = visibleNoteKinds(req.user);
     const priv = isBoss(req.user); // Prezes: same liczby, bez treści notatek i bez kalendarzy osób
     const kq = priv ? '' : kinds.length ? `AND n.kind IN (${kinds.map((k) => `'${k}'`).join(',')})` : 'AND 0';
     const people = users.map((u) => {
       const q = (sql, ...p) => db.prepare(sql).get(...p).n;
       const meetings = db.prepare(`SELECT m.id, m.title, m.meeting_at, m.client_id, c.name AS client_name, c.city FROM lists m LEFT JOIN clients c ON c.id=m.client_id
-        WHERE m.kind='meeting' AND m.owner_id=? AND m.meeting_at BETWEEN ? AND ? ORDER BY m.meeting_at`).all(u.id, from, to);
+        WHERE m.kind='meeting' AND COALESCE(m.is_event,0)=0 AND m.owner_id=? AND m.meeting_at BETWEEN ? AND ? ORDER BY m.meeting_at`).all(u.id, from, to);
       const last = db.prepare(`SELECT MAX(x) t FROM (SELECT MAX(created_at) x FROM client_notes WHERE author_id=@id UNION ALL SELECT MAX(updated_at) FROM lists WHERE owner_id=@id UNION ALL SELECT MAX(last_seen) FROM sessions WHERE user_id=@id)`).get({ id: u.id }).t;
       const route = db.prepare("SELECT id, title FROM routes WHERE owner_id=? AND status='active' AND archived=0").get(u.id);
       return {
@@ -1173,7 +1264,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
         overdue: q('SELECT COUNT(*) n FROM checklist_items i JOIN clients c ON c.id=i.client_id WHERE c.owner_id=? AND i.done=0 AND i.due_at<?', u.id, t)
           + q('SELECT COUNT(*) n FROM reminders r WHERE r.created_by=? AND r.done=0 AND r.remind_at<?', u.id, t - 3600e3),
         notes: q(`SELECT COUNT(*) n FROM client_notes n WHERE n.author_id=? AND n.created_at>? ${kq}`, u.id, past),
-        meetingsDone: q("SELECT COUNT(*) n FROM lists WHERE kind='meeting' AND owner_id=? AND meeting_at BETWEEN ? AND ?", u.id, past, t),
+        meetingsDone: q("SELECT COUNT(*) n FROM lists WHERE kind='meeting' AND COALESCE(is_event,0)=0 AND owner_id=? AND meeting_at BETWEEN ? AND ?", u.id, past, t),
         meetings: meetings.map((m) => ({ id: m.id, title: m.title, at: m.meeting_at, clientId: m.client_id, clientName: m.client_name || '', city: m.city || '' })),
         meetingsPlanned: meetings.length,
         lastActive: last || null, route: route ? { id: route.id, title: route.title } : null,
@@ -1184,7 +1275,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
     const um = userMap();
     if (!priv) db.prepare(`SELECT n.id, n.body, n.kind, n.created_at, n.author_id, c.id AS cid, c.name FROM client_notes n JOIN clients c ON c.id=n.client_id WHERE 1 ${kq} ORDER BY n.id DESC LIMIT 40`).all()
       .forEach((n) => feed.push({ type: n.kind === 'bok' ? 'bok' : 'note', at: n.created_at, userId: n.author_id, user: um.get(n.author_id)?.name || '–', clientId: n.cid, clientName: n.name, text: n.body.slice(0, 160) }));
-    db.prepare("SELECT m.id, m.title, m.created_at, m.meeting_at, m.owner_id, c.id AS cid, c.name FROM lists m LEFT JOIN clients c ON c.id=m.client_id WHERE m.kind='meeting' ORDER BY m.id DESC LIMIT 30").all()
+    db.prepare("SELECT m.id, m.title, m.created_at, m.meeting_at, m.owner_id, c.id AS cid, c.name FROM lists m LEFT JOIN clients c ON c.id=m.client_id WHERE m.kind='meeting' AND COALESCE(m.is_event,0)=0 ORDER BY m.id DESC LIMIT 30").all()
       .forEach((m) => feed.push({ type: 'meeting', at: m.created_at, userId: m.owner_id, user: um.get(m.owner_id)?.name || '–', clientId: m.cid, clientName: m.name || '', text: `${m.title} – ${new Date(m.meeting_at).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`, meetingId: m.id }));
     db.prepare('SELECT id, number, client_name, client_id, created_by, created_at, status FROM complaints ORDER BY id DESC LIMIT 15').all()
       .forEach((k) => feed.push({ type: 'complaint', at: k.created_at, userId: k.created_by, user: um.get(k.created_by)?.name || '–', clientId: k.client_id, clientName: k.client_name, text: `Reklamacja ${k.number}${k.status === 'closed' ? ' (zamknięta)' : ''}` }));
@@ -1213,7 +1304,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
     res.json({
       overdue, meetings: upcoming.filter((e) => e.type === 'meeting'), tasks: upcoming.filter((e) => e.type === 'task' || e.type === 'goal'),
       reminders: upcoming.filter((e) => e.type === 'reminder'), complaints,
-      kpis: { overdue: overdue.length, meetings: upcoming.filter((e) => e.type === 'meeting').length, tasks: upcoming.filter((e) => e.type === 'task' || e.type === 'goal').length, complaints: complaints.length, newClients },
+      kpis: { overdue: overdue.length, meetings: upcoming.filter((e) => e.type === 'meeting' && !e.isEvent).length, tasks: upcoming.filter((e) => e.type === 'task' || e.type === 'goal').length, complaints: complaints.length, newClients },
     });
   }));
 
@@ -1240,7 +1331,8 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
         const i = db.prepare('SELECT li.*, l.owner_id, l.client_id AS lc, l.kind FROM list_items li JOIN lists l ON l.id=li.list_id WHERE li.id=?').get(Number(id));
         if (!i) throw new HttpError(404, 'Nie znaleziono');
         if (i.kind === 'goals') guardClient(req.user, clientById(i.lc), true);
-        else if (i.owner_id !== req.user.id && !isAdmin(req.user)) throw new HttpError(403, 'Brak dostępu');
+        else if (i.owner_id !== req.user.id && !(i.kind === 'todo' && db.prepare('SELECT 1 FROM item_people WHERE item_id=? AND user_id=?').get(i.id, req.user.id))
+          && (i.kind === 'todo' || !isAdmin(req.user))) throw new HttpError(403, 'Brak dostępu'); // listy zadań – prywatne (oznaczeni mogą odhaczyć)
         db.prepare('UPDATE list_items SET done=1, done_at=? WHERE id=?').run(now(), i.id);
       }
     } else throw new HttpError(400, 'Nieznany typ');
@@ -1262,7 +1354,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
       const i = db.prepare('SELECT li.*, l.owner_id, l.client_id AS lc, l.kind FROM list_items li JOIN lists l ON l.id=li.list_id WHERE li.id=?').get(Number(id));
       if (!i) throw new HttpError(404, 'Nie znaleziono');
       if (i.kind === 'goals') guardClient(req.user, clientById(i.lc), true);
-      else if (i.owner_id !== req.user.id && !isAdmin(req.user)) throw new HttpError(403, 'Brak dostępu');
+      else if (i.owner_id !== req.user.id && (i.kind === 'todo' || !isAdmin(req.user))) throw new HttpError(403, 'Brak dostępu'); // listy zadań – prywatne
       db.prepare('UPDATE list_items SET due_at=?, notified_remind=0, notified_overdue=0 WHERE id=?').run(at, i.id);
     }
     res.json({ ok: true });
@@ -1299,6 +1391,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
         db.prepare(`UPDATE list_items SET ${overdue ? 'notified_overdue=1, notified_remind=1' : 'notified_remind=1'} WHERE id=?`).run(i.id);
         if (overdue && i.due_at < t - 3 * 864e5) continue;
         let targets = [i.owner_id];
+        if (i.kind === 'todo') targets.push(...db.prepare('SELECT user_id FROM item_people WHERE item_id=?').all(i.id).map((x) => x.user_id)); // oznaczeni
         if (i.kind === 'goals' && i.lc) { const c = clientById(i.lc); if (c) targets = clientTargets(c); }
         for (const uid of [...new Set(targets)]) {
           await notifyUser(uid, overdue
