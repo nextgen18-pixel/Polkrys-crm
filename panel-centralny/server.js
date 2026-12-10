@@ -285,7 +285,7 @@ const auth = (req, res, next) => { const u = userBySession(req); if (!u) return 
 const adminOnly = (req, res, next) => (req.user.role === 'admin' ? next() : res.status(403).json({ error: 'Konta panelu zakłada tylko administrator panelu' }));
 const meShape = (u) => u && { id: u.id, login: u.login, name: u.name, title: u.title || '', kind: u.kind || 'dyrektor', kindName: KINDS[u.kind] || KINDS.dyrektor, role: u.role, roleName: ROLES[u.role] || '', admin: u.role === 'admin', view: u.role === 'view' };
 // konto „Tylko podgląd”: może czytać, zmieniać swoje hasło, imię, prywatne notatki i ustawienia – nic nie wysyła do CRM-ów
-const VIEW_OK = [/^\/(login|logout|setup|me|me\/password|notif\/read)$/, /^\/store\/(priv|mycl|chatg|prefs)$/, /^\/crm\/(pk|rtm)\/chat\/\d+\/read$/];
+const VIEW_OK = [/^\/(login|logout|setup|me|me\/password|notif\/read)$/, /^\/agent\/(chat|actions\/\d+\/cancel)$/, /^\/store\/(priv|mycl|chatg|prefs)$/, /^\/crm\/(pk|rtm)\/chat\/\d+\/read$/];
 app.use('/api', (req, res, next) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   const u = userBySession(req);
@@ -515,7 +515,7 @@ async function createTask(b) {
   }
   if (!Object.keys(map).length) throw new HttpError(502, errs[0] || 'Nie udało się wysłać zadania');
   const tasks = getStore('tasks');
-  const t = { id: nextId(tasks), by: curUser()?.name || DIRECTOR_NAME, title, body, who: who.filter((r) => map[r]), due, client, hi: b.hi ? 1 : 0, created: new Date().toISOString(), items, not: b.not === 'end' ? 'end' : 'each', map };
+  const t = { id: nextId(tasks), by: curUser()?.name || 'Panel centralny', title, body, who: who.filter((r) => map[r]), due, client, hi: b.hi ? 1 : 0, created: new Date().toISOString(), items, not: b.not === 'end' ? 'end' : 'each', map };
   tasks.unshift(t); setStore('tasks', tasks);
   invalidate();
   return { task: t, errors: errs };
@@ -539,7 +539,7 @@ const boardBody = (n) => [n.body, n.who && n.who !== 'Wszyscy' ? `Dla: ${n.who}`
 async function saveBoard(b) {
   const list = getStore('board');
   const old = b.id ? list.find((x) => x.id === Number(b.id)) : null;
-  const n = old || { id: nextId(list), by: curUser()?.name || DIRECTOR_NAME, ids: {}, done: 0, created: new Date().toISOString() };
+  const n = old || { id: nextId(list), by: curUser()?.name || 'Panel centralny', ids: {}, done: 0, created: new Date().toISOString() };
   Object.assign(n, { tag: ['pk', 'rtm', 'both'].includes(b.tag) ? b.tag : 'both', title: str(b.title, 200).trim(), body: str(b.body, 4000).trim(), who: str(b.who, 200).trim() || 'Wszyscy',
     color: COLORS.includes(b.color) ? b.color : 'yellow', style: NSTYLES.includes(b.style) ? b.style : 'sticky', due: /^\d{4}-\d\d-\d\d$/.test(str(b.due, 10)) ? b.due : null, ack: !!b.ack });
   if (!n.title && !n.body) throw new HttpError(400, 'Wpisz treść karteczki');
@@ -824,7 +824,7 @@ app.post('/api/files/:id/share', auth, wrap(async (req, res) => {
 }));
 
 /* ======================= Asystent AI (agent.js) ======================= */
-require('./agent')({ app, db, auth, wrap, HttpError, now, str, crm, getSnap, getStore, setStore, invalidate, CO, local, repId, RTM_OFF, UPLOAD_DIR, DIRECTOR_NAME,
+require('./agent')({ app, db, auth, wrap, HttpError, now, str, crm, getSnap, getStore, setStore, invalidate, CO, local, repId, RTM_OFF, UPLOAD_DIR, curUser, mainUser,
   actions: { createTask, saveBoard, createVisit } });
 
 /* ======================= strona ======================= */

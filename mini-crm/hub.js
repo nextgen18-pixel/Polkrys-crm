@@ -43,6 +43,13 @@ function privacyOf(db) {
   try { const v = JSON.parse(db.prepare("SELECT json FROM app_settings WHERE key='hub_privacy'").get()?.json || '"general"'); return PRIVACY.includes(v) ? v : 'general'; } catch { return 'general'; }
 }
 
+/** Poziom dostępu do asystenta Kris (kris.js): kris_level albo domyślnie administrator → full, reszta → none */
+function krisLevel(u) {
+  if (!u) return 'none';
+  if (['none', 'basic', 'full'].includes(u.kris_level)) return u.kris_level;
+  return u.is_admin || u.role === 'admin' ? 'full' : 'none';
+}
+
 /** Wczesne middleware: rozpoznanie żądań panelu (przed zabezpieczeniami i uwierzytelnianiem) */
 function early({ db, now }) {
   const KEY = process.env.HUB_KEY || '';
@@ -96,6 +103,16 @@ function early({ db, now }) {
     /** po uwierzytelnianiu: żądanie panelu działa jako konto „Dyrektor” */
     user(req, res, next) {
       if (req.hub) {
+        // okno asystenta Kris w CRM-ie: panel wraca do CRM-u w imieniu osoby, która rozmawia z asystentem –
+        // działa jak ta osoba (jej uprawnienia), tylko gdy ma dostęp do asystenta (users.kris_level, kris.js)
+        const ka = req.get('x-kris-as');
+        if (ka !== undefined) {
+          const u = /^\d{1,9}$/.test(ka) ? db.prepare('SELECT * FROM users WHERE id=?').get(Number(ka)) : null;
+          const lv = krisLevel(u);
+          if (!u || u.is_hub || u.status === 'pending' || lv === 'none') return res.status(403).json({ error: 'Ta osoba nie ma dostępu do asystenta' });
+          req.user = u; req.kris = lv;
+          return next();
+        }
         req.user = hubUser(req.get('x-hub-as'), hdrName(req));
         // osoba ma panel otwarty w przeglądarce → w CRM-ie widać ją jako dostępną (np. na czacie)
         if (req.get('x-hub-live') === '1') db.prepare('UPDATE users SET last_seen=? WHERE id=?').run(now(), req.user.id);
@@ -572,7 +589,11 @@ module.exports = function hub({ app, db, auth, wrap, HttpError, now, notifyUser,
   }));
 
   /* ======================= Asystent AI panelu: pełny odczyt (hub-agent.js) ======================= */
-  require('./hub-agent')({ app, db, wrap, HttpError, needHub });
+  // pełny odczyt tylko, gdy CRM udostępnia panelowi „Wszystko” albo pyta osoba z pełnym dostępem do asystenta w tym CRM-ie
+  const agentOk = (req, res, next) => (!req.hub ? res.status(403).json({ error: 'Tylko dla panelu centralnego' })
+    : privacyOf(db) === 'full' || req.kris === 'full' ? next()
+      : res.status(403).json({ error: 'Ten CRM nie udostępnia asystentowi szczegółowych danych (Administracja → Użytkownicy → „Co widzi Panel centralny” = Wszystko)' }));
+  require('./hub-agent')({ app, db, wrap, HttpError, needHub: agentOk });
 
   return { boardExtra, absentOn, checkFree, dayOf };
 };

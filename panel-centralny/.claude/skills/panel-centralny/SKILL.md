@@ -7,7 +7,7 @@ description: Panel centralny dyrektora sprzedaży grupy Polkrys + RTM (Node/Expr
 
 Osobna aplikacja dla kierownictwa sprzedaży dwóch firm: **Polkrys** (kartony, tektura) i **RTM Opakowania** (hurtownia). Pobiera dane z obu CRM-ów (`mini-crm` = Polkrys, `rtm-crm` = RTM) i wysyła do nich polecenia. Interfejs i rozmowa z użytkownikiem **po polsku**; użytkownik pracuje w PowerShellu na Windows.
 
-**Stan na 6.12.2026:** wydana v1.10 (package.json 1.0.10); w repo gotowe pod v1.11: projekty udostępnione z CRM-ów. v1.10 – zakładka Klienci z mapą; „Status pracowników” pokazuje wszystkie osoby z CRM-ów (`staff()` w adapter.js: handlowcy + administratorzy, BOK, prezes), bez prezesa (rola `boss`), nie tylko handlowców. Kolejne wydanie: v1.11. Wersję podbijaj **TYLKO w package.json** – nigdy sedem w package-lock.json (raz zepsuło to `npm ci`: ETARGET core-util-is).
+**Stan na 10.12.2026:** wersja v1.18 (package.json 1.0.18) = wersja klienta v1.17 + asystent Kris (`agent.js`, `leads.js`, `public/agent.*`), także w oknie czatu CRM-ów (`/api/kris/*`, skill `kris-agent`). Kolejne wydanie: v1.19. Wersję podbijaj **TYLKO w package.json** – nigdy sedem w package-lock.json (raz zepsuło to `npm ci`: ETARGET core-util-is).
 
 ## Struktura
 

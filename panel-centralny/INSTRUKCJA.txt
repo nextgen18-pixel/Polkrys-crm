@@ -82,7 +82,9 @@ KOLEJNOŚĆ (raz, przy pierwszym wdrożeniu)
 
 ASYSTENT AI (od panelu v1.01, Polkrys CRM v6.85, RTM CRM v1.02)
 -------------------------------------------------------------------
-Jeden asystent AI dla obu CRM-ów i panelu. Widzi wszystko (pełny odczyt baz obu CRM-ów, dane panelu,
+Jeden asystent AI dla obu CRM-ów i panelu. Widzi bazy obu CRM-ów w zakresie, na jaki pozwala ustawienie
+„Co widzi Panel centralny” w danym CRM-ie (szczegóły – klienci, notatki, oferty – tylko przy „Wszystko”;
+czatów, Wiadomości, prywatnych list zadań i prywatnych plików nie widzi nigdy), dane panelu,
 pliki, internet, publiczne treści w mediach społecznościowych – LinkedIn, Facebook, Instagram, X,
 YouTube, TikTok, Reddit, Wykop; bez logowania na konta). Każdą zmianę (zadanie, ogłoszenie, prośba o termin, spotkanie, wiadomość, notatka,
 e-mail do innej osoby) najpierw pokazuje do zatwierdzenia: przycisk „Wykonaj” albo odpowiedź „tak”.
@@ -103,6 +105,27 @@ Hasła, sesje i tokeny w CRM-ach są dla asystenta niedostępne, a zapis do baz 
 4. cd /opt/panel-centralny && docker compose up -d --build --force-recreate
 5. W panelu kliknij „✨ Asystent” (prawy dolny róg) albo Ctrl+K. Na telefonie działa mikrofon 🎤.
    Historia rozmów: ☰ w oknie asystenta. Dziennik wykonanych akcji: ☰ → „Dziennik wykonanych akcji”.
+
+KRIS W OKNIE CZATU POLKRYS CRM I RTM CRM (od panelu v1.18, Polkrys v7.06, RTM v1.23)
+-------------------------------------------------------------------------------------
+Ten sam asystent co w panelu ma przycisk „✨ Kris” w prawym dolnym rogu obu CRM-ów (Ctrl+J).
+Mózg i klucz AI są tylko w panelu – CRM przekazuje rozmowę zalogowanej osoby do panelu po sieci
+wewnętrznej (ten sam HUB_KEY co do połączenia z panelem). Nic dodatkowego nie trzeba instalować.
+
+1. Wgraj wszystkie trzy paczki (panel v1.18, Polkrys v7.06, RTM v1.23) jak zwykle.
+2. Polkrys i RTM muszą mieć w .env HUB_KEY (już jest, jeśli panel działa). Jeśli panel ma inną nazwę
+   kontenera niż panel-centralny, dopisz w .env CRM-u: PANEL_URL=http://<nazwa-kontenera>:3000
+3. W CRM-ie administrator otwiera Krisa → ☰ → „👥 Dostęp do asystenta” i ustawia każdej osobie poziom:
+     Brak        – nie widzi przycisku asystenta (domyślnie wszyscy poza administratorami),
+     Podstawowy  – tylko sprawy z CRM-u i tylko dane, które ta osoba widzi w CRM-ie (jej uprawnienia);
+                   bez internetu i bez drugiej firmy; może zaproponować notatkę u klienta,
+     Pełny       – jak w panelu: oba CRM-y, pliki, internet, media społecznościowe, nowi klienci;
+                   może zaproponować notatkę, wiadomość na czacie i e-mail (dla kierownictwa).
+   Administratorzy CRM-u mają domyślnie poziom „Pełny”. Zmiana działa od następnego pytania.
+4. Każda zmiana (notatka, wiadomość, e-mail) zapisuje się dopiero po „Wykonaj” albo „tak” – w imieniu
+   osoby, która rozmawia z asystentem. Każdy widzi tylko swoje rozmowy. Dziennik wszystkich akcji
+   (z informacją, kto je zatwierdził) jest w panelu: Kris → ☰ → „Dziennik wykonanych akcji”.
+5. Koszt rozmów w CRM-ach idzie z tego samego klucza AI co w panelu (limit wydatków ustaw w konsoli Anthropic).
 
 NOWI POTENCJALNI KLIENCI (od panelu v1.03) – pytaj asystenta np. „nowe pizzerie w kujawsko-pomorskim
 z tego tygodnia” albo „otwarte przetargi na opakowania”:

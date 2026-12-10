@@ -11,24 +11,34 @@
  *  GET  /api/hub/agent/schema         tabele i kolumny (bez wrażliwych)
  *  POST /api/hub/agent/query          { sql, params? } → { columns, rows, truncated }
  *  GET  /api/hub/agent/client/:id     pełna karta klienta (notatki, zadania, cele, spotkania, oferty, reklamacje, pliki)
- *  GET  /api/hub/agent/search?q=…     szukanie w klientach, notatkach, czacie, reklamacjach, ofertach, plikach
+ *  GET  /api/hub/agent/search?q=…     szukanie w klientach, notatkach, reklamacjach, ofertach, plikach
  */
 const Database = require('better-sqlite3');
 
 // tabele, których agent nie widzi w ogóle
-const HIDDEN_TABLES = ['sessions', 'push_subscriptions', 'google_accounts', 'geocache'];
+// (czaty i skrzynka Wiadomości są prywatne – panel ich nie widzi; pliki i listy – patrz widoki prywatności niżej)
+const HIDDEN_TABLES = ['sessions', 'push_subscriptions', 'google_accounts', 'geocache', 'messages', 'message_hidden', 'chat_files', 'chat_groups', 'chat_group_members',
+  'mail_threads', 'mail_members', 'mail_messages', 'mail_files', 'file_inbox', 'file_access', 'video_ring', 'login_events'];
 // kolumny, których agent nie widzi (w żadnej tabeli)
 const SECRET_COL = /^(password_hash|totp_secret|totp_pending|totp_last_step|token_hash|ical_token|refresh_token|access_token|p256dh|auth|endpoint|perms)$/i;
 // słowa zakazane w zapytaniu (poza sprawdzeniem readonly – druga warstwa)
 const BANNED = new RegExp(`\\b(${[...HIDDEN_TABLES, 'password_hash', 'totp_secret', 'totp_pending', 'token_hash', 'ical_token', 'refresh_token', 'access_token', 'p256dh',
-  'attach', 'detach', 'pragma', 'vacuum', 'load_extension', 'readfile', 'writefile', 'edit', 'fts3_tokenizer'].join('|')})\\b`, 'i');
+  'attach', 'detach', 'pragma', 'vacuum', 'load_extension', 'readfile', 'writefile', 'edit', 'fts3_tokenizer', 'main', 'temp', 'sqlite_temp_master', 'sqlite_temp_schema'].join('|')})\\b`, 'i');
 const MAX_ROWS = 500;
 const MAX_CELL = 4000;
 
 module.exports = function hubAgent({ app, db, wrap, HttpError, needHub }) {
   let ro = null;
   const rodb = () => {
-    if (!ro) { ro = new Database(db.name, { readonly: true, fileMustExist: true }); ro.pragma('query_only = ON'); }
+    if (!ro) {
+      ro = new Database(db.name, { readonly: true, fileMustExist: true });
+      // widoki prywatności (schemat temp ma pierwszeństwo przed main; „main.” jest w zapytaniach zabronione):
+      // prywatne listy zadań i notatniki widzi tylko właściciel, pliki – tylko te udostępnione wszystkim
+      ro.exec(`CREATE TEMP VIEW lists AS SELECT * FROM main.lists WHERE kind<>'todo';
+        CREATE TEMP VIEW list_items AS SELECT * FROM main.list_items WHERE list_id NOT IN (SELECT id FROM main.lists WHERE kind='todo');
+        CREATE TEMP VIEW files AS SELECT * FROM main.files WHERE visibility='all';`);
+      ro.pragma('query_only = ON');
+    }
     return ro;
   };
   const cell = (v) => (typeof v === 'string' && v.length > MAX_CELL ? `${v.slice(0, MAX_CELL)}… [obcięto, ${v.length} znaków]` : Buffer.isBuffer(v) ? `[dane binarne ${v.length} B]` : v);
@@ -50,7 +60,7 @@ module.exports = function hubAgent({ app, db, wrap, HttpError, needHub }) {
     if (!sql) throw new HttpError(400, 'Puste zapytanie');
     if (sql.length > 8000) throw new HttpError(400, 'Zapytanie za długie');
     if (!/^(select|with)\b/i.test(sql)) throw new HttpError(400, 'Dozwolone są tylko zapytania SELECT');
-    if (BANNED.test(sql)) throw new HttpError(400, 'Zapytanie dotyczy danych niedostępnych dla asystenta (hasła, sesje, tokeny) albo niedozwolonej instrukcji');
+    if (BANNED.test(sql)) throw new HttpError(400, 'Zapytanie dotyczy danych niedostępnych dla asystenta (hasła, sesje, tokeny, czaty, Wiadomości, prywatne listy i pliki) albo niedozwolonej instrukcji');
     let st;
     try { st = rodb().prepare(sql); } catch (e) { throw new HttpError(400, `Błąd SQL: ${e.message}`); }
     if (!st.reader || !st.readonly) throw new HttpError(400, 'Dozwolone są tylko zapytania odczytu');
@@ -74,10 +84,10 @@ module.exports = function hubAgent({ app, db, wrap, HttpError, needHub }) {
     out.reminders = db.prepare('SELECT * FROM reminders WHERE client_id=? ORDER BY remind_at DESC LIMIT 100').all(id).map(clean);
     out.meetings = db.prepare("SELECT id, title, meeting_at, duration_min, location, note, owner_id FROM lists WHERE kind='meeting' AND client_id=? ORDER BY meeting_at DESC LIMIT 100").all(id)
       .map((m) => ({ ...clean(m), owner: uname(m.owner_id), checklist: db.prepare('SELECT text, done FROM list_items WHERE list_id=? ORDER BY position, id').all(m.id) }));
-    out.lists = db.prepare("SELECT id, kind, title, owner_id FROM lists WHERE kind<>'meeting' AND client_id=?").all(id)
+    out.lists = db.prepare("SELECT id, kind, title, owner_id FROM lists WHERE kind NOT IN ('meeting','todo') AND client_id=?").all(id)
       .map((l) => ({ ...l, items: db.prepare('SELECT text, done, due_at FROM list_items WHERE list_id=? ORDER BY position, id').all(l.id) }));
     out.attachments = db.prepare('SELECT id, filename, mime, size, created_at, uploaded_by FROM attachments WHERE client_id=? ORDER BY id DESC').all(id);
-    out.files = has('files') ? db.prepare('SELECT id, filename, mime, size, description, created_at FROM files WHERE client_id=? ORDER BY id DESC').all(id) : [];
+    out.files = has('files') ? db.prepare('SELECT id, filename, mime, size, description, created_at FROM files WHERE client_id=? AND visibility=\'all\' ORDER BY id DESC').all(id) : [];
     out.complaints = db.prepare('SELECT * FROM complaints WHERE client_id=? ORDER BY id DESC').all(id).map(clean);
     out.routeStops = has('route_stops') ? db.prepare('SELECT r.plan_date, r.title, s.status, s.done_at FROM route_stops s JOIN routes r ON r.id=s.route_id WHERE s.client_id=? ORDER BY r.plan_date DESC LIMIT 50').all(id) : [];
     if (has('offers')) out.offers = db.prepare('SELECT id, number, kind, title, valid_until, owner_id, created_at, data FROM offers WHERE client_id=? ORDER BY id DESC LIMIT 50').all(id)
@@ -95,11 +105,11 @@ module.exports = function hubAgent({ app, db, wrap, HttpError, needHub }) {
     const out = {};
     out.clients = db.prepare(`SELECT id, name, company, city, voivodeship, country, status, stage, owner_id, phone, email FROM clients WHERE ${ccols.map(L).join(' OR ')} LIMIT 100`).all(...ccols.map(() => like));
     out.notes = db.prepare(`SELECT n.id, n.client_id, c.name AS client, n.author_id, n.created_at, n.body FROM client_notes n JOIN clients c ON c.id=n.client_id WHERE ${L('n.body')} ORDER BY n.id DESC LIMIT 100`).all(like).map(clean);
-    out.messages = db.prepare(`SELECT id, from_id, to_id, group_id, created_at, body FROM messages WHERE deleted_at IS NULL AND ${L('body')} ORDER BY id DESC LIMIT 100`).all(like).map(clean);
+    // czaty pracowników są prywatne – asystent ich nie przeszukuje
     out.complaints = db.prepare(`SELECT id, number, client_id, client_name, status, created_at, description FROM complaints WHERE ${L('description')} OR ${L('client_name')} OR ${L('number')} ORDER BY id DESC LIMIT 50`).all(like, like, like).map(clean);
     out.boardNotes = db.prepare(`SELECT id, scope, title, body, author_id, created_at FROM board_notes WHERE ${L('title')} OR ${L('body')} ORDER BY id DESC LIMIT 50`).all(like, like).map(clean);
     out.meetings = db.prepare(`SELECT id, title, meeting_at, owner_id, client_id, note FROM lists WHERE kind='meeting' AND (${L('title')} OR ${L('note')} OR ${L('location')}) ORDER BY meeting_at DESC LIMIT 50`).all(like, like, like).map(clean);
-    if (has('files')) out.files = db.prepare(`SELECT id, filename, description, client_id, created_at FROM files WHERE ${L('filename')} OR ${L('description')} LIMIT 50`).all(like, like);
+    if (has('files')) out.files = db.prepare(`SELECT id, filename, description, client_id, created_at FROM files WHERE visibility='all' AND (${L('filename')} OR ${L('description')}) LIMIT 50`).all(like, like);
     if (has('offers')) out.offers = db.prepare(`SELECT id, number, title, client_id, client_name, owner_id, created_at FROM offers WHERE ${L('number')} OR ${L('title')} OR ${L('client_name')} ORDER BY id DESC LIMIT 50`).all(like, like, like);
     res.json(out);
   }));

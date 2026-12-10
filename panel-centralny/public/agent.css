@@ -60,3 +60,7 @@
 .ag-err{background:var(--bads,#fdecec);color:var(--bad,#d93a3f);border-radius:10px;padding:8px 12px;margin:0 0 12px;font-size:13.5px}
 @media (max-width:640px){.ag{width:100vw}.ag-fab{padding:13px 15px;bottom:calc(76px + env(safe-area-inset-bottom))}.ag-fab .ag-lbl{display:none}}
 @media print{.ag,.ag-fab{display:none!important}}
+/* w CRM-ach (klasa ag-crm): kolory z motywu CRM (jasny i ciemny) */
+.ag-crm{--ink:var(--text);--mut:var(--muted);--bg:var(--surface);--page:var(--surface-2);--acc:#002776;--accT:#fff;--sideH:var(--soft2);--sideBar:var(--blue);--pk:var(--blue2);--pks:var(--soft);
+  --bad:var(--red);--bads:rgba(233,79,55,.12);--rtm:var(--green);--warn:var(--orange)}
+.ag-crm select{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--surface);color:var(--text);font:13px Inter,system-ui,sans-serif}

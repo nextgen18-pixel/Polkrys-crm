@@ -1,10 +1,15 @@
-/* Asystent AI panelu centralnego – okno czatu (osobny plik, niezależny od makiety panelu). */
+/* Asystent AI „Kris” – okno czatu. Ten sam plik w Panelu centralnym (/api/agent) i w obu CRM-ach (/api/kris –
+   <script src="/agent.js" data-api="/api/kris" data-key="j" defer>). Treść powitania, podpowiedzi i uprawnienia przychodzą z /status. */
 (() => {
   'use strict';
+  const ME = document.currentScript;
+  const BASE = ME?.dataset.api || '/api/agent';
+  const HOTKEY = (ME?.dataset.key || 'k').toLowerCase();
+  const IN_CRM = BASE !== '/api/agent';
   const $ = (s, r = document) => r.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const st = { conv: null, busy: false, status: null, speak: localStorage.getItem('ag_speak') === '1', wide: localStorage.getItem('ag_wide') === '1', view: 'chat' };
-  const SUG = [
+  const SUG0 = [
     'Kto z handlowców nie miał w tym tygodniu żadnej wizyty?',
     'Pokaż klientów RTM z Mazowsza bez kontaktu od 45 dni.',
     'Jakie reklamacje są otwarte i od kiedy?',
@@ -54,7 +59,7 @@
 
   /* ---------- API ---------- */
   async function api(path, opt = {}) {
-    const r = await fetch(path, { credentials: 'same-origin', ...opt, headers: { 'Content-Type': 'application/json', ...(opt.headers || {}) } });
+    const r = await fetch(path.replace(/^\/api\/agent/, BASE), { credentials: 'same-origin', ...opt, headers: { 'Content-Type': 'application/json', ...(opt.headers || {}) } });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(j.error || `Błąd ${r.status}`), { status: r.status });
     return j;
@@ -65,11 +70,11 @@
     if ($('#ag')) return;
     document.head.insertAdjacentHTML('beforeend', '<meta name="ag" content="1">');
     document.body.insertAdjacentHTML('beforeend', `
-<button class="ag-fab" id="agFab" title="${esc(st.status?.name || 'Asystent AI')} (Ctrl+K)"><span>✨</span><span class="ag-lbl" id="agFabLbl">${esc(st.status?.name || 'Asystent')}</span><i class="ag-dot"></i></button>
+<button class="ag-fab" id="agFab" title="${esc(st.status?.name || 'Asystent AI')} (Ctrl+${HOTKEY.toUpperCase()})"><span>✨</span><span class="ag-lbl" id="agFabLbl">${esc(st.status?.name || 'Asystent')}</span><i class="ag-dot"></i></button>
 <aside class="ag" id="ag" aria-label="Asystent AI">
   <div class="ag-hd">
     <button class="ag-ib" data-ag="list" title="Rozmowy">☰</button>
-    <b><span id="agTitle">${esc(st.status?.name || 'Asystent AI')}</span><small id="agSub">Polkrys · RTM · panel · internet</small></b>
+    <b><span id="agTitle">${esc(st.status?.name || 'Asystent AI')}</span><small id="agSub">${esc(st.status?.sub || 'Polkrys · RTM · panel · internet')}</small></b>
     <button class="ag-ib" data-ag="new" title="Nowa rozmowa">＋</button>
     <button class="ag-ib" data-ag="speak" title="Czytaj odpowiedzi na głos">🔈</button>
     <button class="ag-ib" data-ag="wide" title="Szerzej / węziej">⇔</button>
@@ -82,13 +87,14 @@
     <button class="ag-btn" id="agSend" title="Wyślij">➤</button>
   </form>
 </aside>`);
+    if (IN_CRM) { $('#agFab').classList.add('ag-crm'); $('#ag').classList.add('ag-crm'); }
     $('#agFab').onclick = () => toggle(true);
     $('#ag').addEventListener('click', onClick);
     $('#agForm').addEventListener('submit', (e) => { e.preventDefault(); send(); });
     const ta = $('#agIn');
     ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
     ta.addEventListener('input', grow);
-    document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); toggle(!document.body.classList.contains('ag-open')); } if (e.key === 'Escape' && document.body.classList.contains('ag-open') && !st.busy) toggle(false); });
+    document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === HOTKEY) { e.preventDefault(); toggle(!document.body.classList.contains('ag-open')); } if (e.key === 'Escape' && document.body.classList.contains('ag-open') && !st.busy) toggle(false); });
     $('[data-ag=speak]').classList.toggle('on', st.speak);
     $('#ag').classList.toggle('wide', st.wide);
     if (!('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) $('[data-ag=mic]').style.display = 'none';
@@ -113,9 +119,10 @@
     st.conv = null; st.view = 'chat'; setTitle(); $('.ag-list')?.remove();
     const s = st.status;
     body().innerHTML = `<div class="ag-hello"><h3>${esc(greeting())}</h3>
-      ${s?.name ? `Jestem ${esc(s.name)}. ` : ''}Widzę oba CRM-y (Polkrys i RTM), dane panelu, pliki i internet. Zmiany (zadania, ogłoszenia, terminy, wiadomości, e-maile) najpierw pokazuję do zatwierdzenia.
-      ${s && !s.enabled ? '<div class="ag-err" style="margin-top:10px">Asystent nie jest jeszcze skonfigurowany: brak <b>ANTHROPIC_API_KEY</b> w pliku .env panelu (instrukcja w INSTRUKCJA.txt).</div>' : ''}
-      <div class="ag-sug">${SUG.map((x) => `<button data-sug="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>`;
+      ${s?.name ? `Jestem ${esc(s.name)}. ` : ''}${esc(s?.intro || 'Widzę oba CRM-y (Polkrys i RTM), dane panelu, pliki i internet. Zmiany najpierw pokazuję do zatwierdzenia.')}
+      ${s?.readOnly ? '<div class="ag-res" style="margin-top:8px">Masz konto „Tylko podgląd” – mogę odpowiadać na pytania, ale nie proponuję zmian.</div>' : ''}
+      ${s && !s.enabled ? `<div class="ag-err" style="margin-top:10px">${s.error ? esc(s.error) : IN_CRM ? 'Asystent nie jest jeszcze skonfigurowany w Panelu centralnym (klucz AI).' : 'Asystent nie jest jeszcze skonfigurowany: brak <b>ANTHROPIC_API_KEY</b> w pliku .env panelu (instrukcja w INSTRUKCJA.txt).'}</div>` : ''}
+      <div class="ag-sug">${(s?.suggestions || SUG0).map((x) => `<button data-sug="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>`;
   }
 
   /* ---------- renderowanie ---------- */
@@ -148,8 +155,9 @@
       const list = await api('/api/agent/convs');
       const d = (ms) => new Date(ms).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
       wrap.innerHTML = `<button class="ag-c" data-ag="new"><span>＋ Nowa rozmowa</span></button>
-        <button class="ag-c" data-ag="log"><span>📒 Dziennik wykonanych akcji</span></button>
-        ${st.status?.email ? '<button class="ag-c" data-ag="report"><span>📊 Raport tygodniowy teraz (e-mail)</span></button>' : ''}
+        ${st.status?.canManage ? '<button class="ag-c" data-ag="access"><span>👥 Dostęp do asystenta (kto i jaki poziom)</span></button>' : ''}
+        ${st.status?.log ? '<button class="ag-c" data-ag="log"><span>📒 Dziennik wykonanych akcji</span></button>' : ''}
+        ${st.status?.email && st.status?.report && !st.status?.readOnly ? '<button class="ag-c" data-ag="report"><span>📊 Raport tygodniowy teraz (e-mail)</span></button>' : ''}
         <h4>Rozmowy</h4>${list.length ? list.map((c) => `<button class="ag-c ${c.id === st.conv ? 'cur' : ''}" data-conv="${c.id}"><span>${esc(c.title || 'Rozmowa')}</span><small>${d(c.updatedAt)}</small><i class="ag-ib" data-del="${c.id}" title="Usuń">🗑</i></button>`).join('') : '<p class="ag-hello" style="padding:0 10px">Brak rozmów.</p>'}`;
     } catch (e) { wrap.innerHTML = `<div class="ag-err">${esc(e.message)}</div>`; }
   }
@@ -158,6 +166,23 @@
     try {
       const rows = await api('/api/agent/log');
       body().innerHTML = rows.length ? `<table class="ag-log">${rows.map((r) => `<tr><td style="white-space:nowrap">${new Date(r.at).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}</td><td><b>${esc(r.action.split('\n')[0])}</b><br>${esc(r.result)}${r.prompt ? `<br><small style="color:var(--mut)">„${esc(r.prompt.slice(0, 140))}”</small>` : ''}</td></tr>`).join('')}</table>` : '<p class="ag-hello">Asystent nie wykonał jeszcze żadnej akcji.</p>';
+    } catch (e) { body().innerHTML = `<div class="ag-err">${esc(e.message)}</div>`; }
+  }
+
+  /** administrator CRM-u: kto ma asystenta i na jakim poziomie */
+  async function showAccess() {
+    $('.ag-list')?.remove(); st.view = 'access'; setTitle('Dostęp do asystenta');
+    body().innerHTML = '<div class="ag-think"><i></i><i></i><i></i></div>';
+    try {
+      const j = await api('/api/kris/access');
+      const opt = (u) => `<select data-lvl="${u.id}" style="max-width:100%"><option value="">Domyślny (${u.admin ? 'administrator: pełny' : 'brak'})</option>${j.levels.map((l) => `<option value="${l.key}" ${u.set === l.key ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>`;
+      body().innerHTML = `<div class="ag-hello" style="padding-bottom:6px"><b>Poziomy:</b> <b>Brak</b> – nie widzi asystenta; <b>Podstawowy</b> – tylko sprawy z CRM-u i tylko dane, które ta osoba widzi w CRM-ie, bez internetu; <b>Pełny</b> – oba CRM-y, pliki i internet (dla kierownictwa). Zmiana działa od następnego pytania.</div>
+        <table class="ag-log">${j.users.map((u) => `<tr><td><b>${esc(u.name)}</b><br><small style="color:var(--mut)">${esc(u.login)}${u.admin ? ' · administrator' : ''}</small></td><td style="width:48%">${opt(u)}</td></tr>`).join('')}</table>`;
+      body().querySelectorAll('[data-lvl]').forEach((sel) => sel.addEventListener('change', async () => {
+        sel.disabled = true;
+        try { await api(`/api/kris/access/${sel.dataset.lvl}`, { method: 'PUT', body: JSON.stringify({ level: sel.value }) }); } catch (x) { alert(x.message); }
+        sel.disabled = false;
+      }));
     } catch (e) { body().innerHTML = `<div class="ag-err">${esc(e.message)}</div>`; }
   }
 
@@ -178,7 +203,7 @@
     newBubble(); scroll();
     let all = '';
     try {
-      const r = await fetch('/api/agent/chat', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conv: st.conv, text }) });
+      const r = await fetch(`${BASE}/chat`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conv: st.conv, text }) });
       if (!r.ok || !r.body) { const j = await r.json().catch(() => ({})); throw new Error(j.error || `Błąd ${r.status}`); }
       const rd = r.body.getReader(); const dec = new TextDecoder(); let buf = '';
       for (;;) {
@@ -258,6 +283,7 @@
     else if (a === 'new') { if (!st.busy) hello(); }
     else if (a === 'list') showList();
     else if (a === 'log') showLog();
+    else if (a === 'access') showAccess();
     else if (a === 'mic') mic();
     else if (a === 'speak') { st.speak = !st.speak; localStorage.setItem('ag_speak', st.speak ? '1' : '0'); t.classList.toggle('on', st.speak); if (!st.speak && 'speechSynthesis' in window) speechSynthesis.cancel(); }
     else if (a === 'wide') { st.wide = !st.wide; localStorage.setItem('ag_wide', st.wide ? '1' : '0'); $('#ag').classList.toggle('wide', st.wide); }
@@ -271,6 +297,8 @@
   async function check() {
     try {
       st.status = await api('/api/agent/status');
+      // w CRM-ie: bez dostępu do asystenta przycisk się nie pokazuje (administrator zawsze widzi, żeby móc nadać dostęp)
+      if (IN_CRM && st.status.level === 'none' && !st.status.canManage) return true;
       mount();
       return true;
     } catch { return false; }
@@ -279,5 +307,5 @@
     if (await check()) return;
     const iv = setInterval(async () => { if (await check()) clearInterval(iv); }, 4000);
   })();
-  window.agentAsk = (q) => { mount(); toggle(true); send(q); };
+  window.agentAsk = (q) => { if (!$('#ag')) return; toggle(true); send(q); };
 })();

@@ -21,6 +21,21 @@ description: Plan budowy asystenta AI „Kris” dla Grupy Polkrys (Panel centra
 - Akcje do zatwierdzenia (`agent_actions`), raport tygodniowy, e-mail (SMTP).
 - Model: `claude-opus-5-5`, adaptive thinking, effort medium.
 
+## Kris w oknie czatu CRM-ów (panel v1.18, Polkrys v7.06, RTM v1.23 – 10.12.2026)
+- Bazą są wersje od klienta (panel v1.17, Polkrys v7.05, RTM v1.22 – rozwijane osobno, bez agenta) scalone z agentem z repo.
+- CRM: `kris.js` (identyczny w obu) – kolumna `users.kris_level` (''=domyślnie: admin→full, reszta→none | none | basic | full), `GET/PUT /api/kris/access` (admin CRM),
+  pośrednik `/api/kris/(status|convs|chat|actions)` → `PANEL_URL/api/kris/…` z `X-Hub-Key`=HUB_KEY i `X-Kris-User` (base64 JSON: id, name, login, level), SSE przepuszczane strumieniem.
+- CRM `hub.js` `user()`: nagłówek `X-Kris-As: <id>` (tylko z X-Hub-Key) → `req.user` = ta osoba (jej uprawnienia), `req.kris` = poziom; bez dostępu → 403.
+  `X-Hub-As` jest zajęte przez konta techniczne osób panelu – nie mylić.
+- `hub-agent.js`: dostęp tylko przy `hub_privacy='full'` albo `req.kris==='full'`; zawsze ukryte: czaty (messages, chat_*), Wiadomości (mail_*), file_inbox/file_access,
+  video_ring, login_events; widoki TEMP `lists`/`list_items` bez `todo`, `files` tylko `visibility='all'`; słowa `main`/`temp` zabronione w SQL.
+- Panel `agent.js`: `who` = {kind:'panel'|'crm', co, uid, name, level, view}; `mount('/api/agent', auth)` i `mount('/api/kris', extAuth)` (klucz POLKRYS_KEY/RTM_KEY → firma, IP prywatne, bez XFF).
+  `KRIS` (AsyncLocalStorage) – każde `crm()` do firmy tej osoby dostaje `X-Kris-As`. Rozmowy: `agent_conv.ext_co/ext_uid`; dziennik `agent_log.who`.
+  Narzędzia: panel – wszystko; CRM full – odczyt obu CRM-ów + internet + leady (bez panel_data, Plików panelu, add_leads), akcje: add_client_note, send_chat (jako osoba), send_email (zawsze zatwierdzenie);
+  CRM basic – `crm_get` (clients, client, dashboard, calendar, my_lists, offers, offer, complaints, files – zwykłe API CRM jako osoba), `read_file`, `add_client_note`; prompt odmawia tematów spoza CRM.
+  Konto panelu „Tylko podgląd” (role view) – rozmowa bez akcji.
+- Front: ten sam `public/agent.js` + `agent.css` w panelu i w CRM-ach (`data-api="/api/kris" data-key="j"`, klasa `ag-crm` mapuje kolory motywu CRM). Treść powitania/podpowiedzi z `/status`.
+
 ## Architektura docelowa – JEDEN agent
 - **Jeden Kris** (jeden backend w panelu centralnym), nie kilku agentów. CRM-y i aplikacja telefonu łączą się z backendem panelu (przez hub, z tożsamością i rolą użytkownika).
 - Model to tylko parametr zapytania: ta sama pamięć, narzędzia, uprawnienia.
@@ -88,7 +103,7 @@ description: Plan budowy asystenta AI „Kris” dla Grupy Polkrys (Panel centra
 8. **WhatsApp:** numer, grupa, dopisywanie firm.
 9. **Przeglądarka na serwerze.**
 
-## Checklista funkcji (klient wybiera numerami; stan: wszystkie czekają na decyzję)
+## Checklista funkcji (klient wybiera numerami; zrobione: Kris w CRM-ach z poziomami brak/podstawowy/pełny – część punktów 1 i 2; reszta czeka na decyzję)
 A. Zespół/dostęp/koszty: 1 Kris w CRM-ach · 2 poziomy dostępu · 3 licznik i limit kosztów · 4 luźniejszy styl poza pracą + domyślne miasto pogody · 36 wybór modelu Sonnet/Opus (pkt 5 zastąpiony przez 36).
 B. Automaty i leady: 6 zadania kontaktowe (6a/6b/6c) · 7 Łowca leadów · 8 karta leada · 9 trasa po nowych lokalach · 10 szkic pierwszego kontaktu · 11 firmy z przetargów na catering · 12 zadania cykliczne z czatu.
 C. Oferty i zespół: 13 szybka oferta z rozmowy · 14 oferty bez odpowiedzi · 15 monitoring cen · 16 poranny brief handlowca · 17 notatka głosowa po wizycie · 18 coaching · 19 „zdrowie” klienta · 20 reklamacje.
