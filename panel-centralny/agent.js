@@ -763,9 +763,10 @@ Zmiany:
     for (let step = 0; step < MAX_STEPS; step++) {
       const stream = api().beta.messages.stream({
         model: MODEL, max_tokens: 64000, system, tools, messages,
-        thinking: { type: 'adaptive' }, output_config: { effort: EFFORT },
+        // drop_block: gdyby historia rozmowy się różniła (np. rozmowy z wersji ≤ v1.21), stare rozumowanie jest pomijane zamiast błędu 400
+        thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } }, output_config: { effort: EFFORT },
         cache_control: { type: 'ephemeral' },
-        betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+        betas: ['server-side-fallback-2026-07-01', 'thinking-binding-controls-2026-08-01'], fallbacks: 'default',
       });
       stream.on('text', (d) => { final += d; emit('text', { delta: d }); });
       stream.on('streamEvent', (ev) => {
@@ -799,7 +800,8 @@ Zmiany:
 
   async function runTool(cid, u, emit, opts) {
     const res = (content, err) => ({ type: 'tool_result', tool_use_id: u.id, content, ...(err ? { is_error: true } : {}) });
-    const input = u.input && typeof u.input === 'object' ? u.input : {};
+    // kopia: historii wysłanej do modelu nie wolno zmieniać (podpisy bloków „thinking” obejmują wcześniejsze wywołania)
+    const input = u.input && typeof u.input === 'object' ? structuredClone(u.input) : {};
     const who = opts.who || { kind: 'panel' };
     try {
       if (!allowed(who, u.name)) return res(`Narzędzie ${u.name} jest niedostępne na tym poziomie dostępu.`, true);

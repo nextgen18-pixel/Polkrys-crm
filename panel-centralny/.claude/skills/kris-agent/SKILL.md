@@ -161,3 +161,7 @@ Wiele punktów (14, 15, 16, 18, 19) realizuje mechanizm zadań cyklicznych + pol
 - Głosy = profile w `public/agent.js` (VOICES: f-calm, f-soft, f-warm, f-bright, f-fun, m-pro, m-deep, m-rough, m-cheer, x-robot, x-squirrel): polski głos urządzenia (damski/męski po nazwie) + pitch/rate; konkretny głos urządzenia w localStorage `ag_dev_voice`. Prawdziwe głosy „z charakterem” (zachrypnięty, uwodzicielski) wymagałyby zewnętrznej usługi TTS (np. ElevenLabs) – tekst odpowiedzi wychodziłby wtedy do kolejnego dostawcy, więc tylko za zgodą klienta.
 - „Przeczytaj to na głos / głośno” (READ_ONLY_RE) czyta ostatnią odpowiedź lokalnie, bez AI; inne prośby o czytanie (READ_RE) → odpowiedź czytana w całości; STYLE_RULES w prompcie: bez emotek, pełny tekst do czytania.
 - Wygląd: ikony SVG (`P`/`ic()`), monogram imienia zamiast awatara, emotki z serwera i modelu usuwane (`noEmo`).
+
+## Historia rozmowy jest nietykalna (panel v1.22)
+- Bloki `thinking` (Opus 5.5) są podpisane razem z całą wcześniejszą historią. `runTool` NIE może zmieniać `u.input` w miejscu (kopia `structuredClone`) – w v1.20–v1.21 wymuszanie `company` w CRM-ach zmieniało wysłaną historię i każda kolejna wiadomość kończyła się błędem 400 „Invalid signature in thinking block”.
+- Zabezpieczenie: `thinking.block_binding.prefix_mismatch_behavior: 'drop_block'` + beta `thinking-binding-controls-2026-08-01` – przy niezgodności stare rozumowanie jest pomijane zamiast błędu (naprawia też rozmowy zepsute wcześniej i zmianę imienia asystenta w trakcie rozmowy).
