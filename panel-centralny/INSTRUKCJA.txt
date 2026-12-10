@@ -180,6 +180,16 @@ KRIS ROBI WSZYSTKO W CRM-IE, PAMIĘĆ, ZADANIA CYKLICZNE, RAPORTY Z EXCELA (od p
    „porównaj listopad z październikiem”, „co najbardziej spadło w tym kwartale”. Słownik skrótów produktów:
    „KP500 to kubek papierowy 500 ml, grupa kubki” albo wgraj listę skrótów i poproś o zapis do słownika.
 
+WYBÓR MODELU: SONNET DO PROSTYCH, OPUS DO TRUDNYCH (od panelu v1.27, Polkrys v7.13, RTM v1.30)
+Kris sam wybiera model przy każdym pytaniu – to wciąż ten sam asystent (ta sama rozmowa, pamięć i narzędzia).
+  - Sonnet (AGENT_MODEL_FAST, domyślnie claude-sonnet-5-5): krótkie pytania o CRM, notatki, przypomnienia,
+    spotkania, zwykłe wiadomości, „tak” przy zatwierdzaniu.
+  - Opus (AGENT_MODEL): analizy, porównania, raporty, oferty, wyliczenia, przetargi i nowe firmy, załączone pliki,
+    długie polecenia, zadania cykliczne i raport tygodniowy.
+  - Gdy Sonnet potrzebuje więcej niż 4 kroków z narzędziami, rozmowa przechodzi na Opusa i już na nim zostaje.
+  - ⚙ Ustawienia → „Dokładniej”: dana osoba zawsze dostaje Opusa.
+  - AGENT_ROUTING=0 w .env panelu wyłącza wybór (zawsze AGENT_MODEL). Koszt widać w konsoli Anthropic: Usage/Cost.
+
 NOWI POTENCJALNI KLIENCI (od panelu v1.03) – pytaj asystenta np. „nowe pizzerie w kujawsko-pomorskim
 z tego tygodnia” albo „otwarte przetargi na opakowania”:
   - nowe spółki z KRS – działa od razu, bez klucza (panel sam pobiera dane co 3 godziny;

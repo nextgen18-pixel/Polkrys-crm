@@ -429,6 +429,8 @@
       <h4>Głos urządzenia (opcjonalnie)</h4>
       <select id="agDev"><option value="">Dobierz automatycznie (damski / męski)</option>${dev.map((v) => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === devSel ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>
       <p class="ag-hello">${dev.length ? `Polskie głosy na tym urządzeniu: ${dev.length}.` : 'To urządzenie nie ma polskiego głosu – zainstaluj go w ustawieniach telefonu.'} Brzmienie zależy od głosów zainstalowanych w telefonie lub komputerze. iPhone: Ustawienia → Dostępność → Treść mówiona → Głosy → Polski (np. „Zosia – rozszerzony”, „Krzysztof”). Android: Ustawienia → Zamiana tekstu na mowę → Google → Polski.</p>
+      ${st.status?.modelFast ? `<h4>Model AI</h4>
+      <label class="ag-vo ${st.status.precise ? 'cur' : ''}"><input type="checkbox" id="agPrecise" ${st.status.precise ? 'checked' : ''}><span><b>Dokładniej</b><small>zawsze najmocniejszy model – lepsze analizy, ale wolniej i drożej. Wyłączone: proste pytania obsługuje szybszy model, trudne (analizy, oferty, raporty, nowe firmy, pliki) mocniejszy.</small></span></label>` : ''}
       <h4>Tryb jazdy</h4>
       <label class="ag-vo ${st.car ? 'cur' : ''}"><input type="checkbox" id="agCar" ${st.car ? 'checked' : ''}><span><b>Rozmowa bez rąk</b><small>po przeczytaniu odpowiedzi sam słucham dalej (gdy zaczniesz od „Mów”); „tak” zatwierdza propozycję, „koniec” kończy rozmowę</small></span></label>
       <h4>Zadania cykliczne</h4>
@@ -439,6 +441,7 @@
       <p class="ag-hello">Powiedz „zapamiętaj, że …”, a będę o tym pamiętać w każdej rozmowie.</p>
     </div>`;
     $('#agCar').addEventListener('change', (e) => { st.car = e.target.checked; localStorage.setItem('ag_car', st.car ? '1' : '0'); e.target.closest('label').classList.toggle('cur', st.car); flash(st.car ? 'Tryb jazdy włączony – dotknij „Mów”' : 'Tryb jazdy wyłączony'); });
+    $('#agPrecise')?.addEventListener('change', (e) => { e.target.closest('label').classList.toggle('cur', e.target.checked); savePrefs({ precise: e.target.checked }, e.target.checked ? 'Dokładniej: zawsze najmocniejszy model' : 'Model dobierany automatycznie'); });
     loadJobs();
     body().querySelectorAll('input[name=agVoice]').forEach((r) => r.addEventListener('change', () => savePrefs({ voice: r.value }, 'Głos zapisany')));
     $('#agDev').addEventListener('change', (e) => { if (e.target.value) localStorage.setItem('ag_dev_voice', e.target.value); else localStorage.removeItem('ag_dev_voice'); unlockSpeech(); say('Tak będę brzmieć na tym urządzeniu.'); });

@@ -37,6 +37,12 @@ const { Anthropic } = require('@anthropic-ai/sdk');
 const { AsyncLocalStorage } = require('async_hooks');
 
 const MODEL = process.env.AGENT_MODEL || 'claude-opus-5-5';
+// Wybór modelu: proste pytania → szybszy i tańszy model, trudne → MODEL. AGENT_ROUTING=0 wyłącza (zawsze MODEL).
+const MODEL_FAST = process.env.AGENT_MODEL_FAST || 'claude-sonnet-5-5';
+const ROUTING = process.env.AGENT_ROUTING !== '0' && MODEL_FAST !== MODEL;
+// pytania, które warto oddać mocniejszemu modelowi
+const HARD_RE = /analiz|porówn|zestawi|raport|ofert|przetarg|strateg|planu|zaplanuj|podsumuj|podsumowan|prognoz|trend|wzrost|spad|dlaczego|wyjaśnij|uzasadnij|nowe firmy|nowych (firm|klient)|potencjaln|lead|excel|tabel|wylicz|kalkul|policz|rabat|marż|cennik|negocj|reklamac|umow|pismo|przetłumacz|dokładn|przemyśl|szczegółow|krok po kroku/i;
+const MAX_FAST_STEPS = 4; // po tylu krokach z narzędziami szybszy model oddaje pracę mocniejszemu
 const EFFORT = ['low', 'medium', 'high', 'xhigh', 'max'].includes(process.env.AGENT_EFFORT) ? process.env.AGENT_EFFORT : 'medium';
 const MAX_STEPS = 25;              // ile razy agent może sięgnąć po narzędzia w jednej odpowiedzi
 const MAX_RESULT = 60000;          // maks. znaków wyniku jednego narzędzia
@@ -61,7 +67,10 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
   const CUSTOM_NAMES = !/^(0|nie|no|false|off)$/i.test(String(process.env.AGENT_CUSTOM_NAMES || '1').trim());
   const VOICES = ['f-calm', 'f-soft', 'f-warm', 'f-bright', 'f-fun', 'm-pro', 'm-deep', 'm-rough', 'm-cheer', 'x-robot', 'x-squirrel'];
   const prefKey = (who) => (who?.kind === 'crm' ? `${who.co}:${who.uid}` : `panel:${who?.uid ?? 0}`);
-  const prefsOf = (who) => db.prepare('SELECT name, voice FROM agent_prefs WHERE owner=?').get(prefKey(who)) || { name: '', voice: '' };
+  for (const [t, c, d] of [['agent_prefs', 'precise', 'INTEGER NOT NULL DEFAULT 0'], ['agent_conv', 'tier', "TEXT NOT NULL DEFAULT ''"]]) {
+    if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`);
+  }
+  const prefsOf = (who) => db.prepare('SELECT name, voice, precise FROM agent_prefs WHERE owner=?').get(prefKey(who)) || { name: '', voice: '', precise: 0 };
   const nameOf = (who) => (CUSTOM_NAMES && prefsOf(who).name) || AGENT_NAME;
   db.pragma('foreign_keys = ON');
   // rozmowy przypisane do konta panelu (każdy widzi swoje; NULL = wspólne, np. raport tygodniowy)
@@ -803,6 +812,16 @@ Zmiany:
    * Pętla agenta. emit(event, data) – zdarzenia do przeglądarki (SSE).
    * opts.readOnly – tylko narzędzia do odczytu i internet, bez akcji (raport automatyczny).
    */
+  /** 'fast' (szybszy model) albo 'strong' (MODEL) dla tej tury */
+  function pickTier(cid, who, opts) {
+    if (!ROUTING || opts.tier === 'strong') return 'strong';
+    if (opts.tier === 'fast') return 'fast';
+    if (prefsOf(who).precise) return 'strong';
+    if (db.prepare('SELECT tier FROM agent_conv WHERE id=?').get(cid)?.tier === 'strong') return 'strong'; // rozmowa już trudna – zostaje na mocniejszym
+    const t = String(opts.prompt || '');
+    if (opts.att || t.length > 400 || HARD_RE.test(t)) return 'strong';
+    return 'fast';
+  }
   async function runAgent(cid, emit, opts = {}) {
     const messages = forModel(loadMsgs(cid));
     const who = opts.who || { kind: 'panel' };
@@ -810,9 +829,12 @@ Zmiany:
     const tools = set.tools;
     const system = (nameOf(who) === AGENT_NAME ? set.system : set.system.split(`Masz na imię ${AGENT_NAME}.`).join(`Masz na imię ${nameOf(who)} (to imię nadał Ci użytkownik – przedstawiaj się nim).`)) + STYLE_RULES;
     let retries = 0; let final = '';
+    // ten sam Kris, te same wiadomości, prompt i narzędzia – zmienia się tylko model, który odpowiada
+    let tier = pickTier(cid, who, opts);
     for (let step = 0; step < MAX_STEPS; step++) {
+      if (tier === 'fast' && step >= MAX_FAST_STEPS) { tier = 'strong'; db.prepare("UPDATE agent_conv SET tier='strong' WHERE id=?").run(cid); }
       const stream = api().beta.messages.stream({
-        model: MODEL, max_tokens: 64000, system, tools, messages,
+        model: tier === 'fast' ? MODEL_FAST : MODEL, max_tokens: 64000, system, tools, messages,
         // drop_block: gdyby historia rozmowy się różniła (np. rozmowy z wersji ≤ v1.21), stare rozumowanie jest pomijane zamiast błędu 400
         thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } }, output_config: { effort: EFFORT },
         cache_control: { type: 'ephemeral' },
@@ -921,7 +943,7 @@ Zmiany:
   function statusFor(who) {
     const first = firstName(who.name);
     const pr = prefsOf(who);
-    const base = { enabled: hasKey(), model: MODEL, unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
+    const base = { enabled: hasKey(), model: MODEL, modelFast: ROUTING ? MODEL_FAST : '', precise: !!pr.precise, unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
     if (who.kind !== 'crm') return { ...base, sub: 'Polkrys · RTM · panel · internet', intro: 'Widzę oba CRM-y (Polkrys i RTM), dane panelu, pliki i internet. Mogę też przygotować zadanie, ogłoszenie, spotkanie, wiadomość czy e-mail – wykonam je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.panel,
       directorEmail: DIRECTOR_EMAIL ? DIRECTOR_EMAIL.replace(/^(.).*(@.*)$/, '$1…$2') : '', report: true, log: true, readOnly: !!who.view };
     if (who.level === 'full') return { ...base, sub: `${coName(who.co)} CRM · internet · każdy temat`, intro: `Widzę cały ${coName(who.co)} CRM (klienci, notatki, oferty, pliki) i internet – i mogę rozmawiać na każdy temat.`+' Mogę dodać klienta, notatkę, przypomnienie, spotkanie, wiadomość czy e-mail – zapiszę je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.full };
@@ -939,7 +961,8 @@ Zmiany:
       if (name && !CUSTOM_NAMES) throw new HttpError(403, 'Administrator wyłączył własne imiona asystenta');
       if (name.toLowerCase() === AGENT_NAME.toLowerCase()) name = '';
       const voice = req.body?.voice === undefined ? cur.voice : VOICES.includes(req.body.voice) ? req.body.voice : '';
-      db.prepare('INSERT INTO agent_prefs (owner,name,voice,updated_at) VALUES (?,?,?,?) ON CONFLICT(owner) DO UPDATE SET name=excluded.name, voice=excluded.voice, updated_at=excluded.updated_at').run(prefKey(w), name, voice, now());
+      const precise = req.body?.precise === undefined ? (cur.precise ? 1 : 0) : req.body.precise ? 1 : 0;
+      db.prepare('INSERT INTO agent_prefs (owner,name,voice,precise,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(owner) DO UPDATE SET name=excluded.name, voice=excluded.voice, precise=excluded.precise, updated_at=excluded.updated_at').run(prefKey(w), name, voice, precise, now());
       res.json(statusFor(w));
     }));
     app.get(`${base}/convs`, guard, (req, res) => {
@@ -1034,7 +1057,7 @@ Zmiany:
       }
       for (const f of att) db.prepare('UPDATE agent_files SET conv_id=? WHERE id=?').run(c.id, f.id);
       saveMsg(c.id, 'user', [{ type: 'text', text: await context(c.id, extra, who) }, ...att.map((f) => ({ type: 'kris_file', id: f.id, name: f.name })), { type: 'text', text }]);
-      await runAgent(c.id, emit, { prompt: text, who, readOnly: !!who.view });
+      await runAgent(c.id, emit, { prompt: text, who, readOnly: !!who.view, att: att.length > 0 });
       emit('done', {});
     } catch (e) {
       console.error('agent', e);
@@ -1063,7 +1086,7 @@ Zmiany:
     const cid = Number(db.prepare("INSERT INTO agent_conv (title,kind,created_at,updated_at) VALUES (?,'report',?,?)").run(title, now(), now()).lastInsertRowid);
     const ask = 'Przygotuj podsumowanie minionego tygodnia (pn–nd) dla obu firm: aktywność każdego handlowca (spotkania, notatki, nowi klienci, oferty), kto nie miał wizyt, klienci bez kontaktu 45+ dni (najważniejsi), zaległe zadania, otwarte reklamacje, stan zadań i próśb od dyrektora, postęp celów, nieobecności w tym tygodniu. Na końcu 3–5 rekomendacji. Krótko, tabele tam, gdzie pomagają.';
     saveMsg(cid, 'user', [{ type: 'text', text: await context(cid) }, { type: 'text', text: ask }]);
-    const body = await KRIS.run({ kind: 'panel', view: false }, () => runAgent(cid, () => {}, { readOnly: true, prompt: ask }));
+    const body = await KRIS.run({ kind: 'panel', view: false }, () => runAgent(cid, () => {}, { readOnly: true, prompt: ask, tier: 'strong' }));
     if (DIRECTOR_EMAIL && smtpOn()) {
       try { await sendMail({ to: [DIRECTOR_EMAIL], subject: title.replace('📊 ', ''), body }); db.prepare('INSERT INTO agent_log (at,prompt,action,result) VALUES (?,?,?,?)').run(now(), 'raport automatyczny', `send_email: ${title}`, 'OK'); } catch (e) { console.error('raport e-mail', e.message); }
     }

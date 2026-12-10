@@ -136,7 +136,7 @@ description: Plan budowy asystenta AI „Kris” dla Grupy Polkrys (Panel centra
 9. **Przeglądarka na serwerze.**
 
 ## Checklista funkcji (klient wybiera numerami; zrobione: Kris w CRM-ach z poziomami brak/podstawowy/pełny – część punktów 1 i 2; reszta czeka na decyzję)
-A. Zespół/dostęp/koszty: 1 Kris w CRM-ach · 2 poziomy dostępu · 3 licznik i limit kosztów · 4 luźniejszy styl poza pracą + domyślne miasto pogody · 36 wybór modelu Sonnet/Opus (pkt 5 zastąpiony przez 36).
+A. Zespół/dostęp/koszty: 1 Kris w CRM-ach · 2 poziomy dostępu · 3 licznik i limit kosztów · 4 luźniejszy styl poza pracą + domyślne miasto pogody · 36 wybór modelu Sonnet/Opus – ZROBIONE w v1.27 (pkt 5 zastąpiony przez 36).
 B. Automaty i leady: 6 zadania kontaktowe (6a/6b/6c) · 7 Łowca leadów · 8 karta leada · 9 trasa po nowych lokalach · 10 szkic pierwszego kontaktu · 11 firmy z przetargów na catering · 12 zadania cykliczne z czatu.
 C. Oferty i zespół: 13 szybka oferta z rozmowy · 14 oferty bez odpowiedzi · 15 monitoring cen · 16 poranny brief handlowca · 17 notatka głosowa po wizycie · 18 coaching · 19 „zdrowie” klienta · 20 reklamacje.
 D. Excel: 21 słownik produktów · 22 folder „Raporty sprzedaży”.
@@ -178,6 +178,12 @@ Wiele punktów (14, 15, 16, 18, 19) realizuje mechanizm zadań cyklicznych + pol
 - `open_link` (agent-crm.js): przekierowania (np. facebook.com/share/…) + og:title/og:description/telefony/e-maile; UA facebookexternalhit (FB pokazuje wtedy nazwę i opis profilu); blokada adresów wewnętrznych (DNS + prywatne IP).
 - Sam link bez polecenia → Kris mówi, co to za firma, i proponuje dodanie jako potencjalnego klienta.
 - Frontend: wiadomość wysłana, gdy Kris jeszcze odpowiada, czeka w kolejce („wyślę po odpowiedzi”) i wysyła się sama; przycisk Wyślij nie jest blokowany.
+
+## Wybór modelu Sonnet/Opus (panel v1.27, Polkrys v7.13, RTM v1.30)
+- `pickTier()` w agent.js: `opts.tier` (zadania cykliczne i raport tygodniowy = 'strong'), pref `precise` („Dokładniej”, kolumna `agent_prefs.precise`), rozmowa oznaczona `agent_conv.tier='strong'`, załączniki, tekst > 400 znaków albo `HARD_RE` → AGENT_MODEL; reszta → AGENT_MODEL_FAST.
+- Eskalacja: po `MAX_FAST_STEPS` (4) krokach na szybszym modelu przejście na AGENT_MODEL i zapis `tier='strong'` (rozmowa zostaje na Opusie).
+- Zasady (preserved thinking): te same `messages`, `system`, narzędzia, `thinking` z `block_binding` i nagłówki beta dla obu modeli – zmienia się tylko `model`. Nie usuwać bloków thinking przy zmianie modelu (API samo pomija bloki, których model nie czyta).
+- `AGENT_ROUTING=0` wyłącza. Status: `modelFast`, `precise`; frontend: przełącznik „Dokładniej” w ⚙ Ustawieniach (tylko gdy `modelFast`).
 
 ## Minimalizacja na telefonie i wyniki narzędzi (panel v1.26, Polkrys v7.12, RTM v1.29)
 - Telefon zamraża stronę → strumień się urywa, a Kris kończy na serwerze. Frontend: `resume()` dociąga rozmowę co 3 s, dopóki `conv.busy` (convView); `visibilitychange` przerywa zamrożone połączenie; `localStorage.ag_last` przywraca otwarte okno i rozmowę po przeładowaniu (30 min).

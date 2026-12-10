@@ -7,7 +7,7 @@ description: Praca nad Polkrys CRM (Node/Express + SQLite, PWA, polkrys-crm.pl) 
 
 Wieloużytkownikowy CRM firmy Polkrys (opakowania: kartony na pizzę, tektura lita, podkłady). Interfejs i komunikacja z użytkownikiem **po polsku**.
 
-**Stan na 10.12.2026:** wersja v7.12 (asystent Kris: robi wszystko w CRM-ie po zatwierdzeniu, zadania cykliczne z pushem `POST /api/hub/kris-notify`, z plikami i ofertą create_offer – `kris.js`, `public/agent.js`, `public/agent.css`), cache `polkrys-crm-v146` w `public/sw.js`. Kolejne wydanie: v7.13 / v147. `kris.js`, `hub.js`, `hub-agent.js` są identyczne w obu CRM-ach; `public/agent.js`/`agent.css` – kopia z panelu (zmieniaj w panelu i kopiuj). Opis: skill `kris-agent` w panel-centralny.
+**Stan na 10.12.2026:** wersja v7.13 (asystent Kris z przełącznikiem „Dokładniej”: robi wszystko w CRM-ie po zatwierdzeniu, zadania cykliczne z pushem `POST /api/hub/kris-notify`, z plikami i ofertą create_offer – `kris.js`, `public/agent.js`, `public/agent.css`), cache `polkrys-crm-v147` w `public/sw.js`. Kolejne wydanie: v7.14 / v148. `kris.js`, `hub.js`, `hub-agent.js` są identyczne w obu CRM-ach; `public/agent.js`/`agent.css` – kopia z panelu (zmieniaj w panelu i kopiuj). Opis: skill `kris-agent` w panel-centralny.
 
 ## Stos i struktura
 

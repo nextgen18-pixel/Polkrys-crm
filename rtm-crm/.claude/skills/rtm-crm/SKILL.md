@@ -7,7 +7,7 @@ description: Praca nad RTM CRM (CRM hurtowni RTM Opakowania; Node/Express + SQLi
 
 Wieloużytkownikowy CRM firmy **RTM Opakowania Sp. z o.o.** (hurtownia opakowań, Ośno 1B, 87-700 Aleksandrów Kujawski; firma powiązana z Polkrys). Powstał jako kopia **Polkrys CRM v6.83** – bez modułu ofert. Interfejs i komunikacja z użytkownikiem **po polsku**.
 
-**Stan na 10.12.2026:** wersja v1.29 (asystent Kris: robi wszystko w CRM-ie po zatwierdzeniu, zadania cykliczne z pushem, z plikami – `kris.js`, `public/agent.js`, `public/agent.css`), cache `rtm-crm-v31` w `public/sw.js`. Kolejne wydanie: v1.30 / v32. `kris.js`, `hub.js`, `hub-agent.js` są identyczne w obu CRM-ach; `public/agent.js`/`agent.css` – kopia z panelu. Opis: skill `kris-agent` w panel-centralny.
+**Stan na 10.12.2026:** wersja v1.30 (asystent Kris z przełącznikiem „Dokładniej”: robi wszystko w CRM-ie po zatwierdzeniu, zadania cykliczne z pushem, z plikami – `kris.js`, `public/agent.js`, `public/agent.css`), cache `rtm-crm-v32` w `public/sw.js`. Kolejne wydanie: v1.31 / v33. `kris.js`, `hub.js`, `hub-agent.js` są identyczne w obu CRM-ach; `public/agent.js`/`agent.css` – kopia z panelu. Opis: skill `kris-agent` w panel-centralny.
 
 ## Czym różni się od Polkrys CRM
 
