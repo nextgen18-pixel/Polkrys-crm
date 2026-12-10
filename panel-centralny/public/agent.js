@@ -145,6 +145,14 @@
       send(own || CAM_PROMPT);
     });
     badge(); setInterval(poll, 120000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') { remember(); return; }
+      if (st.busy && st.ctl) st.ctl.abort(); // zamrożone połączenie → dociągnij z serwera
+      else if (st.conv && document.body.classList.contains('ag-open') && st.view === 'chat') resume();
+      poll();
+    });
+    // powrót po przeładowaniu: to samo okno i ta sama rozmowa (do 30 min)
+    try { const L = JSON.parse(localStorage.getItem('ag_last') || 'null'); if (L?.open && Date.now() - L.t < 30 * 60e3 && !new URLSearchParams(location.search).get('kris')) { toggle(true); if (L.conv) { st.conv = L.conv; resume(); } } } catch { /* brak */ }
     // powiadomienie z telefonu („Zadanie: …”) otwiera tę rozmowę
     const q = new URLSearchParams(location.search).get('kris');
     if (/^\d+$/.test(q || '')) { toggle(true); openConv(Number(q)); const u = new URL(location.href); u.searchParams.delete('kris'); history.replaceState(null, '', u); }
@@ -157,7 +165,7 @@
   }
   const grow = () => { const t = $('#agIn'); t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 180)}px`; };
   function toggle(on) {
-    document.body.classList.toggle('ag-open', on);
+    document.body.classList.toggle('ag-open', on); remember();
     if (on) { if (!st.loaded) { st.loaded = true; hello(); if (st.speak) say(greeting()); } if (!matchMedia('(pointer:coarse)').matches) setTimeout(() => $('#agIn').focus(), 200); }
   }
   const body = () => $('#agBody');
@@ -196,19 +204,36 @@
   const putAct = (a) => { const old = body().querySelector(`[data-act="${a.id}"]`); if (old) old.outerHTML = actHtml(a); else body().insertAdjacentHTML('beforeend', actHtml(a)); };
   const toolsHtml = (t) => (t && t.length ? `<div class="ag-tools">${[...new Set(t)].map((x) => `<span class="ag-chip">${esc(noEmo(x))}</span>`).join('')}</div>` : '');
 
-  async function openConv(id) {
+  async function openConv(id, quiet) {
     setTimeout(poll, 800);
-    st.view = 'chat'; $('.ag-list')?.remove();
-    body().innerHTML = '<div class="ag-think"><i></i><i></i><i></i></div>';
+    st.view = 'chat'; $('.ag-list')?.remove(); st.loaded = true; remember();
+    if (!quiet) body().innerHTML = '<div class="ag-think"><i></i><i></i><i></i></div>';
     try {
       const j = await api(`/api/agent/convs/${id}`);
       st.conv = j.conv.id; setTitle(j.conv.title);
       body().innerHTML = j.items.map((x) => (x.role === 'user' ? `<div class="ag-m ag-u">${attHtml(x.files)}${esc(x.text)}</div>`
         : x.role === 'action' ? actHtml(x.action) : `<div class="ag-m ag-a">${toolsHtml(x.tools)}${md(x.text)}${filesHtml(x.files)}${x.text.trim() ? SAY_BTN : ''}</div>`)).join('')
-        + (j.conv.full ? '<div class="ag-err">Ta rozmowa jest już bardzo długa. Zacznij nową (przycisk +), żeby asystent działał szybko.</div>' : '');
+        + (j.conv.full ? '<div class="ag-err">Ta rozmowa jest już bardzo długa. Zacznij nową (przycisk +), żeby asystent działał szybko.</div>' : '')
+        + (j.conv.busy ? '<div class="ag-m ag-a ag-wait"><small>Kris jeszcze pracuje – odpowiedź pojawi się tutaj…</small><div class="ag-think"><i></i><i></i><i></i></div></div>' : '');
       scroll();
-    } catch (e) { body().innerHTML = `<div class="ag-err">${esc(e.message)}</div>`; }
+      return j;
+    } catch (e) { if (!quiet) body().innerHTML = `<div class="ag-err">${esc(e.message)}</div>`; return null; }
   }
+  /* Telefon zamraża stronę po zminimalizowaniu – połączenie się urywa, ale Kris kończy pracę na serwerze.
+     Po powrocie dociągamy rozmowę z serwera (co 3 s, aż Kris skończy). */
+  async function resume() {
+    if (!st.conv || st.resuming) return;
+    st.resuming = true;
+    try {
+      for (let i = 0; i < 200; i++) {
+        const j = await openConv(st.conv, true);
+        if (!j || !j.conv.busy) { if (j && st.lostVoice) { const a = lastAnswer(); if (a) say(a); } break; }
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+    } finally { st.resuming = false; st.lostVoice = false; }
+  }
+  // okno i rozmowa zostają otwarte także po przeładowaniu aplikacji przez telefon
+  function remember() { try { localStorage.setItem('ag_last', JSON.stringify({ open: document.body.classList.contains('ag-open'), conv: st.conv, t: Date.now() })); } catch { /* brak miejsca */ } }
 
   async function showList() {
     if ($('.ag-list')) { $('.ag-list').remove(); return; }
@@ -277,9 +302,10 @@
     const newBubble = () => { raw = ''; tools = []; files = []; body().insertAdjacentHTML('beforeend', '<div class="ag-m ag-a"><div class="ag-think"><i></i><i></i><i></i> myślę…</div></div>'); cur = body().lastElementChild; };
     const paint = (thinking) => { if (cur) cur.innerHTML = toolsHtml(tools) + md(raw) + filesHtml(files) + (thinking ? '<div class="ag-think"><i></i><i></i><i></i></div>' : raw.trim() ? SAY_BTN : ''); scroll(); };
     newBubble(); scroll();
-    let all = '';
+    let all = ''; let done = false; let started = false;
+    const ctl = (st.ctl = new AbortController());
     try {
-      const r = await fetch(`${BASE}/chat`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conv: st.conv, text, files: att.map((a) => a.id), ...(voice ? { voice } : {}) }) });
+      const r = await fetch(`${BASE}/chat`, { signal: ctl.signal, method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conv: st.conv, text, files: att.map((a) => a.id), ...(voice ? { voice } : {}) }) });
       if (!r.ok || !r.body) { const j = await r.json().catch(() => ({})); throw new Error(j.error || `Błąd ${r.status}`); }
       const rd = r.body.getReader(); const dec = new TextDecoder(); let buf = '';
       for (;;) {
@@ -292,7 +318,8 @@
           const ev = (chunk.match(/^event: (.*)$/m) || [])[1]; const dl = (chunk.match(/^data: (.*)$/m) || [])[1];
           if (!ev || !dl) continue;
           const d = JSON.parse(dl);
-          if (ev === 'conv') { st.conv = d.id; setTitle(d.title); }
+          if (ev === 'conv') { st.conv = d.id; started = true; setTitle(d.title); remember(); }
+          else if (ev === 'done') done = true;
           else if (ev === 'text') { raw += d.delta; all += d.delta; paint(true); }
           else if (ev === 'tool') { tools.push(d.label); paint(true); }
           else if (ev === 'file') { files.push(d); paint(true); }
@@ -303,8 +330,11 @@
         }
       }
     } catch (e) {
-      body().insertAdjacentHTML('beforeend', `<div class="ag-err">${esc(e.message)}</div>`);
+      // połączenie zerwane (telefon zminimalizował aplikację) – Kris pracuje dalej na serwerze
+      if (!(started && st.conv)) body().insertAdjacentHTML('beforeend', `<div class="ag-err">${esc(ctl.signal.aborted ? 'Przerwano połączenie' : e.message)}</div>`);
     } finally {
+      st.ctl = null;
+      if (!done && started && st.conv) { st.lostVoice = !!(st.speak || voice || readIt); st.busy = false; $('#agSend').disabled = false; resume(); return; }
       paint(false);
       if (cur && !raw.trim() && !tools.length && !files.length) cur.remove();
       st.busy = false; $('#agSend').disabled = false; scroll();

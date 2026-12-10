@@ -179,6 +179,10 @@ Wiele punktów (14, 15, 16, 18, 19) realizuje mechanizm zadań cyklicznych + pol
 - Sam link bez polecenia → Kris mówi, co to za firma, i proponuje dodanie jako potencjalnego klienta.
 - Frontend: wiadomość wysłana, gdy Kris jeszcze odpowiada, czeka w kolejce („wyślę po odpowiedzi”) i wysyła się sama; przycisk Wyślij nie jest blokowany.
 
+## Minimalizacja na telefonie i wyniki narzędzi (panel v1.26, Polkrys v7.12, RTM v1.29)
+- Telefon zamraża stronę → strumień się urywa, a Kris kończy na serwerze. Frontend: `resume()` dociąga rozmowę co 3 s, dopóki `conv.busy` (convView); `visibilitychange` przerywa zamrożone połączenie; `localStorage.ag_last` przywraca otwarte okno i rozmowę po przeładowaniu (30 min).
+- `tool_result.content` musi być tekstem albo listą bloków: `asContent()` w runTool zamienia obiekty (np. wynik find_tenders) na JSON, a `fixResults()` w forModel naprawia stare rozmowy z takim błędem (400 „Found an object”).
+
 ## Oferty zawsze z szablonu CRM (panel v1.23)
 - `create_offer` działa w oknie Polkrys CRM (w imieniu tej osoby) i w Panelu centralnym (autor = konto panelu w Polkrys CRM, przez hub). W RTM nie ma modułu ofert.
 - `create_file` odrzuca pliki wyglądające na ofertę Polkrys (tytuł/nazwa „Oferta …” albo numer „OF/RRRR/”) – model ma użyć `create_offer`; numerów ofert nie wymyśla.

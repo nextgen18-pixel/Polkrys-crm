@@ -770,7 +770,11 @@ Zmiany:
   const mine = (c, who) => (who.kind === 'crm' ? c.ext_co === who.co && c.ext_uid === who.uid : !c.ext_co && (c.user_id == null || c.user_id === who.uid));
   const convOr404 = (id, who) => { const c = db.prepare('SELECT * FROM agent_conv WHERE id=?').get(Number(id)); if (!c || (who && !mine(c, who))) throw new HttpError(404, 'Nie znaleziono rozmowy'); return c; };
   const loadMsgs = (cid) => db.prepare('SELECT role, content FROM agent_msg WHERE conv_id=? ORDER BY id').all(cid).map((m) => ({ role: m.role, content: JSON.parse(m.content) }));
-  const forModel = (msgs) => msgs.map((m) => (Array.isArray(m.content) && m.content.some((b) => b.type === 'kris_file')
+  /** treść tool_result musi być tekstem albo listą bloków – obiekt (np. wynik wyszukiwania przetargów) zamieniamy na JSON */
+  const asContent = (c) => (typeof c === 'string' ? c : Array.isArray(c) && c.every((b) => b && typeof b === 'object' && typeof b.type === 'string') ? c : out(c ?? ''));
+  const fixResults = (m) => (m.role === 'user' && Array.isArray(m.content) && m.content.some((b) => b.type === 'tool_result' && typeof b.content !== 'string' && !Array.isArray(b.content))
+    ? { ...m, content: m.content.map((b) => (b.type === 'tool_result' ? { ...b, content: asContent(b.content) } : b)) } : m);
+  const forModel = (msgs) => msgs.map(fixResults).map((m) => (Array.isArray(m.content) && m.content.some((b) => b.type === 'kris_file')
     ? { ...m, content: m.content.flatMap((b) => (b.type === 'kris_file' ? FILES.blocks(b.id) : [b])) } : m));
   function saveMsg(cid, role, content) {
     const j = JSON.stringify(content);
@@ -845,7 +849,7 @@ Zmiany:
   const toolLabel = (n) => LABELS[n] || (ACT[n] ? `${ACT[n].icon} Przygotowuję: ${ACT[n].label.charAt(0).toLowerCase()}${ACT[n].label.slice(1)}` : n);
 
   async function runTool(cid, u, emit, opts) {
-    const res = (content, err) => ({ type: 'tool_result', tool_use_id: u.id, content, ...(err ? { is_error: true } : {}) });
+    const res = (content, err) => ({ type: 'tool_result', tool_use_id: u.id, content: asContent(content), ...(err ? { is_error: true } : {}) });
     // kopia: historii wysłanej do modelu nie wolno zmieniać (podpisy bloków „thinking” obejmują wcześniejsze wywołania)
     const input = u.input && typeof u.input === 'object' ? structuredClone(u.input) : {};
     const who = opts.who || { kind: 'panel' };
@@ -995,7 +999,7 @@ Zmiany:
         }
       }
     }
-    return { conv: { id: c.id, title: c.title, full: c.bytes > MAX_CONV_BYTES }, items: items.filter((x) => x.role !== 'assistant' || x.text.trim() || x.tools.length || x.files?.length) };
+    return { conv: { id: c.id, title: c.title, full: c.bytes > MAX_CONV_BYTES, busy: busy.has(c.id) }, items: items.filter((x) => x.role !== 'assistant' || x.text.trim() || x.tools.length || x.files?.length) };
   }
 
   function newConv(who, title) {
