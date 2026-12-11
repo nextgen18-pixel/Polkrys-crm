@@ -11,10 +11,11 @@ const W = [
   /^routes$/, /^routes\/\d+$/, /^routes\/\d+\/(duplicate|start|finish)$/, /^routes\/\d+\/stops\/\d+$/,
   /^offers$/, /^offers\/\d+$/, /^offers\/pricelist\/preview$/,
   /^files$/, /^files\/\d+\/share$/, /^places\/(search|add)$/, /^clients\/\d+\/sms$/, /^list-items\/\d+\/files$/, /^lists\/\d+\/files$/, /^ws\/\d+\/meetings$/, /^ws\/\d+\/clients$/, /^map\/clients\/\d+$/, /^absences$/,
+  /^sections\/[A-Za-z0-9_-]{1,40}\/members$/, // ręczne listy klientów: dopisz { ids:[…] } albo usuń { ids:[…], remove:true }
 ];
 const DEL = [/^reminders\/\d+$/, /^list-items\/\d+$/, /^checklist\/\d+$/];
 const R = [...W, /^calendar$/, /^dashboard$/, /^lists\/mine$/, /^offers\/products$/, /^offers\/blocks$/, /^offers\/settings$/, /^routes\/live$/, /^routes\/settings$/,
-  /^tagged-tasks$/, /^board$/, /^team$/, /^users\/lookup$/, /^client-directory$/, /^map\/clients$/, /^regions$/, /^complaints\/export$/, /^offers\/\d+\/(pdf|xlsx)$/, /^files\/\d+$/, /^nip\/\d+$/, /^integrations$/];
+  /^tagged-tasks$/, /^board$/, /^team$/, /^users\/lookup$/, /^client-directory$/, /^map\/clients$/, /^regions$/, /^complaints\/export$/, /^offers\/\d+\/(pdf|xlsx)$/, /^files\/\d+$/, /^nip\/\d+$/, /^integrations$/, /^sections\/lists$/];
 const bare = (p) => String(p || '').replace(/^\/?(api\/)?/, '').split('?')[0].replace(/\/+$/, '');
 const readOk = (p) => R.some((re) => re.test(bare(p)));
 const writeOk = (m, p) => (m === 'DELETE' ? DEL : ['POST', 'PATCH', 'PUT'].includes(m) ? W : []).some((re) => re.test(bare(p)));

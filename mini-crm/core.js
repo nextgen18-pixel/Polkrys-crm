@@ -615,6 +615,15 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
     db.prepare('SELECT section_id, client_id FROM section_clients').all().forEach((r) => { (out[r.section_id] ||= []).push(r.client_id); });
     res.json(out);
   });
+  /** Ręczne listy klientów, które widzi użytkownik (firmowe i własne) – dla asystenta Kris: id, nazwa, czy można dopisywać, klienci na liście */
+  app.get('/api/sections/lists', auth, (req, res) => {
+    const all = personalMenu(req.user, getConfig().sections.map((s) => ({ ...s, level: sectionLevel(req.user, s.id) })).filter((s) => s.level !== 'none'));
+    const mem = db.prepare('SELECT client_id FROM section_clients WHERE section_id=?');
+    res.json(all.filter((s) => s.manual).map((s) => {
+      const ids = mem.all(s.id).map((r) => r.client_id).filter((id) => { const c = clientById(id); return c && canSeeClient(req.user, c); });
+      return { id: s.id, name: s.name, own: !!s.own, can_edit: !!(s.own || s.level === 'full'), exclusive: !!s.exclusive, clients: ids.length, client_ids: ids.slice(0, 2000) };
+    }));
+  });
   app.post('/api/sections/:id/members', auth, wrap((req, res) => {
     const sec = manualSection(req.user, String(req.params.id));
     if (!sec.own && sec.level !== 'full') throw new HttpError(403, 'Masz dostęp tylko do podglądu tej listy');
