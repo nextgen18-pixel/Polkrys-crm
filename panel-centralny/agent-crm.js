@@ -12,6 +12,7 @@ let DOC = { pk: [], rtm: [] };
 try { DOC = require('./crm-api.json'); } catch { /* brak opisu – działa bez podpowiedzi */ }
 
 /* Czytelny opis danych zmiany (zamiast JSON-a) – to widzi użytkownik przy „Wykonaj” */
+const OFFER_INTERNAL_RX = /surow|transport\D{0,20}\d|kalkulat|marż|marz[ay]|koszt\D{0,20}\d|zł\s*\/\s*m|m²|\bm2\b|bobst|użyt|uzyt|druk\s*[12]\s*k|\bkurs\b|wg\s+kalk|według\s+kalk|cen[ay]?\s+zakup/i;
 const LABELS = { name: 'Nazwa', company: 'Firma', city: 'Miasto', voivodeship: 'Województwo', postal: 'Kod pocztowy', address: 'Adres', phone: 'Telefon', email: 'E-mail',
   website: 'Strona www', nip: 'NIP', regon: 'REGON', stage: 'Etap', status: 'Status', group: 'Grupa', category: 'Kategoria', country: 'Kraj', note: 'Notatka', body: 'Treść',
   title: 'Tytuł', text: 'Treść', remindAt: 'Kiedy', date: 'Data', time: 'Godzina', start: 'Początek', end: 'Koniec', ownerId: 'Opiekun (id)', bokId: 'BOK (id)', role: 'Stanowisko',
@@ -117,6 +118,12 @@ module.exports = function agentCrm({ crm, HttpError, str, out, coOf, coName, inv
         let body = i.body;
         if (typeof body === 'string') { try { body = JSON.parse(body); } catch { throw new HttpError(400, 'body: obiekt JSON'); } }
         if (body !== undefined && body !== null && typeof body !== 'object') throw new HttpError(400, 'body: obiekt JSON');
+        // oferta trafia do klienta: bez kosztów i wyliczeń w treści
+        if (/^offers(\/\d+)?$/.test(b) && body && typeof body === 'object') {
+          const txt = [body.title, body.note, ...(Array.isArray(body.items) ? body.items.map((x) => x?.note) : [])].filter((x) => typeof x === 'string');
+          const bad = txt.flatMap((t) => t.split(/(?<=[.!?;])\s+|\n+/)).filter((z) => OFFER_INTERNAL_RX.test(z));
+          if (bad.length) throw new HttpError(400, `Oferta idzie do klienta – usuń z title/note dane wewnętrzne (koszty, surowiec, transport, kalkulator, marża): ${bad.join(' ')}`);
+        }
         let file = null;
         if (P.multipart(b)) {
           if (!i.file_id) throw new HttpError(400, `${b}: podaj file_id – plik z tej rozmowy (załącznik albo plik utworzony przez create_file)`);
