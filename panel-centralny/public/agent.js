@@ -134,6 +134,12 @@
     const ta = $('#agIn');
     ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); unlockSpeech(); send(); } });
     ta.addEventListener('input', () => { grow(); if (vs) stopVoice(false); });
+    // Enter w trakcie dyktowania = wyślij od razu (także gdy kursor jest na przycisku „Mów”)
+    document.addEventListener('keydown', (e) => {
+      if (!vs || e.key !== 'Enter' || e.shiftKey || e.isComposing || !document.body.classList.contains('ag-open')) return;
+      if (e.target.closest?.('input,select,.ag-list,.ag-set') && e.target.id !== 'agIn') return;
+      e.preventDefault(); e.stopPropagation(); unlockSpeech(); stopVoice(true);
+    }, true);
     document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === HOTKEY) { e.preventDefault(); toggle(!document.body.classList.contains('ag-open')); } if (e.key === 'Escape' && document.body.classList.contains('ag-open') && !st.busy) toggle(false); });
     speakBtn();
     $('#agFile').addEventListener('change', (e) => { [...e.target.files].forEach(upload); e.target.value = ''; });
@@ -660,6 +666,8 @@
     const v = $('#agIn').value.trim();
     vs = { base: v ? `${v} ` : '', acc: '', cur: '', alts: [], heard: false, t0: Date.now(), last: 0, starts: 1 };
     try { rec = listen(); } catch (e) { vs = null; flash(`Mikrofon: ${e.message}`); return; }
+    // na komputerze kursor wraca do pola tekstu – Enter wysyła, można też poprawić tekst
+    if (!matchMedia('(pointer:coarse)').matches) $('#agIn').focus();
     vs.iv = setInterval(() => {
       if (!vs) return;
       const idle = Date.now() - (vs.last || vs.t0);
