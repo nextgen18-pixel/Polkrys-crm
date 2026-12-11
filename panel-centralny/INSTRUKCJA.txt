@@ -180,6 +180,10 @@ KRIS ROBI WSZYSTKO W CRM-IE, PAMIĘĆ, ZADANIA CYKLICZNE, RAPORTY Z EXCELA (od p
    „porównaj listopad z październikiem”, „co najbardziej spadło w tym kwartale”. Słownik skrótów produktów:
    „KP500 to kubek papierowy 500 ml, grupa kubki” albo wgraj listę skrótów i poproś o zapis do słownika.
 
+PRZYCISK KRISA (od panelu v1.31): okrągła miniaturka z literą imienia i podpisem. Komputer: przeciągnij myszką.
+Telefon: przytrzymaj chwilę, aż się powiększy, i przesuń palcem. Miejsce zapamiętuje się na tym urządzeniu;
+podwójne kliknięcie przywraca prawy dolny róg.
+
 WYBÓR MODELU: SONNET DO PROSTYCH, OPUS DO TRUDNYCH (od panelu v1.27, Polkrys v7.13, RTM v1.30)
 Kris sam wybiera model przy każdym pytaniu – to wciąż ten sam asystent (ta sama rozmowa, pamięć i narzędzia).
   - Sonnet (AGENT_MODEL_FAST, domyślnie claude-sonnet-5-5): krótkie pytania o CRM, notatki, przypomnienia,

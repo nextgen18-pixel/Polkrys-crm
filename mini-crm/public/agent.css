@@ -187,6 +187,8 @@
 .ag-fab .ag-lbl,.ag-fab:hover .ag-lbl{display:block;max-width:110px;padding:3px 10px;border-radius:999px;background:var(--acc,#002776);color:var(--accT,#fff);font:600 12px/1.2 Inter,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 12px rgba(0,20,60,.22);text-align:center}
 .ag-fab .ag-lbl small{display:none}
 @media (max-width:720px){.ag-fab .ag-mono{width:54px;height:54px;font-size:23px}}
+.ag-fab{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.ag-fab.ag-drag{cursor:grabbing;touch-action:none}.ag-fab.ag-drag .ag-mono{transform:scale(1.12);box-shadow:0 14px 30px rgba(0,20,60,.4)}
 @media print{.ag,.ag-fab{display:none!important}}
 
 /* w CRM-ach (klasa ag-crm): kolory i odcienie z motywu CRM (Polkrys – granat, RTM – zieleń; jasny i ciemny) */

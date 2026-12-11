@@ -128,7 +128,7 @@
   </form>
 </aside>`);
     if (IN_CRM) { $('#agFab').classList.add('ag-crm'); $('#ag').classList.add('ag-crm'); }
-    $('#agFab').onclick = () => toggle(true);
+    dragFab($('#agFab'));
     $('#ag').addEventListener('click', onClick);
     $('#agForm').addEventListener('submit', (e) => { e.preventDefault(); unlockSpeech(); send(); });
     const ta = $('#agIn');
@@ -173,6 +173,54 @@
   const aname = () => st.status?.name || 'Asystent AI';
   function mono() { return (st.status?.name || 'K').trim().charAt(0).toUpperCase(); }
   /** po zmianie imienia: nagłówek, przycisk, powitanie */
+  /** przycisk można przesuwać: myszką od razu, na telefonie po przytrzymaniu (0,4 s); miejsce zapamiętane na tym urządzeniu */
+  function dragFab(fab) {
+    const KEY = 'ag_fab_pos';
+    const place = () => {
+      let p = null; try { p = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch {}
+      if (!p) { fab.style.left = fab.style.top = fab.style.right = fab.style.bottom = ''; return; }
+      const w = fab.offsetWidth || 70; const h = fab.offsetHeight || 80;
+      const x = Math.min(Math.max(4, p.x * innerWidth), innerWidth - w - 4); const y = Math.min(Math.max(4, p.y * innerHeight), innerHeight - h - 4);
+      Object.assign(fab.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' });
+    };
+    place(); addEventListener('resize', place);
+    let st0 = null; let moved = false; let timer = 0;
+    const start = (e) => {
+      if (e.button > 0) return;
+      const r = fab.getBoundingClientRect();
+      st0 = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, on: e.pointerType === 'mouse' };
+      moved = false;
+      if (st0.on) { try { fab.setPointerCapture(e.pointerId); } catch {} }
+      if (!st0.on) timer = setTimeout(() => { if (st0) { st0.on = true; fab.classList.add('ag-drag'); navigator.vibrate?.(30); } }, 400);
+    };
+    const move = (e) => {
+      if (!st0 || e.pointerId !== st0.id) return;
+      const far = Math.hypot(e.clientX - st0.x, e.clientY - st0.y) > 6;
+      if (!st0.on) { if (far) { clearTimeout(timer); st0 = null; } return; } // na telefonie zwykłe przewinięcie strony
+      if (!moved && !far) return;
+      if (!moved) { moved = true; fab.classList.add('ag-drag'); try { fab.setPointerCapture(e.pointerId); } catch {} }
+      e.preventDefault();
+      const w = fab.offsetWidth; const h = fab.offsetHeight;
+      const x = Math.min(Math.max(4, e.clientX - st0.dx), innerWidth - w - 4); const y = Math.min(Math.max(4, e.clientY - st0.dy), innerHeight - h - 4);
+      Object.assign(fab.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' });
+    };
+    const end = (e) => {
+      if (!st0 || e.pointerId !== st0.id) return;
+      clearTimeout(timer); const held = st0.on && e.pointerType !== 'mouse'; st0 = null; fab.classList.remove('ag-drag');
+      if (moved || held) {
+        const r = fab.getBoundingClientRect();
+        if (moved) localStorage.setItem(KEY, JSON.stringify({ x: r.left / innerWidth, y: r.top / innerHeight }));
+        fab.dataset.skip = '1'; setTimeout(() => delete fab.dataset.skip, 50);
+      }
+    };
+    fab.addEventListener('pointerdown', start);
+    fab.addEventListener('pointermove', move);
+    fab.addEventListener('pointerup', end); fab.addEventListener('pointercancel', (e) => { clearTimeout(timer); if (st0 && e.pointerId === st0.id) { st0 = null; fab.classList.remove('ag-drag'); } });
+    fab.addEventListener('contextmenu', (e) => e.preventDefault());
+    fab.addEventListener('touchmove', (e) => { if (st0 && st0.on) e.preventDefault(); }, { passive: false }); // po przytrzymaniu palec przesuwa przycisk, nie stronę
+    fab.addEventListener('click', (e) => { if (fab.dataset.skip) { e.preventDefault(); return; } toggle(true); });
+    fab.addEventListener('dblclick', () => { localStorage.removeItem(KEY); place(); });
+  }
   function rename() {
     $('#agMono').textContent = mono(); $('#agFabMono').textContent = mono(); $('#agFabLbl').textContent = aname();
     $('#agFab').title = `${aname()} (Ctrl+${HOTKEY.toUpperCase()})`; if (!st.conv && st.view === 'chat') hello();
