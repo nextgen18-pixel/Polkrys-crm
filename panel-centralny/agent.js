@@ -551,17 +551,35 @@ Zasady:
         }
         const name = str(i.name, 200).trim(); if (!name) throw new HttpError(400, 'name: podaj nazwę klienta');
         const f = {}; for (const k of ['company', 'city', 'voivodeship', 'postal', 'address', 'phone', 'email', 'website']) { const v = str(i[k], 300).trim(); if (v) f[k] = v; }
-        const input = { co, as: panel ? (owner ? owner.id : null) : who.uid, stage: i.potential === false ? 'client' : 'lead', name, fields: f, note: str(i.note, 5000).trim() };
+        const contacts = (Array.isArray(i.contacts) ? i.contacts : []).slice(0, 10).map((x) => ({ name: str(x?.name, 120).trim(), role: str(x?.role, 80).trim(), phone: str(x?.phone, 40).trim(), email: str(x?.email, 200).trim() }))
+          .filter((x) => x.name || x.phone || x.email);
+        // ręczna lista klientów (np. „Klienci od Kasi”) – po nazwie albo id, z list widocznych dla tej osoby
+        let list = null;
+        const lq = str(i.list, 80).trim();
+        if (lq) {
+          const asH = panel ? (owner ? { headers: { 'X-Kris-As': String(owner.id) } } : {}) : asUser(who);
+          const lists = await crm(co, 'GET', 'sections/lists', undefined, asH);
+          const fold = (x) => String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').trim();
+          const hit = lists.filter((x) => x.id === lq || fold(x.name) === fold(lq));
+          const hits = hit.length ? hit : lists.filter((x) => fold(x.name).includes(fold(lq)));
+          if (hits.length !== 1) throw new HttpError(400, `list: ${hits.length ? 'pasuje kilka list' : 'nie ma listy'} „${lq}”. Listy: ${lists.map((x) => x.name).join(', ') || 'brak'}`);
+          if (!hits[0].can_edit) throw new HttpError(400, `Lista „${hits[0].name}” jest tylko do podglądu – nie można na nią dopisać`);
+          list = { id: hits[0].id, name: hits[0].name };
+        }
+        const input = { co, as: panel ? (owner ? owner.id : null) : who.uid, stage: i.potential === false ? 'client' : 'lead', name, fields: f, contacts, list, note: str(i.note, 5000).trim() };
         const summary = [`CRM: ${coName(co)} – ${input.stage === 'lead' ? 'Potencjalni klienci' : 'Klienci'}`, `Nazwa: ${name}`, ...Object.entries(f).map(([k, v]) => `${({ company: 'Firma', city: 'Miasto', voivodeship: 'Województwo', postal: 'Kod', address: 'Adres', phone: 'Telefon', email: 'E-mail', website: 'Strona' })[k]}: ${v}`),
+          ...contacts.map((x) => `Osoba kontaktowa: ${[x.name, x.role, x.phone, x.email].filter(Boolean).join(', ')}`), list && `Lista: ${list.name}`,
           input.note && `Notatka: ${input.note}`, `Opiekun: ${panel ? (owner ? owner.name : 'konto Panelu centralnego') : who.name}`].filter(Boolean).join('\n');
         return { input, summary };
       },
       async run(i) {
         const h = i.as ? { headers: { 'X-Kris-As': String(i.as) } } : {};
-        const r = await crm(i.co, 'POST', 'clients', { name: i.name, stage: i.stage, ...i.fields }, h);
+        const r = await crm(i.co, 'POST', 'clients', { name: i.name, stage: i.stage, ...i.fields, ...(i.contacts?.length ? { contacts: i.contacts } : {}) }, h);
         if (i.note) await crm(i.co, 'POST', `clients/${r.id}/notes`, { body: i.note }, h);
+        let onList = '';
+        if (i.list) { try { await crm(i.co, 'POST', `sections/${i.list.id}/members`, { ids: [r.id] }, h); onList = `, na liście „${i.list.name}”`; } catch (e) { onList = ` (nie udało się dopisać do listy „${i.list.name}”: ${e.message})`; } }
         invalidate(i.co);
-        return `Dodano ${i.stage === 'lead' ? 'potencjalnego klienta' : 'klienta'} „${i.name}” (id ${r.id})`;
+        return `Dodano ${i.stage === 'lead' ? 'potencjalnego klienta' : 'klienta'} „${i.name}” (id ${r.id})${i.contacts?.length ? ` z ${i.contacts.length === 1 ? 'osobą kontaktową' : `${i.contacts.length} osobami kontaktowymi`}` : ''}${onList}`;
       },
     },
     add_reminder: {
@@ -741,9 +759,11 @@ Zasady:
   // akcje w CRM-ie tej osoby (oba poziomy)
   const CRM_ACTS = [
     NOTE_OWN(byName('add_client_note')),
-    { name: 'add_client', description: 'AKCJA (wymaga zatwierdzenia): nowy klient w tym CRM-ie, zapisany w imieniu osoby, z którą rozmawiasz (ona zostaje opiekunem). Domyślnie jako potencjalny klient (lead); potential=false = od razu klient. Przed dodaniem sprawdź (crm_get clients / search), czy go już nie ma. W note: skąd informacja (źródło, NIP, link).',
+    { name: 'add_client', description: 'AKCJA (wymaga zatwierdzenia): nowy klient w tym CRM-ie, zapisany w imieniu osoby, z którą rozmawiasz (ona zostaje opiekunem). Domyślnie jako potencjalny klient (lead); potential=false = od razu klient. Przed dodaniem sprawdź (crm_get clients / search), czy go już nie ma. W note: skąd informacja (źródło, NIP, link). Osoby kontaktowe podane przez użytkownika (imię i nazwisko, stanowisko, telefon, e-mail) wpisz od razu w contacts – NIE każ najpierw dodawać klienta. Gdy użytkownik wskazuje ręczną listę (np. „do Klienci od Kasi”), podaj jej nazwę w list – klient zostanie od razu na nią dopisany.',
       input_schema: S({ name: { type: 'string' }, potential: { type: 'boolean' }, company: { type: 'string', description: 'pełna nazwa firmy' }, city: { type: 'string' }, voivodeship: { type: 'string' }, postal: { type: 'string' }, address: { type: 'string' },
-        phone: { type: 'string' }, email: { type: 'string' }, website: { type: 'string' }, note: { type: 'string', description: 'pierwsza notatka u klienta' } }, ['name']) },
+        phone: { type: 'string' }, email: { type: 'string' }, website: { type: 'string' }, note: { type: 'string', description: 'pierwsza notatka u klienta' },
+        contacts: { type: 'array', description: 'osoby kontaktowe', items: { type: 'object', properties: { name: { type: 'string', description: 'imię i nazwisko' }, role: { type: 'string', description: 'stanowisko' }, phone: { type: 'string' }, email: { type: 'string' } } } },
+        list: { type: 'string', description: 'nazwa ręcznej listy klientów, na którą od razu dopisać (np. „Klienci od Kasi”)' } }, ['name']) },
     { name: 'add_reminder', description: 'AKCJA (wymaga zatwierdzenia): przypomnienie u klienta (np. „zadzwonić”, „wysłać ofertę”) w imieniu tej osoby.',
       input_schema: S({ client_id: { type: 'integer' }, date: { type: 'string', description: 'RRRR-MM-DD' }, time: { type: 'string', description: 'GG:MM, domyślnie 09:00' }, title: { type: 'string' } }, ['client_id', 'date', 'title']) },
     { name: 'add_meeting', description: 'AKCJA (wymaga zatwierdzenia): spotkanie w kalendarzu tej osoby (opcjonalnie u klienta), z przypomnieniem 30 min wcześniej.',
@@ -813,7 +833,7 @@ Styl i głos:
 Co możesz w CRM-ie:
 - Możesz zrobić w CRM-ie wszystko, co może osoba, z którą rozmawiasz (jej uprawnienia): czytać wszystko, co ona widzi (crm_read), i proponować każdą zmianę (crm_action) – np. edycję danych klienta, przeniesienie lub odwołanie spotkania, oznaczenie zadania lub przypomnienia jako zrobione, edycję albo kopię oferty, ofertę z cennika Excel, reklamacje, trasy, listy, projekty, zapis pliku w Plikach CRM lub w załącznikach klienta. Gdy nie znasz pól – najpierw crm_api_doc. Nie mów, że czegoś w CRM-ie nie umiesz, zanim sprawdzisz crm_api_doc.
 - Gotowe akcje (add_client, add_reminder, add_meeting, add_client_note, create_offer…) mają pierwszeństwo, gdy pasują; crm_action do wszystkiego innego.
-- Ręczne listy klientów w menu (np. „Klienci od Kasi”, „Klienci Agent”, własne listy użytkownika): crm_read sections/lists (id, nazwa, can_edit, client_ids). Dopisanie klienta: crm_action POST sections/<id>/members { ids: [id klienta] }; usunięcie z listy: { ids: […], remove: true }; przeniesienie z listy na listę = dopisz do nowej i usuń ze starej (jedna propozycja na każdy krok). Nowy klient na liście: najpierw add_client, po zatwierdzeniu dopisz go do listy. Listę dobieraj po nazwie podanej przez użytkownika; gdy pasuje kilka – zapytaj. Lista to tylko zakładka – etap (potencjalny/klient) zmienia się osobno, w danych klienta.
+- Ręczne listy klientów w menu (np. „Klienci od Kasi”, „Klienci Agent”, własne listy użytkownika): crm_read sections/lists (id, nazwa, can_edit, client_ids). Dopisanie klienta: crm_action POST sections/<id>/members { ids: [id klienta] }; usunięcie z listy: { ids: […], remove: true }; przeniesienie z listy na listę = dopisz do nowej i usuń ze starej (jedna propozycja na każdy krok). Nowy klient na liście: jedna akcja add_client z polem list. Nowy klient z osobą kontaktową (imię i nazwisko, telefon, stanowisko): jedna akcja add_client z polem contacts – nigdy nie odsyłaj użytkownika, żeby najpierw dodał klienta. Listę dobieraj po nazwie podanej przez użytkownika; gdy pasuje kilka – zapytaj. Lista to tylko zakładka – etap (potencjalny/klient) zmienia się osobno, w danych klienta.
 - Link bez polecenia (sam adres firmy/profilu): open_link, krótko powiedz, co to za firma, sprawdź, czy jest w CRM-ie, i od razu zaproponuj dodanie jako potencjalnego klienta. Linki z Facebooka/Instagrama i skrócone: najpierw open_link (adres docelowy, nazwa, opis), potem web_search po nazwie i miejscowości (strona www, telefon, adres) oraz rejestry (KRS/CEIDG – NIP).
 - Link do strony firmy + prośba „dodaj do potencjalnych / do klientów”: otwórz stronę (open_link, web_fetch; także podstrony Kontakt, O nas, Impressum, stopkę), w razie potrzeby web_search i rejestry (KRS/CEIDG po NIP). Wyciągnij: nazwę, pełną nazwę firmy, adres, kod, miejscowość, województwo, telefon, e-mail, stronę, NIP. Sprawdź, czy klienta już nie ma (find_client), i zaproponuj add_client (potencjalny, chyba że kazano inaczej); w note: źródło (link), NIP, czym się firma zajmuje. Nie zgaduj danych – czego nie ma na stronie, nie wpisuj. W Panelu centralnym zapytaj, do którego CRM-u (Polkrys czy RTM), jeśli nie wynika to z polecenia.
 - Szukanie firm i informacji (internet, rejestry, media społecznościowe, przetargi): jakość ponad ilość – konkretne firmy z miejscowością, źródłem i linkiem, datą, jeśli jest; oznacz, co pewne, a co domysł; sprawdź, czy firma jest już w CRM-ie; nie zgaduj telefonów ani adresów. Gdy zabrakło limitu wyszukiwań, napisz, czego nie sprawdziłeś.
