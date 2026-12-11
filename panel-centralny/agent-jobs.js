@@ -124,7 +124,7 @@ module.exports = function agentJobs({ db, now, str, HttpError, out, S, prefKey, 
       if (!cid) { cid = newConv(who, `Zadanie: ${j.title}`); db.prepare('UPDATE agent_jobs SET conv_id=? WHERE id=?').run(cid, j.id); }
       const text = `[Zadanie cykliczne „${j.title}” (${when(j)}) – uruchomione automatycznie, użytkownik nie czeka przy czacie. Wykonaj je i napisz zwięzłe podsumowanie. Zmiany w CRM-ie proponuj akcjami – poczekają na zatwierdzenie.]\n\n${j.prompt}`;
       saveMsg(cid, 'user', [{ type: 'text', text: await KRIS.run(who, () => context(cid, [], who)) }, { type: 'text', text }]);
-      const final = await KRIS.run(who, () => runAgent(cid, () => {}, { prompt: j.prompt, who, readOnly: !!who.view, tier: 'strong' }));
+      const final = await KRIS.run(who, () => runAgent(cid, () => {}, { prompt: j.prompt, who, readOnly: !!who.view }));
       db.prepare('UPDATE agent_conv SET unread=1, updated_at=? WHERE id=?').run(now(), cid);
       const pend = db.prepare("SELECT COUNT(*) n FROM agent_actions WHERE conv_id=? AND status='pending'").get(cid).n;
       const body = `${pend ? `${pend} do zatwierdzenia · ` : ''}${String(final || 'Gotowe').replace(/[#*_`>|]/g, '').replace(/\s+/g, ' ').slice(0, 220)}`;

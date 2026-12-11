@@ -189,10 +189,12 @@ Kris sam wybiera model przy każdym pytaniu – to wciąż ten sam asystent (ta 
   - Sonnet (AGENT_MODEL_FAST, domyślnie claude-sonnet-5-5): krótkie pytania o CRM, notatki, przypomnienia,
     spotkania, zwykłe wiadomości, zwykłe oferty (np. „oferta dla Bagstar na kartony 32 cm po 0,59 zł”),
     „tak” przy zatwierdzaniu.
+  - Od panelu v1.33 także szukanie i czytanie: internet, media społecznościowe, przetargi, nowe firmy (KRS/CEIDG,
+    Google Maps) – Sonnet, z instrukcją „jakość ponad ilość” (źródło, data, pewność wyniku).
   - Opus (AGENT_MODEL): analizy, porównania, raporty, wyliczenia, rabaty, marża, negocjacje, dobór produktów
-    („zaproponuj, co mu zaoferować”), przetargi i nowe firmy, załączone pliki, długie polecenia,
-    zadania cykliczne i raport tygodniowy. (Od panelu v1.28; w v1.27 każda oferta szła na Opusa.)
-  - Gdy Sonnet potrzebuje więcej niż 4 kroków z narzędziami, rozmowa przechodzi na Opusa i już na nim zostaje.
+    („zaproponuj, co mu zaoferować”), załączone pliki, długie polecenia i raport tygodniowy.
+    Zadania cykliczne – model wg treści polecenia.
+  - Gdy Sonnet potrzebuje więcej niż 8 kroków z narzędziami, rozmowa przechodzi na Opusa i już na nim zostaje.
   - ⚙ Ustawienia → „Dokładniej”: dana osoba zawsze dostaje Opusa.
   - AGENT_ROUTING=0 w .env panelu wyłącza wybór (zawsze AGENT_MODEL). Koszt widać w konsoli Anthropic: Usage/Cost.
 
