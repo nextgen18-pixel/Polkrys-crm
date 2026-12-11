@@ -55,6 +55,40 @@ module.exports = function calc({ app, db, auth, wrap, HttpError, now, getCore })
     core().setSetting('calc_global', g);
     res.json(g);
   }));
+  /**
+   * Wycena z polecenia (asystent Kris): te same reguły i formuły co szybka oferta w kalkulatorze.
+   *   { text: "32/4 ebsk 26/4 ebsk surowiec 0,92 bobst 0,40 bez nadruku" } → ceny pozycji w jednym wariancie.
+   * Bez słowa o nadruku = BEZ NADRUKU (druk 1K/2K nie jest doliczany). Nic nie zapisuje.
+   */
+  app.post('/api/calc/quote', auth, wrap((req, res) => {
+    if (!(req.hub && req.kris === 'panel')) need(req);
+    const CP = require('./public/js/calcparse.js');
+    const text = String(req.body?.text || '').slice(0, 3000);
+    if (!text.trim()) throw new HttpError(400, 'text: podaj kartony, np. „32/4 ebsk bez nadruku”');
+    const rows = db.prepare('SELECT * FROM calc_rows ORDER BY position, id').all().map(shape);
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const g = global(); const f = 10 ** (g.rounding || 2); const rnd = (v) => Math.round(v * f + 1e-9) / f;
+    const P = CP.parse(text, rows, []);
+    const variant = P.variant ?? 0;
+    const VN = ['bez nadruku', 'nadruk 1 kolor', 'nadruk 2 kolory'];
+    const items = P.items.map((id) => {
+      const row = byId.get(id); const src = CP.sourceRow(row, rows, variant); const eff = CP.effective(src, P.overrides);
+      const r = eff.row; const tr = r.tr ?? g.transport;
+      return {
+        code: row.code, offer_name: CP.offerName(src.code), price_per_piece: rnd(CP.prices(r, g.transport)[variant]),
+        price_without_changes: rnd(CP.prices(src, g.transport)[variant]),
+        values_used: { szer: r.w, dl: r.l, surowiec: r.mat, uzytki: r.u, bobst: r.bobst, transport: tr, ilosc_na_palecie: r.pal, ...(variant === 1 ? { druk_1k: r.p1 } : variant === 2 ? { druk_2k: r.p2 } : {}) },
+        changed_by_command: Object.keys(eff.changed),
+      };
+    });
+    res.json({
+      variant: VN[variant], variant_from: P.variant === null ? 'polecenie nie mówi o nadruku → bez nadruku (druk NIE jest doliczony)' : 'z polecenia',
+      formula: variant === 0 ? 'Szer × Dł × Surowiec / Użytki + BOBST / Użytki + Transport / Ilość na palecie' : `jak bez nadruku + Druk ${variant}K / Użytki`,
+      rounding: `${g.rounding} miejsca po przecinku`, transport_wspolny: g.transport,
+      overrides: P.overrides.map((o) => ({ pole: FIELDS[o.field] || o.field, wartosc: o.value, zakres: o.scope })),
+      items, ambiguous: P.ambiguous.map((a) => ({ label: a.label, options: a.ids.map((i) => byId.get(i)?.code).filter(Boolean) })), unknown: P.unknown, notes: P.notes,
+    });
+  }));
   /** Zmiana pól wielu pozycji naraz: { ids: [...], set: { mat: 0.95, tr: null, ... } } */
   app.patch('/api/calc/rows', auth, wrap((req, res) => {
     need(req);

@@ -184,6 +184,9 @@ Wiele punktów (14, 15, 16, 18, 19) realizuje mechanizm zadań cyklicznych + pol
 
 - Przesuwanie (`dragFab`, panel v1.31): myszką od razu, na telefonie po przytrzymaniu 0,4 s (touchmove preventDefault, żeby nie przewijać); pozycja w `localStorage.ag_fab_pos` (ułamek szerokości/wysokości, przycinana do ekranu); podwójne kliknięcie przywraca róg.
 
+## Ceny kartonów z kalkulatora (panel v1.38, Polkrys v7.20)
+- Kris liczył ceny sam z tabeli calc_rows i doliczał Druk 1K/2K także przy „bez nadruku”. Teraz narzędzie `carton_price` (tylko Polkrys) wysyła polecenie do `POST /api/calc/quote` w Polkrys CRM – te same reguły co szybka oferta kalkulatora (`public/js/calcparse.js`: parse, effective, prices, sourceRow, offerName). Brak słowa o nadruku = bez nadruku. Nic nie zapisuje; dostęp jak do kalkulatora (uprawnienie „Kalkulator kartonów”, panel – zawsze).
+
 ## Ustawienia administratora (panel v1.35, Polkrys v7.17, RTM v1.34)
 - Administrator panelu (rola `admin`): okno Krisa → ☰ → „Ustawienia administratora”. Zmienia dla całej firmy: wybór modelu wł./wył., staranność (low/medium/high), limity na pytanie 1–30 (web_searches, web_fetches, social_searches, social_fetches).
 - Zapis w tabeli `agent_settings` (key, value JSON, updated_by); `cfg()` czyta przy każdym zapytaniu – baza wygrywa z .env, „Przywróć domyślne” kasuje zapisy. Endpoint `GET/POST /api/agent/admin-settings` tylko w panelu (`panelWho.admin`); w CRM-ach brak (404).
