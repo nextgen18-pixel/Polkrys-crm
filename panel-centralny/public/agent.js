@@ -128,6 +128,7 @@
   </form>
 </aside>`);
     if (IN_CRM) { $('#agFab').classList.add('ag-crm'); $('#ag').classList.add('ag-crm'); }
+    applyLook(st.status?.look || localStorage.getItem('ag_look') || 'a');
     dragFab($('#agFab'));
     $('#ag').addEventListener('click', onClick);
     $('#agForm').addEventListener('submit', (e) => { e.preventDefault(); unlockSpeech(); send(); });
@@ -228,6 +229,7 @@
     fab.addEventListener('dblclick', () => { localStorage.removeItem(KEY); place(); });
   }
   function rename() {
+    if (st.status?.look) applyLook(st.status.look);
     $('#agMono').textContent = mono(); $('#agFabMono').textContent = mono(); $('#agFabLbl').textContent = aname();
     $('#agFab').title = `${aname()} (Ctrl+${HOTKEY.toUpperCase()})`; if (!st.conv && st.view === 'chat') hello();
   }
@@ -547,6 +549,9 @@
     const dev = plVoices(); const devSel = localStorage.getItem('ag_dev_voice') || '';
     body().innerHTML = `<div class="ag-set">
       ${s.usage ? `<h4>Zużycie i limit</h4>${usageHtml(s.usage)}<p class="ag-hello">Koszt liczony według cennika AI (w dolarach). Limit ustawia administrator panelu.</p>` : ''}
+      <h4>Wygląd okna</h4>
+      <div class="ag-looks">${LOOKS.map((l) => `<label class="ag-look ${(st.status?.look || 'a') === l.k ? 'cur' : ''}"><input type="radio" name="agLook" value="${l.k}" ${(st.status?.look || 'a') === l.k ? 'checked' : ''}><span class="ag-lkp ${l.k}"><i></i><i class="u"></i><i></i></span><b>${esc(l.n)}</b><small>${esc(l.d)}</small></label>`).join('')}</div>
+      <p class="ag-hello">Tylko dla Ciebie. Kolory zawsze dopasowują się do motywu (panel, Polkrys, RTM, jasny i ciemny).</p>
       <h4>Imię asystenta</h4>
       ${s.customNames === false ? `<p class="ag-hello">Administrator ustawił wspólne imię: <b>${esc(s.defaultName)}</b>.</p>` : `<div class="ag-row"><input id="agName" maxlength="20" value="${esc(s.name && s.name !== s.defaultName ? s.name : '')}" placeholder="${esc(s.defaultName || 'Kris')}" autocomplete="off"><button type="button" class="ag-btn" data-ag="savename">Zapisz</button></div>
       <p class="ag-hello">Tylko dla Ciebie – inni widzą swoje imię asystenta. Puste pole = ${esc(s.defaultName || 'Kris')}.</p>`}
@@ -571,6 +576,7 @@
     $('#agCar').addEventListener('change', (e) => { st.car = e.target.checked; localStorage.setItem('ag_car', st.car ? '1' : '0'); e.target.closest('label').classList.toggle('cur', st.car); flash(st.car ? 'Tryb jazdy włączony – dotknij „Mów”' : 'Tryb jazdy wyłączony'); });
     $('#agPrecise')?.addEventListener('change', (e) => { e.target.closest('label').classList.toggle('cur', e.target.checked); savePrefs({ precise: e.target.checked }, e.target.checked ? 'Dokładniej: zawsze najmocniejszy model' : 'Model dobierany automatycznie'); });
     loadJobs();
+    body().querySelectorAll('input[name=agLook]').forEach((r) => r.addEventListener('change', () => { applyLook(r.value); savePrefs({ look: r.value }, 'Wygląd zapisany'); }));
     body().querySelectorAll('input[name=agVoice]').forEach((r) => r.addEventListener('change', () => savePrefs({ voice: r.value }, 'Głos zapisany')));
     $('#agDev').addEventListener('change', (e) => { if (e.target.value) localStorage.setItem('ag_dev_voice', e.target.value); else localStorage.removeItem('ag_dev_voice'); unlockSpeech(); say('Tak będę brzmieć na tym urządzeniu.'); });
     $('#agName')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveName(); } });
@@ -587,6 +593,18 @@
     } catch (e) { el.innerHTML = `<div class="ag-err">${esc(e.message)}</div>`; }
   }
   async function jobDo(path, method, body, msg) { try { await api(path, { method, body: body && JSON.stringify(body) }); flash(msg); loadJobs(); } catch (e) { flash(e.message); } }
+  const LOOKS = [
+    { k: 'a', n: 'A. Miękki biznes', d: 'zaokrąglone dymki, odpowiedzi na kartach' },
+    { k: 'b', n: 'B. Nowoczesny asystent', d: 'odpowiedzi jak tekst, pływające pole' },
+    { k: 'c', n: 'C. Komunikator', d: 'kolorowy nagłówek, dymki jak w czacie' },
+    { k: 'd', n: 'D. Głos najpierw', d: 'wielki mikrofon – do auta' },
+  ];
+  function applyLook(k) {
+    const el = $('#ag'); if (!el) return;
+    k = ['a', 'b', 'c', 'd'].includes(k) ? k : (st.status?.look || 'a');
+    el.classList.remove('ag-look-a', 'ag-look-b', 'ag-look-c', 'ag-look-d'); el.classList.add(`ag-look-${k}`);
+    try { localStorage.setItem('ag_look', k); } catch { /* prywatny tryb */ }
+  }
   async function savePrefs(p, msg) {
     try { st.status = { ...st.status, ...(await api('/api/agent/prefs', { method: 'POST', body: JSON.stringify(p) })) }; rename(); flash(msg); if (st.view === 'settings') { const y = body().scrollTop; showSettings(); body().scrollTop = y; } } catch (e) { flash(e.message); }
   }

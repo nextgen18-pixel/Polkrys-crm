@@ -146,10 +146,10 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
   const CUSTOM_NAMES = !/^(0|nie|no|false|off)$/i.test(String(process.env.AGENT_CUSTOM_NAMES || '1').trim());
   const VOICES = ['f-calm', 'f-soft', 'f-warm', 'f-bright', 'f-fun', 'm-pro', 'm-deep', 'm-rough', 'm-cheer', 'x-robot', 'x-squirrel'];
   const prefKey = (who) => (who?.kind === 'crm' ? `${who.co}:${who.uid}` : `panel:${who?.uid ?? 0}`);
-  for (const [t, c, d] of [['agent_prefs', 'precise', 'INTEGER NOT NULL DEFAULT 0'], ['agent_conv', 'tier', "TEXT NOT NULL DEFAULT ''"]]) {
+  for (const [t, c, d] of [['agent_prefs', 'precise', 'INTEGER NOT NULL DEFAULT 0'], ['agent_prefs', 'look', "TEXT NOT NULL DEFAULT ''"], ['agent_conv', 'tier', "TEXT NOT NULL DEFAULT ''"]]) {
     if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`);
   }
-  const prefsOf = (who) => db.prepare('SELECT name, voice, precise FROM agent_prefs WHERE owner=?').get(prefKey(who)) || { name: '', voice: '', precise: 0 };
+  const prefsOf = (who) => db.prepare('SELECT name, voice, precise, look FROM agent_prefs WHERE owner=?').get(prefKey(who)) || { name: '', voice: '', precise: 0, look: '' };
   const nameOf = (who) => (CUSTOM_NAMES && prefsOf(who).name) || AGENT_NAME;
   db.pragma('foreign_keys = ON');
   // rozmowy przypisane do konta panelu (każdy widzi swoje; NULL = wspólne, np. raport tygodniowy)
@@ -1074,7 +1074,7 @@ Zmiany:
   function statusFor(who) {
     const first = firstName(who.name);
     const pr = prefsOf(who);
-    const base = { enabled: hasKey(), model: MODEL, modelFast: cfg().routing ? MODEL_FAST : '', adminSettings: who.kind === 'panel' && !!who.admin, usage: usageOf(who), precise: !!pr.precise, unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
+    const base = { enabled: hasKey(), model: MODEL, modelFast: cfg().routing ? MODEL_FAST : '', adminSettings: who.kind === 'panel' && !!who.admin, usage: usageOf(who), precise: !!pr.precise, look: pr.look || 'a', unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
     if (who.kind !== 'crm') return { ...base, sub: 'Polkrys · RTM · panel · internet', intro: 'Widzę oba CRM-y (Polkrys i RTM), dane panelu, pliki i internet. Mogę też przygotować zadanie, ogłoszenie, spotkanie, wiadomość czy e-mail – wykonam je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.panel,
       directorEmail: DIRECTOR_EMAIL ? DIRECTOR_EMAIL.replace(/^(.).*(@.*)$/, '$1…$2') : '', report: true, log: true, readOnly: !!who.view };
     if (who.level === 'full') return { ...base, sub: `${coName(who.co)} CRM · internet · każdy temat`, intro: `Widzę cały ${coName(who.co)} CRM (klienci, notatki, oferty, pliki) i internet – i mogę rozmawiać na każdy temat.`+' Mogę dodać klienta, notatkę, przypomnienie, spotkanie, wiadomość czy e-mail – zapiszę je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.full };
@@ -1093,7 +1093,8 @@ Zmiany:
       if (name.toLowerCase() === AGENT_NAME.toLowerCase()) name = '';
       const voice = req.body?.voice === undefined ? cur.voice : VOICES.includes(req.body.voice) ? req.body.voice : '';
       const precise = req.body?.precise === undefined ? (cur.precise ? 1 : 0) : req.body.precise ? 1 : 0;
-      db.prepare('INSERT INTO agent_prefs (owner,name,voice,precise,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(owner) DO UPDATE SET name=excluded.name, voice=excluded.voice, precise=excluded.precise, updated_at=excluded.updated_at').run(prefKey(w), name, voice, precise, now());
+      const look = req.body?.look === undefined ? (cur.look || '') : ['a', 'b', 'c', 'd'].includes(req.body.look) ? req.body.look : '';
+      db.prepare('INSERT INTO agent_prefs (owner,name,voice,precise,look,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(owner) DO UPDATE SET name=excluded.name, voice=excluded.voice, precise=excluded.precise, look=excluded.look, updated_at=excluded.updated_at').run(prefKey(w), name, voice, precise, look, now());
       res.json(statusFor(w));
     }));
     /** ustawienia Krisa dla całej firmy – tylko administrator panelu */
