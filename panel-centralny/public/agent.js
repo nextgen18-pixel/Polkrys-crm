@@ -283,14 +283,33 @@
   // okno i rozmowa zostają otwarte także po przeładowaniu aplikacji przez telefon
   function remember() { try { localStorage.setItem('ag_last', JSON.stringify({ open: document.body.classList.contains('ag-open'), conv: st.conv, t: Date.now() })); } catch { /* brak miejsca */ } }
 
+  /* ---------- zużycie i limit kosztu ---------- */
+  const PER = { day: 'dzisiaj', week: 'w tym tygodniu', month: 'w tym miesiącu' };
+  const money = (usd, pln) => `${usd.toFixed(2).replace('.', ',')} USD <small>(ok. ${(usd * (pln || 4)).toFixed(2).replace('.', ',')} zł)</small>`;
+  const tokTxt = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} mln` : n >= 1e3 ? `${Math.round(n / 1e3)} tys.` : String(n));
+  function usageHtml(u, compact) {
+    if (!u) return '';
+    const pct = u.limit > 0 ? Math.min(100, Math.round((u.used / u.limit) * 100)) : 0;
+    const lvl = pct >= 100 ? 'full' : pct >= 80 ? 'warn' : '';
+    const reset = new Date(u.to).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' });
+    return `<div class="ag-use ${lvl} ${compact ? 'cmp' : ''}">
+      <div class="ag-use-t"><b>Twoje zużycie ${PER[u.period] || ''}</b><span>${money(u.used, u.pln)}</span></div>
+      ${u.limit > 0 ? `<div class="ag-use-bar"><i style="width:${pct}%"></i></div>
+      <div class="ag-use-s"><span>Limit: ${money(u.limit, u.pln)}</span><span>${pct >= 100 ? 'wyczerpany' : `zostało ${money(Math.max(0, u.limit - u.used), u.pln)}`}</span></div>`
+    : '<div class="ag-use-s"><span>Bez limitu</span></div>'}
+      ${compact ? '' : `<div class="ag-use-s"><span>${tokTxt(u.tokens)} tokenów · ${u.calls} zapytań do AI</span><span>${u.limit > 0 ? `odnowi się ${reset}` : ''}</span></div>`}
+    </div>`;
+  }
+
   async function showList() {
     if ($('.ag-list')) { $('.ag-list').remove(); return; }
     const wrap = document.createElement('div'); wrap.className = 'ag-list'; wrap.innerHTML = '<div class="ag-think"><i></i><i></i><i></i></div>';
     $('#ag').appendChild(wrap);
     try {
-      const list = await api('/api/agent/convs');
+      const [list, stt] = await Promise.all([api('/api/agent/convs'), api('/api/agent/status').catch(() => null)]);
+      if (stt) st.status = { ...st.status, ...stt };
       const d = (ms) => new Date(ms).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
-      wrap.innerHTML = `<button class="ag-c" data-ag="new">${ic('plus')}<span>Nowa rozmowa</span></button>
+      wrap.innerHTML = `${usageHtml(st.status?.usage, true)}<button class="ag-c" data-ag="new">${ic('plus')}<span>Nowa rozmowa</span></button>
         <button class="ag-c" data-ag="settings">${ic('gear')}<span>Ustawienia: imię, głos, tryb jazdy, zadania, pamięć</span></button>
         ${st.status?.adminSettings ? `<button class="ag-c" data-ag="admin">${ic('gear')}<span>Ustawienia administratora: model, limity wyszukiwań</span></button>` : ''}
         ${st.status?.canManage ? `<button class="ag-c" data-ag="access">${ic('users')}<span>Dostęp do asystenta (kto i jaki poziom)</span></button>` : ''}
@@ -343,7 +362,16 @@
         ${num('web_fetches', 'Otwarcia stron', 'W zwykłej rozmowie.')}
         ${num('social_searches', 'Wyszukiwania w mediach społecznościowych', 'Przy przeszukiwaniu Facebooka, Instagrama, LinkedIn itd.')}
         ${num('social_fetches', 'Otwarcia profili i postów', 'Przy przeszukiwaniu mediów społecznościowych.')}
-        <div class="ag-row" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"><button class="ag-btn" id="agAdmSave">Zapisz</button><button class="ag-btn sec" id="agAdmReset">Przywróć domyślne (.env)</button></div></div>`;
+        <h4>Limit kosztu na osobę</h4>
+        <div class="ag-hello" style="padding:0 0 4px">Każdy widzi swoje zużycie i limit w oknie asystenta. Po wyczerpaniu limitu asystent tej osoby nie odpowiada do początku następnego okresu. 0 = bez limitu.</div>
+        <label class="ag-adm"><span><b>Okres limitu</b><small>Liczony w czasie polskim; tydzień od poniedziałku.</small></span>
+          <select data-k="limit_period">${[['day', 'Dzień'], ['week', 'Tydzień'], ['month', 'Miesiąc']].map(([v, t]) => `<option value="${v}" ${j.limit_period === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label class="ag-adm"><span><b>Limit domyślny (USD)</b><small>Dla każdego, kto nie ma własnego limitu. 1 USD ≈ ${String(j.pln).replace('.', ',')} zł.</small></span><input type="number" min="0" max="10000" step="0.5" data-k="limit_usd" data-usd="1" value="${j.limit_usd}" inputmode="decimal"></label>
+        <div class="ag-row" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"><button class="ag-btn" id="agAdmSave">Zapisz</button><button class="ag-btn sec" id="agAdmReset">Przywróć domyślne (.env)</button></div>
+        <h4>Zużycie osób ${PER[j.limit_period]}</h4>
+        ${j.people.length ? `<table class="ag-log ag-ppl"><tr><th>Osoba</th><th>Zużyte</th><th>Własny limit</th></tr>${j.people.map((u) => `<tr><td><b>${esc(u.name)}</b><br><small style="color:var(--mut)">${tokTxt(u.tokens)} tokenów</small></td><td style="white-space:nowrap">${u.used.toFixed(2).replace('.', ',')} USD${u.limit > 0 ? `<br><small style="color:var(--mut)">z ${u.limit.toFixed(2).replace('.', ',')}</small>` : ''}</td><td><input type="number" min="0" max="10000" step="0.5" inputmode="decimal" data-own="${esc(u.owner)}" value="${u.custom ? u.limit : ''}" placeholder="domyślny"></td></tr>`).join('')}</table>
+        <div class="ag-hello" style="padding:4px 0">Własny limit zapisuje się po wyjściu z pola. Puste pole = limit domyślny. Osoba pojawia się tu po pierwszym pytaniu do asystenta.</div>` : '<div class="ag-hello">Nikt jeszcze nie korzystał z asystenta w tym okresie.</div>'}
+        ${j.autoUsed > 0 ? `<div class="ag-hello">Zadania automatyczne panelu (raport tygodniowy): ${j.autoUsed.toFixed(2).replace('.', ',')} USD, bez limitu.</div>` : ''}</div>`;
       const save = async (payload, msg) => {
         try { await api('/api/agent/admin-settings', { method: 'POST', body: JSON.stringify(payload) }); st.status = await api('/api/agent/status'); flash(msg); showAdmin(); } catch (x) { flash(x.message); }
       };
@@ -352,11 +380,17 @@
         for (const el of body().querySelectorAll('[data-k]')) {
           const k = el.dataset.k;
           if (el.type === 'checkbox') p[k] = el.checked;
+          else if (el.dataset.usd) { const n = Number(String(el.value).replace(',', '.')); if (!(n >= 0 && n <= 10000)) { flash('Limit kosztu: kwota od 0 do 10000 USD'); el.focus(); return; } p[k] = n; }
           else if (el.type === 'number') { const n = Number(el.value); if (!Number.isInteger(n) || n < 1 || n > 30) { flash('Limity: liczba od 1 do 30'); el.focus(); return; } p[k] = n; }
           else p[k] = el.value;
         }
         save(p, 'Zapisano ustawienia Krisa');
       };
+      body().querySelectorAll('[data-own]').forEach((el) => el.addEventListener('change', async () => {
+        const v = String(el.value).trim().replace(',', '.');
+        if (v !== '' && !(Number(v) >= 0 && Number(v) <= 10000)) { flash('Limit kosztu: kwota od 0 do 10000 USD'); return; }
+        try { await api('/api/agent/admin-limits', { method: 'POST', body: JSON.stringify({ owner: el.dataset.own, usd: v === '' ? null : Number(v) }) }); flash(v === '' ? 'Limit domyślny' : `Zapisano limit: ${v} USD`); const y = body().scrollTop; await showAdmin(); body().scrollTop = y; } catch (x) { flash(x.message); }
+      }));
       $('#agAdmReset').onclick = () => { if (confirm('Przywrócić wartości z pliku .env na serwerze?')) save({ reset: true }, 'Przywrócono ustawienia domyślne'); };
       body().querySelector('[data-k="routing"]')?.addEventListener('change', (e) => e.target.closest('label').classList.toggle('cur', e.target.checked));
     } catch (e) { body().innerHTML = `<div class="ag-err">${esc(e.message)}</div>`; }
@@ -506,6 +540,7 @@
     const grp = (t, list) => `<h4>${t}</h4><div class="ag-vos">${list.map(row).join('')}</div>`;
     const dev = plVoices(); const devSel = localStorage.getItem('ag_dev_voice') || '';
     body().innerHTML = `<div class="ag-set">
+      ${s.usage ? `<h4>Zużycie i limit</h4>${usageHtml(s.usage)}<p class="ag-hello">Koszt liczony według cennika AI (w dolarach). Limit ustawia administrator panelu.</p>` : ''}
       <h4>Imię asystenta</h4>
       ${s.customNames === false ? `<p class="ag-hello">Administrator ustawił wspólne imię: <b>${esc(s.defaultName)}</b>.</p>` : `<div class="ag-row"><input id="agName" maxlength="20" value="${esc(s.name && s.name !== s.defaultName ? s.name : '')}" placeholder="${esc(s.defaultName || 'Kris')}" autocomplete="off"><button type="button" class="ag-btn" data-ag="savename">Zapisz</button></div>
       <p class="ag-hello">Tylko dla Ciebie – inni widzą swoje imię asystenta. Puste pole = ${esc(s.defaultName || 'Kris')}.</p>`}

@@ -54,7 +54,14 @@ const SET_DEF = {
   effort: EFFORTS.includes(process.env.AGENT_EFFORT) ? process.env.AGENT_EFFORT : 'medium',
   web_searches: lim('AGENT_WEB_SEARCHES', 8), web_fetches: lim('AGENT_WEB_FETCHES', 8),
   social_searches: lim('AGENT_SOCIAL_SEARCHES', 8), social_fetches: lim('AGENT_SOCIAL_FETCHES', 6),
+  // limit kosztu na osobę: okres (dzień/tydzień/miesiąc) i kwota w USD (0 = bez limitu)
+  limit_period: ['day', 'week', 'month'].includes(process.env.AGENT_LIMIT_PERIOD) ? process.env.AGENT_LIMIT_PERIOD : 'month',
+  limit_usd: Math.max(0, Math.min(10000, Number(process.env.AGENT_LIMIT_USD) || 0)),
 };
+// ceny API w USD za 1 mln tokenów: wejście, wyjście, odczyt z pamięci podręcznej, zapis do pamięci podręcznej; wyszukiwanie 0,01 USD
+const PRICES = { opus: [4, 20, 0.2, 5], sonnet: [2, 10, 0.1, 2.5], haiku: [0.1, 0.5, 0.01, 0.125], fable: [8, 40, 0.2, 10], mythos: [8, 40, 0.2, 10] };
+const priceOf = (model) => PRICES[Object.keys(PRICES).find((k) => String(model).includes(k))] || PRICES.opus;
+const USD_PLN = Number(process.env.AGENT_USD_PLN) > 0 ? Number(process.env.AGENT_USD_PLN) : 4;
 const MAX_STEPS = 25;              // ile razy agent może sięgnąć po narzędzia w jednej odpowiedzi
 const MAX_RESULT = 60000;          // maks. znaków wyniku jednego narzędzia
 const MAX_CONV_BYTES = 1.5e6;      // dłuższa rozmowa → agent prosi o nową (historii się nie przycina)
@@ -74,10 +81,16 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
     CREATE TABLE IF NOT EXISTS agent_log (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, prompt TEXT NOT NULL DEFAULT '', action TEXT NOT NULL, result TEXT NOT NULL DEFAULT '');
     CREATE TABLE IF NOT EXISTS agent_prefs (owner TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', voice TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS agent_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_by TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS agent_usage (id INTEGER PRIMARY KEY, owner TEXT NOT NULL, who_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, model TEXT NOT NULL DEFAULT '',
+      inp INTEGER NOT NULL DEFAULT 0, outp INTEGER NOT NULL DEFAULT 0, cache_r INTEGER NOT NULL DEFAULT 0, cache_w INTEGER NOT NULL DEFAULT 0, searches INTEGER NOT NULL DEFAULT 0, usd REAL NOT NULL DEFAULT 0);
+    CREATE INDEX IF NOT EXISTS agent_usage_owner ON agent_usage (owner, at);
+    CREATE TABLE IF NOT EXISTS agent_limits (owner TEXT PRIMARY KEY, who_name TEXT NOT NULL DEFAULT '', usd REAL NOT NULL, updated_at INTEGER NOT NULL);
   `);
   /* ustawienia Krisa dla całej firmy (administrator panelu): wybór modelu, staranność, limity wyszukiwań */
-  const SET_KIND = { routing: 'bool', effort: 'effort', web_searches: 'n', web_fetches: 'n', social_searches: 'n', social_fetches: 'n' };
-  const setOk = (k, v) => (SET_KIND[k] === 'bool' ? typeof v === 'boolean' : SET_KIND[k] === 'effort' ? EFFORTS.includes(v) : Number.isInteger(v) && v >= 1 && v <= 30);
+  const SET_KIND = { routing: 'bool', effort: 'effort', web_searches: 'n', web_fetches: 'n', social_searches: 'n', social_fetches: 'n', limit_period: 'period', limit_usd: 'usd' };
+  const usdOk = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 10000;
+  const setOk = (k, v) => (SET_KIND[k] === 'bool' ? typeof v === 'boolean' : SET_KIND[k] === 'effort' ? EFFORTS.includes(v) : SET_KIND[k] === 'period' ? ['day', 'week', 'month'].includes(v)
+    : SET_KIND[k] === 'usd' ? usdOk(v) : Number.isInteger(v) && v >= 1 && v <= 30);
   /** aktualne ustawienia: zapis administratora w bazie, inaczej wartość z .env */
   function cfg() {
     const o = { ...SET_DEF };
@@ -88,6 +101,46 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
     }
     o.canRoute = MODEL_FAST !== MODEL; o.routing = o.routing && o.canRoute;
     return o;
+  }
+
+  /* ---------- zużycie i limity kosztów na osobę ---------- */
+  // początek dnia/tygodnia (poniedziałek)/miesiąca w czasie polskim
+  const wzParts = (t) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' }).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  const wzMidnight = (y, m, d) => { const g = Date.UTC(y, m - 1, d); const off = Date.parse(new Date(g).toLocaleString('en-US', { timeZone: 'Europe/Warsaw' })) - Date.parse(new Date(g).toLocaleString('en-US', { timeZone: 'UTC' })); return g - off; };
+  function periodOf(period, t = Date.now()) {
+    const p = wzParts(t); const y = +p.year; const m = +p.month; const d = +p.day;
+    if (period === 'day') return { from: wzMidnight(y, m, d), to: wzMidnight(y, m, d + 1) };
+    if (period === 'week') { const wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(p.weekday); return { from: wzMidnight(y, m, d - wd), to: wzMidnight(y, m, d - wd + 7) }; }
+    return { from: wzMidnight(y, m, 1), to: wzMidnight(y, m + 1, 1) };
+  }
+  const whoLabel = (who) => (who?.kind === 'crm' ? `${who.name || 'Użytkownik'} · ${coName(who.co)}` : who?.uid ? `${who.name || 'Użytkownik'} · panel` : 'Zadania automatyczne panelu');
+  /** zapis kosztu jednej odpowiedzi modelu */
+  function recordUsage(who, msg) {
+    const u = msg?.usage; if (!u) return;
+    const [pi, po, pr, pw] = priceOf(msg.model);
+    const inp = u.input_tokens || 0; const outp = u.output_tokens || 0; const cr = u.cache_read_input_tokens || 0; const cw = u.cache_creation_input_tokens || 0;
+    const searches = u.server_tool_use?.web_search_requests || 0;
+    const usd = (inp * pi + outp * po + cr * pr + cw * pw) / 1e6 + searches * 0.01;
+    try { db.prepare('INSERT INTO agent_usage (owner,who_name,at,model,inp,outp,cache_r,cache_w,searches,usd) VALUES (?,?,?,?,?,?,?,?,?,?)').run(prefKey(who), whoLabel(who), now(), String(msg.model || ''), inp, outp, cr, cw, searches, usd); } catch (e) { console.error('zużycie', e.message); }
+  }
+  const limitFor = (owner, C = cfg()) => { const r = db.prepare('SELECT usd FROM agent_limits WHERE owner=?').get(owner); return r ? { usd: r.usd, custom: true } : { usd: C.limit_usd, custom: false }; };
+  /** ile dana osoba zużyła w bieżącym okresie i jaki ma limit */
+  function usageOf(who) {
+    const C = cfg(); const owner = prefKey(who); const { from, to } = periodOf(C.limit_period);
+    const r = db.prepare('SELECT COALESCE(SUM(usd),0) usd, COALESCE(SUM(inp+outp+cache_r+cache_w),0) tok, COUNT(*) n FROM agent_usage WHERE owner=? AND at>=? AND at<?').get(owner, from, to);
+    const l = limitFor(owner, C);
+    return { period: C.limit_period, from, to, used: Math.round(r.usd * 10000) / 10000, tokens: r.tok, calls: r.n, limit: l.usd, custom: l.custom, pln: USD_PLN };
+  }
+  const PERIOD_PL = { day: 'dzisiaj', week: 'w tym tygodniu', month: 'w tym miesiącu' };
+  /** wyczerpany limit → odmowa przed wysłaniem pytania do AI */
+  function checkLimit(who) {
+    if (!who?.uid) return; // zadania automatyczne panelu bez limitu osoby
+    const u = usageOf(who);
+    if (u.limit > 0 && u.used >= u.limit) {
+      const d = new Date(u.to).toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', day: 'numeric', month: 'long' });
+      const c2 = (x) => x.toFixed(2).replace('.', ',');
+      throw new HttpError(429, `Limit asystenta ${PERIOD_PL[u.period]} został wykorzystany: ${c2(u.used)} z ${c2(u.limit)} USD. Limit odnowi się ${d}. Jeśli potrzebujesz więcej, poproś administratora panelu o zwiększenie limitu.`);
+    }
   }
   /* własne imię i głos asystenta – osobno dla każdego użytkownika (panel:id, pk:id, rtm:id) */
   const CUSTOM_NAMES = !/^(0|nie|no|false|off)$/i.test(String(process.env.AGENT_CUSTOM_NAMES || '1').trim());
@@ -272,6 +325,7 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
             { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: C.social_fetches, allowed_domains: domains, max_content_tokens: 20000 }],
           betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
         });
+        recordUsage(KRIS.getStore(), m);
         for (const b of m.content) {
           if (b.type === 'text') text += b.text;
           if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) b.content.forEach((r) => links.set(r.url, `${r.title}${r.page_age ? ` (${r.page_age})` : ''}`));
@@ -857,6 +911,7 @@ Zmiany:
   async function runAgent(cid, emit, opts = {}) {
     const messages = forModel(loadMsgs(cid));
     const who = opts.who || { kind: 'panel' };
+    checkLimit(who);
     const set = setFor(who, opts.readOnly);
     const tools = set.tools;
     const system = (nameOf(who) === AGENT_NAME ? set.system : set.system.split(`Masz na imię ${AGENT_NAME}.`).join(`Masz na imię ${nameOf(who)} (to imię nadał Ci użytkownik – przedstawiaj się nim).`)) + STYLE_RULES;
@@ -882,6 +937,7 @@ Zmiany:
         if (e instanceof Anthropic.APIError || retries++ >= 2) throw e;
         emit('text', { delta: '\n' }); continue; // zerwane połączenie – powtórz krok
       }
+      recordUsage(who, msg);
       saveMsg(cid, 'assistant', msg.content);
       messages.push({ role: 'assistant', content: msg.content });
       if (msg.stop_reason === 'pause_turn') continue;
@@ -975,7 +1031,7 @@ Zmiany:
   function statusFor(who) {
     const first = firstName(who.name);
     const pr = prefsOf(who);
-    const base = { enabled: hasKey(), model: MODEL, modelFast: cfg().routing ? MODEL_FAST : '', adminSettings: who.kind === 'panel' && !!who.admin, precise: !!pr.precise, unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
+    const base = { enabled: hasKey(), model: MODEL, modelFast: cfg().routing ? MODEL_FAST : '', adminSettings: who.kind === 'panel' && !!who.admin, usage: usageOf(who), precise: !!pr.precise, unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
     if (who.kind !== 'crm') return { ...base, sub: 'Polkrys · RTM · panel · internet', intro: 'Widzę oba CRM-y (Polkrys i RTM), dane panelu, pliki i internet. Mogę też przygotować zadanie, ogłoszenie, spotkanie, wiadomość czy e-mail – wykonam je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.panel,
       directorEmail: DIRECTOR_EMAIL ? DIRECTOR_EMAIL.replace(/^(.).*(@.*)$/, '$1…$2') : '', report: true, log: true, readOnly: !!who.view };
     if (who.level === 'full') return { ...base, sub: `${coName(who.co)} CRM · internet · każdy temat`, intro: `Widzę cały ${coName(who.co)} CRM (klienci, notatki, oferty, pliki) i internet – i mogę rozmawiać na każdy temat.`+' Mogę dodać klienta, notatkę, przypomnienie, spotkanie, wiadomość czy e-mail – zapiszę je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.full };
@@ -1000,7 +1056,21 @@ Zmiany:
     /** ustawienia Krisa dla całej firmy – tylko administrator panelu */
     if (panel) {
       const adm = (req) => { const w = W(req); if (!w.admin) throw new HttpError(403, 'Tylko administrator panelu'); return w; };
-      const view = () => ({ ...cfg(), def: SET_DEF, model: MODEL, modelFast: MODEL_FAST });
+      /** osoby, które korzystały z Krisa w bieżącym okresie albo mają własny limit */
+      const people = () => {
+        const C = cfg(); const { from, to } = periodOf(C.limit_period);
+        const m = new Map();
+        for (const r of db.prepare("SELECT owner, MAX(at) last FROM agent_usage WHERE owner NOT LIKE 'panel:0' GROUP BY owner ORDER BY last DESC LIMIT 300").all()) m.set(r.owner, {});
+        for (const r of db.prepare('SELECT owner FROM agent_limits').all()) m.set(r.owner, {});
+        return [...m.keys()].map((owner) => {
+          const u = db.prepare('SELECT COALESCE(SUM(usd),0) usd, COALESCE(SUM(inp+outp+cache_r+cache_w),0) tok FROM agent_usage WHERE owner=? AND at>=? AND at<?').get(owner, from, to);
+          const name = db.prepare('SELECT who_name FROM agent_usage WHERE owner=? ORDER BY at DESC LIMIT 1').get(owner)?.who_name || db.prepare('SELECT who_name FROM agent_limits WHERE owner=?').get(owner)?.who_name || owner;
+          const l = limitFor(owner, C);
+          return { owner, name, used: Math.round(u.usd * 10000) / 10000, tokens: u.tok, limit: l.usd, custom: l.custom };
+        }).sort((a, b) => b.used - a.used);
+      };
+      const autoUsed = () => { const { from, to } = periodOf(cfg().limit_period); return db.prepare("SELECT COALESCE(SUM(usd),0) usd FROM agent_usage WHERE owner='panel:0' AND at>=? AND at<?").get(from, to).usd; };
+      const view = () => ({ ...cfg(), def: SET_DEF, model: MODEL, modelFast: MODEL_FAST, people: people(), autoUsed: autoUsed(), pln: USD_PLN, ...periodOf(cfg().limit_period) });
       app.get(`${base}/admin-settings`, guard, wrap((req, res) => { adm(req); res.json(view()); }));
       app.post(`${base}/admin-settings`, guard, wrap((req, res) => {
         const w = adm(req); const b = req.body || {};
@@ -1009,12 +1079,25 @@ Zmiany:
           if (b.reset) { db.prepare('DELETE FROM agent_settings').run(); return; }
           for (const k of Object.keys(SET_KIND)) {
             if (b[k] === undefined) continue;
-            const v = SET_KIND[k] === 'n' ? Number(b[k]) : b[k];
-            if (!setOk(k, v)) throw new HttpError(400, k === 'effort' ? 'Staranność: low, medium albo high' : k === 'routing' ? 'Wybór modelu: tak albo nie' : 'Limity: liczba od 1 do 30');
+            const v = ['n', 'usd'].includes(SET_KIND[k]) ? Number(b[k]) : b[k];
+            if (!setOk(k, v)) throw new HttpError(400, k === 'effort' ? 'Staranność: low, medium albo high' : k === 'routing' ? 'Wybór modelu: tak albo nie' : k === 'limit_period' ? 'Okres limitu: dzień, tydzień albo miesiąc' : k === 'limit_usd' ? 'Limit kosztu: kwota od 0 do 10000 USD' : 'Limity: liczba od 1 do 30');
             up.run(k, JSON.stringify(v), w.login || String(w.uid), now());
           }
         });
         tx();
+        res.json(view());
+      }));
+      /** własny limit kosztu jednej osoby (usd: null → limit domyślny) */
+      app.post(`${base}/admin-limits`, guard, wrap((req, res) => {
+        adm(req); const b = req.body || {};
+        const owner = str(b.owner, 40);
+        if (!/^[a-z]+:\d+$/.test(owner) || owner === 'panel:0') throw new HttpError(400, 'Nieprawidłowa osoba');
+        if (b.usd === null || b.usd === '') db.prepare('DELETE FROM agent_limits WHERE owner=?').run(owner);
+        else {
+          const v = Number(b.usd); if (!usdOk(v)) throw new HttpError(400, 'Limit kosztu: kwota od 0 do 10000 USD');
+          const name = db.prepare('SELECT who_name FROM agent_usage WHERE owner=? ORDER BY at DESC LIMIT 1').get(owner)?.who_name || '';
+          db.prepare('INSERT INTO agent_limits (owner,who_name,usd,updated_at) VALUES (?,?,?,?) ON CONFLICT(owner) DO UPDATE SET usd=excluded.usd, updated_at=excluded.updated_at').run(owner, name, v, now());
+        }
         res.json(view());
       }));
     }
@@ -1086,6 +1169,7 @@ Zmiany:
   }
   async function chat(req, res, who) {
     if (!hasKey()) throw new HttpError(503, who.kind === 'crm' ? 'Asystent nie jest jeszcze skonfigurowany (brak klucza AI w panelu centralnym).' : 'Asystent nie jest skonfigurowany: brak ANTHROPIC_API_KEY w pliku .env panelu.');
+    checkLimit(who);
     const fileIds = [...new Set((Array.isArray(req.body?.files) ? req.body.files : []).map(Number).filter((x) => x > 0))].slice(0, 10);
     const att = fileIds.map((id) => FILES.own(id, who));
     if (att.some((f) => f.kind !== 'up')) throw new HttpError(400, 'Nieprawidłowy załącznik');

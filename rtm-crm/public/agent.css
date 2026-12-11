@@ -194,6 +194,19 @@
 .ag-adm small{color:var(--mut,#6b7287);font-size:12px;line-height:1.35}
 .ag-adm input[type=number]{width:74px;flex:none;border:1px solid var(--line,#e1e5ec);border-radius:10px;padding:9px 10px;font:600 15px Inter,system-ui,sans-serif;text-align:center;background:var(--bg,#fff);color:var(--ink,#1f2537)}
 .ag-adm select{flex:none;width:auto;max-width:140px}
+.ag-use{border:1px solid var(--line,#e1e5ec);border-radius:12px;padding:10px 12px;margin:4px 0 8px;background:var(--bg,#fff)}
+.ag-use.cmp{margin:6px 8px 8px}
+.ag-use-t{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13.5px}
+.ag-use-t span{font-weight:700;white-space:nowrap}
+.ag-use small{color:var(--mut,#6b7287);font-weight:400}
+.ag-use-bar{height:8px;border-radius:6px;background:var(--page,#eef1f6);margin:8px 0 6px;overflow:hidden}
+.ag-use-bar i{display:block;height:100%;border-radius:6px;background:var(--acc,#002776)}
+.ag-use.warn .ag-use-bar i{background:#e0a100}
+.ag-use.full .ag-use-bar i{background:#c62828}
+.ag-use.full .ag-use-t span{color:#c62828}
+.ag-use-s{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--mut,#6b7287);margin-top:2px;flex-wrap:wrap}
+.ag-ppl th{text-align:left;font-size:11.5px;color:var(--mut,#6b7287);font-weight:600}
+.ag-ppl input{width:90px;border:1px solid var(--line,#e1e5ec);border-radius:8px;padding:7px 8px;font:14px Inter,system-ui,sans-serif;background:var(--bg,#fff);color:var(--ink,#1f2537)}
 @media print{.ag,.ag-fab{display:none!important}}
 
 /* w CRM-ach (klasa ag-crm): kolory i odcienie z motywu CRM (Polkrys – granat, RTM – zieleń; jasny i ciemny) */

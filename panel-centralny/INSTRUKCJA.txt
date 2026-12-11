@@ -204,6 +204,13 @@ Kris sam wybiera model przy każdym pytaniu – to wciąż ten sam asystent (ta 
   - Wartości domyślne nadal można wpisać w .env panelu (używane, dopóki administrator nic nie zapisze):
     AGENT_WEB_SEARCHES=8, AGENT_WEB_FETCHES=8, AGENT_SOCIAL_SEARCHES=8, AGENT_SOCIAL_FETCHES=6, AGENT_EFFORT=medium,
     AGENT_ROUTING=0 (wyłącza wybór – zawsze AGENT_MODEL). Koszt widać w konsoli Anthropic: Usage/Cost.
+  - ZUŻYCIE I LIMIT KOSZTU NA OSOBĘ (od v1.35): każdy widzi w oknie Krisa (☰ i Ustawienia), ile zużył
+    w bieżącym okresie (USD i ok. zł, tokeny) i ile zostało do limitu. Administrator panelu w „Ustawieniach
+    administratora” wybiera okres (dzień/tydzień/miesiąc), limit domyślny w USD (0 = bez limitu) i własne limity
+    poszczególnych osób; widzi też tabelę zużycia. Po wyczerpaniu limitu Kris tej osoby nie odpowiada do początku
+    następnego okresu. Koszt liczony z cennika AI (Opus 4/20 USD, Sonnet 2/10 USD za 1 mln tokenów, wyszukiwanie
+    0,01 USD) – to szacunek; rachunek w konsoli Anthropic może się nieznacznie różnić.
+    Domyślne wartości w .env: AGENT_LIMIT_PERIOD=month, AGENT_LIMIT_USD=0, AGENT_USD_PLN=4 (kurs do przeliczenia na zł).
 
 NOWI POTENCJALNI KLIENCI (od panelu v1.03) – pytaj asystenta np. „nowe pizzerie w kujawsko-pomorskim
 z tego tygodnia” albo „otwarte przetargi na opakowania”:

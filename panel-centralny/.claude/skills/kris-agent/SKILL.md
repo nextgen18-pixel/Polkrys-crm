@@ -187,6 +187,7 @@ Wiele punktów (14, 15, 16, 18, 19) realizuje mechanizm zadań cyklicznych + pol
 ## Ustawienia administratora (panel v1.35, Polkrys v7.17, RTM v1.34)
 - Administrator panelu (rola `admin`): okno Krisa → ☰ → „Ustawienia administratora”. Zmienia dla całej firmy: wybór modelu wł./wył., staranność (low/medium/high), limity na pytanie 1–30 (web_searches, web_fetches, social_searches, social_fetches).
 - Zapis w tabeli `agent_settings` (key, value JSON, updated_by); `cfg()` czyta przy każdym zapytaniu – baza wygrywa z .env, „Przywróć domyślne” kasuje zapisy. Endpoint `GET/POST /api/agent/admin-settings` tylko w panelu (`panelWho.admin`); w CRM-ach brak (404).
+- Zużycie: `recordUsage(who, msg)` po każdej odpowiedzi modelu (runAgent i social_search) → `agent_usage` (owner = prefKey, koszt z `PRICES`: Opus 4/20/0,20/5, Sonnet 2/10/0,10/2,5 USD za MTok, wyszukiwanie 0,01). Okres day/week/month w czasie polskim. Limit domyślny `limit_usd` (0 = brak) i własne w `agent_limits`; `checkLimit` przed pytaniem (czat i zadania; raport tygodniowy `panel:0` bez limitu) → 429. Status zwraca `usage`, karta w ☰ i Ustawieniach.
 - Zmiana limitów zmienia definicje narzędzi w trakcie rozmowy – to tylko odrzuca stare bloki myślenia (`drop_block`), nie powoduje błędu.
 
 ## Wybór modelu Sonnet/Opus (panel v1.27, Polkrys v7.13, RTM v1.30)
