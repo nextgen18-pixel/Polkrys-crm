@@ -45,6 +45,10 @@ const HARD_RE = /analiz|porówn|zestawi|raport|zaproponuj|dobierz|co (mu|jej|im)
 // szukanie i czytanie (internet, rejestry, media społecznościowe, przetargi, nowe firmy) robi szybszy model;
 // po tylu krokach z narzędziami oddaje pracę mocniejszemu (zadanie okazało się trudne)
 const MAX_FAST_STEPS = 8;
+// limity wyszukiwań na jedno pytanie (koszt: ok. 1 cent za wyszukiwanie + czytanie wyników przez AI)
+const lim = (k, d) => { const n = parseInt(process.env[k], 10); return n >= 1 && n <= 30 ? n : d; };
+const WEB_SEARCHES = lim('AGENT_WEB_SEARCHES', 8); const WEB_FETCHES = lim('AGENT_WEB_FETCHES', 8);
+const SOCIAL_SEARCHES = lim('AGENT_SOCIAL_SEARCHES', 8); const SOCIAL_FETCHES = lim('AGENT_SOCIAL_FETCHES', 6);
 const EFFORT = ['low', 'medium', 'high', 'xhigh', 'max'].includes(process.env.AGENT_EFFORT) ? process.env.AGENT_EFFORT : 'medium';
 const MAX_STEPS = 25;              // ile razy agent może sięgnąć po narzędzia w jednej odpowiedzi
 const MAX_RESULT = 60000;          // maks. znaków wyniku jednego narzędzia
@@ -244,8 +248,8 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
           // szukanie w mediach społecznościowych to głównie czytanie wyników – szybszy model, z większą starannością
           model: ROUTING ? MODEL_FAST : MODEL, max_tokens: 16000, system: SOCIAL_SYSTEM, messages,
           thinking: { type: 'adaptive' }, output_config: { effort: ROUTING ? 'medium' : 'low' },
-          tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 8, allowed_domains: domains, user_location: { type: 'approximate', country: 'PL', timezone: WZ } },
-            { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: 6, allowed_domains: domains, max_content_tokens: 20000 }],
+          tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: SOCIAL_SEARCHES, allowed_domains: domains, user_location: { type: 'approximate', country: 'PL', timezone: WZ } },
+            { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: SOCIAL_FETCHES, allowed_domains: domains, max_content_tokens: 20000 }],
           betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
         });
         for (const b of m.content) {
@@ -267,7 +271,7 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
   };
   const SOCIAL_SYSTEM = `Jesteś researcherem mediów społecznościowych w dziale sprzedaży firmy z branży opakowań. Szukasz w publicznych treściach serwisów społecznościowych (profile firm i osób, posty, ogłoszenia, filmy, komentarze, oferty pracy).
 Zasady:
-- Najpierw zaplanuj zapytania, żeby starczyło limitu (8 wyszukiwań, 6 otwarć stron): osobne, konkretne zapytania dla każdej miejscowości lub tematu, z frazami, które niosą datę i sens („otwarcie”, „wkrótce otwieramy”, „nowy lokal”, „zapraszamy od”, nazwa miesiąca i rok). Nie powtarzaj tych samych zapytań.
+- Najpierw zaplanuj zapytania, żeby starczyło limitu (${SOCIAL_SEARCHES} wyszukiwań, ${SOCIAL_FETCHES} otwarć stron): osobne, konkretne zapytania dla każdej miejscowości lub tematu, z frazami, które niosą datę i sens („otwarcie”, „wkrótce otwieramy”, „nowy lokal”, „zapraszamy od”, nazwa miesiąca i rok). Nie powtarzaj tych samych zapytań.
 - Używaj web_search (po polsku, w razie potrzeby po angielsku) i web_fetch, gdy strona jest publicznie dostępna. Wiele stron wymaga logowania – wtedy korzystaj z opisu w wynikach wyszukiwania. Otwieraj tylko najbardziej obiecujące wyniki.
 - Jakość ponad ilość: podawaj tylko konkretne firmy/osoby/posty, które naprawdę znalazłeś. Pomijaj szum: lokale zamknięte, stare otwarcia spoza wskazanego okresu (chyba że wyraźnie oznaczysz), ogólne artykuły bez nazwy firmy, duplikaty.
 - Przy każdym wyniku: nazwa, miejscowość i adres/telefon/strona (jeśli znalezione), serwis i link, data (jeśli znana), dlaczego to trop dla działu sprzedaży opakowań, oraz pewność: PEWNE (data i fakt potwierdzone), PRAWDOPODOBNE (mocne poszlaki), DOMYSŁ. Jeśli to możliwe, potwierdź firmę w drugim źródle (strona www, Google, inny serwis).
@@ -635,7 +639,7 @@ Zasady:
       input_schema: S({ to: { type: 'array', items: { type: 'string' } }, subject: { type: 'string' }, body: { type: 'string' }, attach_panel_file_ids: { type: 'array', items: { type: 'integer' } } }, ['to', 'subject', 'body']) },
   ];
   TOOLS.push(...LEADS.TOOLS.filter((t) => !READ[t.name]));
-  const WEB = [{ type: 'web_search_20260318', name: 'web_search', max_uses: 8, user_location: { type: 'approximate', country: 'PL', timezone: WZ } }, { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: 8 }];
+  const WEB = [{ type: 'web_search_20260318', name: 'web_search', max_uses: WEB_SEARCHES, user_location: { type: 'approximate', country: 'PL', timezone: WZ } }, { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: WEB_FETCHES }];
   TOOLS.push(...GEN.TOOLS, ...JOBS.TOOLS, ...SALES.TOOLS);
   const READ_ONLY_TOOLS = TOOLS.filter((t) => READ[t.name]);
   // okno Krisa w CRM-ie

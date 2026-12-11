@@ -1,6 +1,6 @@
 {
   "name": "panel-centralny",
-  "version": "1.0.33",
+  "version": "1.0.34",
   "private": true,
   "description": "Panel centralny dyrektora sprzedaży: Polkrys CRM + RTM CRM",
   "main": "server.js",

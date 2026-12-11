@@ -196,6 +196,9 @@ Kris sam wybiera model przy każdym pytaniu – to wciąż ten sam asystent (ta 
     Zadania cykliczne – model wg treści polecenia.
   - Gdy Sonnet potrzebuje więcej niż 8 kroków z narzędziami, rozmowa przechodzi na Opusa i już na nim zostaje.
   - ⚙ Ustawienia → „Dokładniej”: dana osoba zawsze dostaje Opusa.
+  - Limity wyszukiwań na jedno pytanie (od v1.34), w .env panelu, wartości 1–30:
+    AGENT_WEB_SEARCHES=8, AGENT_WEB_FETCHES=8 (zwykła rozmowa), AGENT_SOCIAL_SEARCHES=8, AGENT_SOCIAL_FETCHES=6
+    (media społecznościowe). Po zmianie: docker compose up -d --force-recreate.
   - AGENT_ROUTING=0 w .env panelu wyłącza wybór (zawsze AGENT_MODEL). Koszt widać w konsoli Anthropic: Usage/Cost.
 
 NOWI POTENCJALNI KLIENCI (od panelu v1.03) – pytaj asystenta np. „nowe pizzerie w kujawsko-pomorskim
