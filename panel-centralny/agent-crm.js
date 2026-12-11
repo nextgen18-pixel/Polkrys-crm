@@ -11,6 +11,35 @@ const net = require('net');
 let DOC = { pk: [], rtm: [] };
 try { DOC = require('./crm-api.json'); } catch { /* brak opisu – działa bez podpowiedzi */ }
 
+/* Czytelny opis danych zmiany (zamiast JSON-a) – to widzi użytkownik przy „Wykonaj” */
+const LABELS = { name: 'Nazwa', company: 'Firma', city: 'Miasto', voivodeship: 'Województwo', postal: 'Kod pocztowy', address: 'Adres', phone: 'Telefon', email: 'E-mail',
+  website: 'Strona www', nip: 'NIP', regon: 'REGON', stage: 'Etap', status: 'Status', group: 'Grupa', category: 'Kategoria', country: 'Kraj', note: 'Notatka', body: 'Treść',
+  title: 'Tytuł', text: 'Treść', remindAt: 'Kiedy', date: 'Data', time: 'Godzina', start: 'Początek', end: 'Koniec', ownerId: 'Opiekun (id)', bokId: 'BOK (id)', role: 'Stanowisko',
+  ids: 'Klienci (id)', remove: 'Usuń z listy', done: 'Zrobione', valid_until: 'Ważna do', validUntil: 'Ważna do', items: 'Pozycje', qty: 'Ilość', price: 'Cena', description: 'Opis' };
+const STAGES = { lead: 'potencjalny klient', client: 'klient' };
+function val(k, v) {
+  if (v === null || v === undefined || v === '') return '';
+  if (typeof v === 'boolean') return v ? 'tak' : 'nie';
+  if (k === 'stage') return STAGES[v] || String(v);
+  if (/At$|^(start|end)$/.test(k) && typeof v === 'number' && v > 1e12) return new Date(v).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', dateStyle: 'short', timeStyle: 'short' });
+  if (Array.isArray(v)) return v.every((x) => typeof x !== 'object') ? v.join(', ') : '';
+  if (typeof v === 'object') return Object.entries(v).map(([a, b]) => val(a, b) && `${LABELS[a] || a}: ${val(a, b)}`).filter(Boolean).join(', ');
+  return String(v).length > 300 ? `${String(v).slice(0, 300)}…` : String(v);
+}
+function humanize(body) {
+  if (!body || typeof body !== 'object') return [];
+  const out = [];
+  for (const [k, v] of Object.entries(body)) {
+    if (k === 'contacts' && Array.isArray(v)) {
+      if (!v.length) out.push('Osoby kontaktowe: (brak – lista zostanie wyczyszczona)');
+      v.forEach((c) => out.push(`Osoba kontaktowa: ${[c?.name, c?.role, c?.phone, c?.email].filter(Boolean).join(', ') || '–'}`));
+    } else if (Array.isArray(v) && v.some((x) => x && typeof x === 'object')) {
+      v.slice(0, 20).forEach((x) => out.push(`${LABELS[k] || k}: ${val(k, x)}`));
+    } else { const t = val(k, v); if (t) out.push(`${LABELS[k] || k}: ${t}`); }
+  }
+  return out.slice(0, 30);
+}
+
 module.exports = function agentCrm({ crm, HttpError, str, out, coOf, coName, invalidate, FILES, UPLOAD_DIR, S }) {
   const words = (s) => String(s || '').toLowerCase().split(/[^\p{L}\d]+/u).filter((w) => w.length > 2);
   const SYN = { klient: 'clients', klienta: 'clients', notatk: 'notes', przypomn: 'reminders', reklamac: 'complaints', list: 'lists', projekt: 'projects', tras: 'routes', ofert: 'offers', plik: 'files', spotkan: 'meetings', urlop: 'absences', nieobecn: 'absences', zadani: 'checklist', cennik: 'pricelist', pomys: 'ideas', cel: 'goals' };
@@ -100,11 +129,10 @@ module.exports = function agentCrm({ crm, HttpError, str, out, coOf, coName, inv
           const one = Array.isArray(u) ? u.find((x) => Number(x.id) === Number(i.as_user_id)) : u;
           as = Number(i.as_user_id); asName = one?.name || `osoba id ${as}`;
         }
-        const show = body ? JSON.stringify(body, null, 1) : '';
-        const summary = [str(i.summary, 400).trim() || `${method} ${b}`,
-          `${coName(co)} CRM · ${method} /${b}${file ? ` · plik: ${file.name}` : ''}`,
-          crmWin ? 'W Twoim imieniu (Twoje uprawnienia w CRM-ie).' : as ? `W imieniu: ${asName}.` : 'Jako konto Panelu centralnego.',
-          show && `Dane: ${show.length > 1500 ? `${show.slice(0, 1500)}…` : show}`].filter(Boolean).join('\n');
+        const summary = [str(i.summary, 400).trim() || 'Zmiana w CRM',
+          ...humanize(body),
+          file && `Plik: ${file.name}`,
+          !crmWin && `${coName(co)} CRM · ${as ? `w imieniu: ${asName}` : 'jako konto Panelu centralnego'}`].filter(Boolean).join('\n');
         return { input: { co, method, path: b, body: body ?? undefined, file_id: file?.id || null, field: i.field === 'file' ? 'file' : 'files', as }, summary };
       },
       async run(i, ctx) {
@@ -133,8 +161,8 @@ module.exports = function agentCrm({ crm, HttpError, str, out, coOf, coName, inv
             }
           } catch { /* PDF jest też w sekcji Oferty */ }
         }
-        const brief = r && typeof r === 'object' ? JSON.stringify(r).slice(0, 600) : String(r ?? 'ok');
-        return `Zrobione: ${i.method} /${i.path}${extra}. Odpowiedź CRM-u: ${brief}`;
+        const id = r && typeof r === 'object' && (r.id || r.number) ? ` (${r.number ? `nr ${r.number}` : `id ${r.id}`})` : '';
+        return `Zapisane w CRM-ie${id}${extra}`;
       },
     },
   };
@@ -146,7 +174,7 @@ module.exports = function agentCrm({ crm, HttpError, str, out, coOf, coName, inv
       input_schema: S({ company: CO, query: { type: 'string', description: 'np. „reklamacja”, „PATCH /clients/:id”, „przenieść spotkanie”' } }, ['company']) },
     { name: 'crm_read', description: 'Odczyt dowolnych danych z CRM-u, które ta osoba widzi (GET), np. clients/12, complaints, lists/mine, projects, routes, calendar?from=…&to=… (ms), offers/products. Spis tras: crm_api_doc.',
       input_schema: S({ company: CO, path: { type: 'string', description: 'trasa bez /api/, np. „complaints” albo „routes/5”' } }, ['company', 'path']) },
-    { name: 'crm_action', description: 'AKCJA (zawsze wymaga zatwierdzenia): dowolna zmiana w CRM-ie, którą może zrobić ta osoba – edycja danych klienta, przeniesienie/odwołanie spotkania (PATCH reminders/:id), oznaczenie zadania lub przypomnienia jako zrobione, edycja i kopia oferty, oferta z cennika Excel, reklamacje, trasy, listy, projekty, zapis pliku z rozmowy w Plikach CRM lub w załącznikach klienta (file_id). Najpierw sprawdź pola w crm_api_doc. Zmienia tylko to, co w body. Nie usuwa klientów ani notatek; nie zmienia użytkowników, haseł, uprawnień i ustawień.',
+    { name: 'crm_action', description: 'AKCJA (zawsze wymaga zatwierdzenia): dowolna zmiana w CRM-ie, którą może zrobić ta osoba – edycja danych klienta, przeniesienie/odwołanie spotkania (PATCH reminders/:id), oznaczenie zadania lub przypomnienia jako zrobione, edycja i kopia oferty, oferta z cennika Excel, reklamacje, trasy, listy, projekty, zapis pliku z rozmowy w Plikach CRM lub w załącznikach klienta (file_id). Najpierw sprawdź pola w crm_api_doc. Zmienia tylko to, co w body. Pole contacts (osoby kontaktowe klienta) zastępuje całą listę – przy dodawaniu osoby odczytaj najpierw klienta (crm_read clients/<id>) i wyślij dotychczasowe osoby razem z nową. summary = krótki opis zmiany po polsku dla użytkownika (np. „Nowa osoba kontaktowa w Topaz: Anna Jeżnach”) – użytkownik widzi opis i dane w czytelnej formie, bez kodu. Nie usuwa klientów ani notatek; nie zmienia użytkowników, haseł, uprawnień i ustawień.',
       input_schema: S({ company: CO, method: { type: 'string', enum: METHODS }, path: { type: 'string', description: 'trasa bez /api/, np. „clients/12”' }, body: { type: 'object', description: 'dane JSON (dla plików: dodatkowe pola formularza)' },
         file_id: { type: 'integer', description: 'plik z tej rozmowy – dla tras z plikiem (clients/:id/attachments, files, complaints/:id/files, projects/:id/files, offers/pricelist/preview)' },
         field: { type: 'string', enum: ['files', 'file'], description: 'nazwa pola pliku: files (domyślnie), file dla offers/pricelist/preview' },
