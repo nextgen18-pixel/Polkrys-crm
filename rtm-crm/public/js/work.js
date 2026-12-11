@@ -72,11 +72,30 @@ document.addEventListener('click', async (e) => {
         onSubmit: async (fd) => { await api('/api/events/postpone', { method: 'POST', body: { type: ev.type, id: ev.id, src: ev.src, at: new Date(fd.get('at')).toISOString() } }); toast('Przesunięto'); renderView(); },
       });
     }
+    if (btn) return;
     if (ev.type === 'meeting' || ev.type === 'meeting-nonote') return openMeeting(ev.id);
-    if (ev.clientId) return openClient(ev.clientId);
-    if (ev.listId) { const s = S.cfg.sections.find((x) => x.type === 'tasks'); if (s) go(s.id); }
+    if (ev.src === 'list' && ev.listId) return openListItem(ev.listId, ev.id);
+    if (ev.clientId) return openClientCard(ev.clientId);
+    if (ev.listId) return openListItem(ev.listId, ev.id);
+    const cal = S.cfg.sections.find((x) => x.type === 'calendar'); if (cal) go(cal.id);
   } catch (er) { toast(er.message, true); }
 });
+/** Z pulpitu do zadania na liście: otwiera Zadania (albo tablicę, na której jest lista), przewija do zadania i je podświetla.
+ *  Checklista spotkania → okno spotkania; zadanie, w którym mnie oznaczono → sekcja „👥 Oznaczono Cię”. */
+async function openListItem(listId, itemId) {
+  await loadLists(true).catch(() => {});
+  const l = findList(listId);
+  if (l?.kind === 'meeting') return openMeeting(listId);
+  const sec = (l?.sectionId && S.cfg.sections.find((x) => x.id === l.sectionId)) || S.cfg.sections.find((x) => x.type === 'tasks');
+  if (!sec) return toast('Brak sekcji Zadania', true);
+  S.taskFilter = { mode: 'all', client: '', owner: '', bok: '' }; // filtr mógłby ukryć zadanie
+  go(sec.id);
+  for (let i = 0; i < 30; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    const el = document.querySelector(`[data-litem="${itemId}"], [data-tagged="${itemId}"]`);
+    if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 3000); return; }
+  }
+}
 document.addEventListener('click', (e) => {
   const q = e.target.closest('[data-quick]');
   if (!q) return;
@@ -380,6 +399,7 @@ function winHtml(l, filtering) {
       <div class="win-h"><span class="wi">📝</span><input class="win-title" data-lt value="${esc(l.title)}" maxlength="200" aria-label="Nazwa okna">
         ${IS_APP ? '<button class="icon-btn" data-l="full" title="Pełny ekran">⛶</button>' : ''}<button class="icon-btn del" data-l="del-list" title="Usuń okno">✕</button></div>
       <textarea class="nb-area" data-lnote placeholder="Notatki…">${esc(l.note)}</textarea>
+      ${listFilesHtml(l)}
       <div class="m small" data-saved="${l.id}">${l.updatedAt ? 'Zapisano ' + fmtDT(l.updatedAt) : ''}</div>
     </div>`;
   }
@@ -405,8 +425,9 @@ function litemHtml(i, canEdit) {
       ${c ? `<button class="pill blue" ${ro ? 'disabled' : 'data-l="client"'}>👤 ${esc(c.name)}</button>` : ro ? '' : '<button class="icon-btn" data-l="client" title="Przypisz klienta">👤</button>'}
       ${i.dueAt ? `<button class="pill ${od ? 'red' : 'grey'}" ${ro ? 'disabled' : 'data-l="due"'}>📅 ${esc(fmtWhen(i.dueAt))}${i.remindBefore !== null && i.remindBefore !== undefined ? ' · ⏰' : ''}</button>` : ro ? '' : '<button class="icon-btn" data-l="due" title="Termin i przypomnienie">📅</button>'}
       ${findList(i.list_id)?.kind === 'todo' ? (i.people?.length ? `<button class="pill grey" ${ro ? 'disabled' : 'data-l="people"'} title="Oznaczone osoby: ${esc(i.people.map(userName).join(', '))}">👥 ${i.people.length === 1 ? esc(userName(i.people[0]).split(' ')[0]) : i.people.length}</button>` : ro ? '' : '<button class="icon-btn" data-l="people" title="Oznacz osoby – tylko one zobaczą to zadanie">👥</button>') : ''}
-      ${ro ? '' : `<button class="icon-btn ${i.note ? 'has' : ''}" data-l="note" title="Notatka">📝</button><button class="icon-btn del" data-l="del" title="Usuń">✕</button>`}
+      ${ro ? '' : `<label class="icon-btn att-pick" title="Dołącz plik">📎<input type="file" multiple data-lf-up="item:${i.id}"></label>${camPick(`data-lf-up="item:${i.id}"`)}<button class="icon-btn ${i.note ? 'has' : ''}" data-l="note" title="Notatka">📝</button><button class="icon-btn del" data-l="del" title="Usuń">✕</button>`}
     </span>
+    ${fileThumbs(i.files, '/api/list-files/', 'data-lf-del', ro)}
     ${i.note || S.noteOpen?.has(i.id) ? `<textarea class="item-note" data-l="note-text" ${ro ? 'readonly' : ''} placeholder="Krótka notatka…">${esc(i.note)}</textarea>` : ''}
   </li>`;
 }
@@ -447,6 +468,37 @@ async function reloadList(id) {
   if (i >= 0) S.lists[i] = l; else if (l.kind !== 'goals') S.lists.push(l);
   if (S.fullData?.id === id) S.fullData = l;
   return l;
+}
+/** pliki całej listy: notatnik, spotkanie */
+function listFilesHtml(l, label = 'Zdjęcia i pliki') {
+  const ro = l.canEdit === false;
+  return `<div class="lfiles" data-lfiles="${l.id}"><div class="lfiles-h"><span class="m small">${label}</span>${ro ? '' : `<label class="btn sm upload">📎 Plik<input type="file" multiple data-lf-up="list:${l.id}"></label>${camPick(`data-lf-up="list:${l.id}"`, 'btn sm upload')}`}</div>${fileThumbs(l.files, '/api/list-files/', 'data-lf-del', ro)}</div>`;
+}
+document.addEventListener('change', async (e) => {
+  const t = e.target.closest?.('[data-lf-up]'); if (!t || !t.files.length) return;
+  const [kind, id] = t.dataset.lfUp.split(':');
+  const lid = Number(t.closest('[data-list]')?.dataset.list || 0);
+  try {
+    const fd = new FormData(); (await prepFiles(t.files)).forEach((f) => fd.append('files', f));
+    toast('Wysyłanie…');
+    await api(kind === 'item' ? `/api/list-items/${id}/files` : `/api/lists/${id}/files`, { method: 'POST', body: fd });
+    t.value = '';
+    await afterListFiles(lid || Number(id));
+    toast('Dodano ✓');
+  } catch (er) { toast(er.message, true); }
+});
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-lf-del]'); if (!b) return;
+  e.preventDefault();
+  if (!confirm('Usunąć ten plik?')) return;
+  const lid = Number(b.closest('[data-list]')?.dataset.list || 0);
+  try { await api(`/api/list-files/${b.dataset.lfDel}`, { method: 'DELETE' }); await afterListFiles(lid); } catch (er) { toast(er.message, true); }
+});
+async function afterListFiles(lid) {
+  if (!lid) return renderView();
+  const l = await reloadList(lid);
+  rerenderListItems(lid);
+  document.querySelectorAll(`[data-lfiles="${lid}"]`).forEach((el) => { el.outerHTML = listFilesHtml(l, el.closest('.fs') && l.kind === 'meeting' ? 'Zdjęcia i pliki ze spotkania' : undefined); });
 }
 function rerenderListItems(id) {
   const l = findList(id);
@@ -685,9 +737,9 @@ function renderFull() {
       ${meet && !ro && !sro ? `<button class="icon-btn del" data-l="del-meeting" title="Usuń ${l.isEvent ? 'z kalendarza' : 'spotkanie'}">🗑</button>` : ''}
     </div>
     <div class="fs-body">
-      ${l.notebook ? `<textarea class="nb-area big" data-lf="note" placeholder="Notatki…">${esc(l.note)}</textarea>` : `
+      ${l.notebook ? `<textarea class="nb-area big" data-lf="note" placeholder="Notatki…">${esc(l.note)}</textarea>${listFilesHtml(l)}` : `
       <ul class="tasks big" data-litems="${l.id}">${l.items.map((i) => litemHtml(i, !ro)).join('') || '<li class="m">Pusto – dopisz pierwszy punkt.</li>'}</ul>
-      ${meet ? `<details class="fs-notes" ${l.note ? 'open' : ''}><summary>📝 Notatki ze spotkania</summary><textarea data-lf="note" ${ro ? 'readonly' : ''} placeholder="Ustalenia, kontakty…">${esc(l.note)}</textarea></details>
+      ${meet ? `<details class="fs-notes" ${l.note ? 'open' : ''}><summary>📝 Notatki ze spotkania</summary><textarea data-lf="note" ${ro ? 'readonly' : ''} placeholder="Ustalenia, kontakty…">${esc(l.note)}</textarea></details>${listFilesHtml(l, 'Zdjęcia i pliki ze spotkania')}
         ${ro ? '' : `<div class="btn-row"><button class="btn sm" data-l="to-client" data-target="checklist">→ Niezrobione do zadań klienta</button><button class="btn sm" data-l="to-client" data-target="goals">→ Niezrobione do celów klienta</button></div>`}` : ''}`}
     </div>
     ${ro || l.notebook ? '' : `<div class="fs-foot">${listAddForm(l.id, true)}</div>`}
@@ -717,7 +769,7 @@ async function taggedTasksHtml() {
     <div class="win glass tagged-win"><ul class="tasks">${rows.map((i) => `<li class="${i.done ? 'done' : ''}" data-tagged="${i.id}">
       <input type="checkbox" data-tg="done" ${i.done ? 'checked' : ''}><span class="tx">${esc(i.text)}</span>
       <span class="tmeta">${avatar(i.ownerId)}<span class="m small">od ${esc(i.ownerName)}</span>${i.clientName ? `<span class="pill blue">👤 ${esc(i.clientName)}</span>` : ''}${i.dueAt ? `<span class="pill ${!i.done && i.dueAt < t ? 'red' : 'grey'}">📅 ${esc(fmtWhen(i.dueAt))}</span>` : ''}</span>
-      ${i.note ? `<div class="m small" style="flex-basis:100%;white-space:pre-wrap">${esc(i.note)}</div>` : ''}</li>`).join('')}</ul></div>`;
+      ${i.note ? `<div class="m small" style="flex-basis:100%;white-space:pre-wrap">${esc(i.note)}</div>` : ''}${fileThumbs(i.files, '/api/list-files/', 'data-lf-del', true)}</li>`).join('')}</ul></div>`;
 }
 document.addEventListener('change', async (e) => {
   const c = e.target.closest?.('[data-tg="done"]'); if (!c) return;

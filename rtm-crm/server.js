@@ -548,7 +548,7 @@ const gsync = (id) => gcal.syncReminder(id).catch((e) => console.error('google s
 require('./excel')({ app, db, auth, wrap, HttpError, now, requireRole, getSettings, getCore: () => core });
 
 /* ----- Listy: Do zrobienia, Cele klienta, Spotkania ----- */
-const lists = require('./lists')({ app, db, auth, wrap, HttpError, now, requireRole, gcal, notifyUser, getCore: () => core, getHub: () => hubApi });
+const lists = require('./lists')({ app, db, auth, wrap, HttpError, now, requireRole, gcal, notifyUser, getCore: () => core, getHub: () => hubApi, getUpload: () => upload, UPLOAD_DIR, MAX_UPLOAD_MB });
 core.lateMigrate();
 
 require('./video')({ app, auth, wrap, HttpError, prefix: 'rtm', idPrefix: 'rtm-' });
@@ -557,6 +557,7 @@ let projApi = null;
 let routesApi = null;
 hubApi = require('./hub')({ app, db, auth, wrap, HttpError, now, notifyUser, getCore: () => core, hubMw, getProj: () => projApi, getRoutes: () => routesApi, getLists: () => lists });
 projApi = require('./projects')({ app, db, auth, wrap, HttpError, now, notifyUser, getUpload: () => upload.array('files', 10), UPLOAD_DIR, MAX_UPLOAD_MB });
+require('./integrations')({ app, db, auth, wrap, HttpError, now, notifyUser, getCore: () => core });
 routesApi = require('./routes')({ app, db, auth, wrap, HttpError, now, getCore: () => core });
 core.regions = require('./regions')({ app, db, auth, wrap, HttpError, now, getCore: () => core });
 

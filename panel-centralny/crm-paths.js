@@ -10,14 +10,14 @@ const W = [
   /^projects$/, /^projects\/\d+$/, /^projects\/\d+\/(files|task-report)$/, /^projects\/\d+\/ideas$/, /^ideas\/\d+(\/comments)?$/,
   /^routes$/, /^routes\/\d+$/, /^routes\/\d+\/(duplicate|start|finish)$/, /^routes\/\d+\/stops\/\d+$/,
   /^offers$/, /^offers\/\d+$/, /^offers\/pricelist\/preview$/,
-  /^files$/, /^files\/\d+\/share$/, /^ws\/\d+\/meetings$/, /^ws\/\d+\/clients$/, /^map\/clients\/\d+$/, /^absences$/,
+  /^files$/, /^files\/\d+\/share$/, /^places\/(search|add)$/, /^clients\/\d+\/sms$/, /^list-items\/\d+\/files$/, /^lists\/\d+\/files$/, /^ws\/\d+\/meetings$/, /^ws\/\d+\/clients$/, /^map\/clients\/\d+$/, /^absences$/,
 ];
 const DEL = [/^reminders\/\d+$/, /^list-items\/\d+$/, /^checklist\/\d+$/];
 const R = [...W, /^calendar$/, /^dashboard$/, /^lists\/mine$/, /^offers\/products$/, /^offers\/blocks$/, /^offers\/settings$/, /^routes\/live$/, /^routes\/settings$/,
-  /^tagged-tasks$/, /^board$/, /^team$/, /^users\/lookup$/, /^client-directory$/, /^map\/clients$/, /^regions$/, /^complaints\/export$/, /^offers\/\d+\/(pdf|xlsx)$/, /^files\/\d+$/];
+  /^tagged-tasks$/, /^board$/, /^team$/, /^users\/lookup$/, /^client-directory$/, /^map\/clients$/, /^regions$/, /^complaints\/export$/, /^offers\/\d+\/(pdf|xlsx)$/, /^files\/\d+$/, /^nip\/\d+$/, /^integrations$/];
 const bare = (p) => String(p || '').replace(/^\/?(api\/)?/, '').split('?')[0].replace(/\/+$/, '');
 const readOk = (p) => R.some((re) => re.test(bare(p)));
 const writeOk = (m, p) => (m === 'DELETE' ? DEL : ['POST', 'PATCH', 'PUT'].includes(m) ? W : []).some((re) => re.test(bare(p)));
-const MULTIPART = [/^clients\/\d+\/attachments$/, /^files$/, /^complaints\/\d+\/files$/, /^projects\/\d+\/files$/, /^offers\/pricelist\/preview$/];
+const MULTIPART = [/^clients\/\d+\/attachments$/, /^files$/, /^complaints\/\d+\/files$/, /^projects\/\d+\/files$/, /^offers\/pricelist\/preview$/, /^list-items\/\d+\/files$/, /^lists\/\d+\/files$/];
 const multipart = (p) => MULTIPART.some((re) => re.test(bare(p)));
 module.exports = { readOk, writeOk, multipart, bare };

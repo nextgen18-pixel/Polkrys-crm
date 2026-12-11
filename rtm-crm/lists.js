@@ -5,7 +5,15 @@
  *  - goals:   „Cele / do zrobienia” – cele długoterminowe, jedna lista na klienta
  *  - meeting: checklisty ze spotkań (tytuł, data, opcjonalny klient, notatki)
  */
-module.exports = function lists({ app, db, auth, wrap, HttpError, now, requireRole, gcal, notifyUser, getCore, getHub }) {
+module.exports = function lists({ app, db, auth, wrap, HttpError, now, requireRole, gcal, notifyUser, getCore, getHub, getUpload, UPLOAD_DIR, MAX_UPLOAD_MB }) {
+  const fs = require('fs'); const path = require('path');
+  /* Pliki przy zadaniach z list, punktach spotkań i notatnikach (item_id = null → plik całej listy / spotkania / notatnika) */
+  db.exec(`CREATE TABLE IF NOT EXISTS list_files (id INTEGER PRIMARY KEY, list_id INTEGER NOT NULL, item_id INTEGER, filename TEXT NOT NULL, stored_name TEXT NOT NULL,
+    mime TEXT NOT NULL, size INTEGER NOT NULL, uploaded_by INTEGER, created_at INTEGER NOT NULL)`);
+  db.exec('CREATE INDEX IF NOT EXISTS list_files_l ON list_files(list_id, item_id)');
+  const fileShape = (f) => ({ id: f.id, filename: f.filename, mime: f.mime, size: f.size, at: f.created_at });
+  const itemFiles = (id) => db.prepare('SELECT * FROM list_files WHERE item_id=? ORDER BY id').all(id).map(fileShape);
+  const listFiles = (id) => db.prepare('SELECT * FROM list_files WHERE list_id=? AND item_id IS NULL ORDER BY id').all(id).map(fileShape);
   /** zaproszenie na dzień nieobecności (urlop, L4…) jest blokowane */
   const absCheck = (ids, at, skip) => { const h = getHub && getHub(); if (!h || !at) return; const day = h.dayOf(at); (ids || []).map(Number).filter((x) => x && x !== skip).forEach((uid) => h.checkFree(uid, day)); };
   db.exec(`
@@ -136,7 +144,7 @@ module.exports = function lists({ app, db, auth, wrap, HttpError, now, requireRo
 
   function shapeItem(i) {
     return { id: i.id, list_id: i.list_id, text: i.text, note: i.note, done: !!i.done, color: i.color, due: i.due,
-      dueAt: i.due_at, remindBefore: i.remind_before, clientId: i.client_id, position: i.position, created_at: i.created_at, people: peopleOf(i.id) };
+      dueAt: i.due_at, remindBefore: i.remind_before, clientId: i.client_id, position: i.position, created_at: i.created_at, people: peopleOf(i.id), files: itemFiles(i.id) };
   }
   function shapeList(l, items, req) {
     const core = getCore();
@@ -150,7 +158,7 @@ module.exports = function lists({ app, db, auth, wrap, HttpError, now, requireRo
       id: l.id, kind: l.kind, notebook: !!l.notebook, sectionId: l.section_id, position: l.position, ownerId: l.owner_id,
       clientId: l.client_id, title: l.title, meetingAt: l.meeting_at, note: l.note,
       durationMin: l.duration_min, location: l.location, remindBefore: l.remind_before, isEvent: !!l.is_event, fromGoogle: !!l.google_origin,
-      createdBy: l.created_by_name, createdAt: l.created_at, updatedAt: l.updated_at, items, canEdit,
+      createdBy: l.created_by_name, createdAt: l.created_at, updatedAt: l.updated_at, items, canEdit, files: listFiles(l.id),
       ...(l.kind === 'meeting' ? (() => {
         const att = attendeesOf(l.id); const me = req && attendeeRow(l.id, req.user.id);
         return { attendees: att.map((a) => ({ userId: a.user_id, name: a.name, status: a.status })), owner: uname(l.owner_id),
@@ -439,6 +447,54 @@ module.exports = function lists({ app, db, auth, wrap, HttpError, now, requireRo
       JOIN lists l ON l.id=li.list_id LEFT JOIN users u ON u.id=l.owner_id LEFT JOIN clients c ON c.id=li.client_id
       WHERE p.user_id=? AND l.kind='todo' ORDER BY li.done, COALESCE(li.due_at, 9e15), li.id DESC LIMIT 300`).all(req.user.id);
     res.json(rows.map((i) => ({ ...shapeItem(i), ownerId: i.owner_id, ownerName: i.owner_name || '', clientName: i.client_name || '' })));
+  }));
+
+  /* ---------- pliki (zdjęcia z aparatu, dokumenty) przy zadaniach, punktach spotkań i notatnikach ---------- */
+  const INLINE = /^(image\/(png|jpe?g|gif|webp)|application\/pdf|text\/plain)$/;
+  function takeFiles(req, res, next, listId, itemId) {
+    getUpload().array('files', 10)(req, res, (err) => {
+      if (err) return next(new HttpError(400, err.code === 'LIMIT_FILE_SIZE' ? `Plik jest za duży (max ${MAX_UPLOAD_MB} MB)` : err.message));
+      const ins = db.prepare('INSERT INTO list_files (list_id,item_id,filename,stored_name,mime,size,uploaded_by,created_at) VALUES (?,?,?,?,?,?,?,?)');
+      (req.files || []).forEach((f) => ins.run(listId, itemId, Buffer.from(f.originalname, 'latin1').toString('utf8').slice(0, 255), f.filename, f.mimetype || 'application/octet-stream', f.size, req.user.id, now()));
+      touch(listId);
+      res.json({ ok: true, count: (req.files || []).length });
+    });
+  }
+  app.post('/api/list-items/:id/files', auth, (req, res, next) => {
+    let i;
+    try { i = itemOr404(req.params.id, req); if (i.tagged) throw new HttpError(403, 'Pliki dodaje osoba, która utworzyła zadanie'); } catch (e) { return next(e); }
+    takeFiles(req, res, next, i.list_id, i.id);
+  });
+  app.post('/api/lists/:id/files', auth, (req, res, next) => {
+    let l;
+    try { l = listOr404(req.params.id, req, true); } catch (e) { return next(e); }
+    takeFiles(req, res, next, l.id, null);
+  });
+  /** dostęp do pliku: jak do listy (oznaczony w zadaniu – podgląd plików tego zadania) */
+  function lfileOr404(id, req, needEdit) {
+    const f = db.prepare('SELECT * FROM list_files WHERE id=?').get(Number(id));
+    if (!f) throw new HttpError(404, 'Nie znaleziono pliku');
+    const l = db.prepare('SELECT * FROM lists WHERE id=?').get(f.list_id);
+    if (!l) throw new HttpError(404, 'Nie znaleziono pliku');
+    if (!needEdit && f.item_id && l.kind === 'todo' && l.owner_id !== req.user.id && isTagged(f.item_id, req.user.id)) return f;
+    listAccess(req, l, needEdit);
+    return f;
+  }
+  app.get('/api/list-files/:id', auth, wrap((req, res) => {
+    const f = lfileOr404(req.params.id, req, false);
+    const file = path.join(UPLOAD_DIR, f.stored_name);
+    if (!fs.existsSync(file)) throw new HttpError(404, 'Plik nie istnieje');
+    const inline = req.query.download !== '1' && INLINE.test(f.mime);
+    res.setHeader('Content-Type', inline ? f.mime : 'application/octet-stream');
+    res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.filename)}`);
+    res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+    fs.createReadStream(file).pipe(res);
+  }));
+  app.delete('/api/list-files/:id', auth, wrap((req, res) => {
+    const f = lfileOr404(req.params.id, req, true);
+    db.prepare('DELETE FROM list_files WHERE id=?').run(f.id);
+    fs.rm(path.join(UPLOAD_DIR, f.stored_name), { force: true }, () => {});
+    res.json({ ok: true });
   }));
 
   app.delete('/api/list-items/:id', auth, wrap((req, res) => {

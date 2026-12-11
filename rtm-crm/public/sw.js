@@ -1,6 +1,6 @@
 /* RTM CRM – service worker: działanie jako aplikacja, powiadomienia push */
-const CACHE = 'rtm-crm-v32';
-const SHELL = ['/', '/style.css', '/intro.css', '/themes.css', '/js/theme.js', '/js/intro.js', '/js/base.js', '/js/clients.js', '/js/work.js', '/js/boards.js', '/js/projects.js', '/js/team.js', '/js/routes.js', '/js/emoji.js', '/js/more.js', '/js/hub.js', '/js/mail.js', '/agent.js', '/agent.css', '/vendor/leaflet/leaflet.js', '/vendor/leaflet/leaflet.css', '/manifest.webmanifest', '/icons/icon-192.png', '/brand/logo.svg', '/brand/znak.svg', '/brand/romby-1.svg', '/brand/romby-2.svg'];
+const CACHE = 'rtm-crm-v33';
+const SHELL = ['/', '/style.css', '/intro.css', '/themes.css', '/js/theme.js', '/js/intro.js', '/js/base.js', '/js/clients.js', '/js/work.js', '/js/boards.js', '/js/projects.js', '/js/team.js', '/js/routes.js', '/js/integr.js', '/js/emoji.js', '/js/more.js', '/js/hub.js', '/js/mail.js', '/agent.js', '/agent.css', '/vendor/leaflet/leaflet.js', '/vendor/leaflet/leaflet.css', '/manifest.webmanifest', '/icons/icon-192.png', '/brand/logo.svg', '/brand/znak.svg', '/brand/romby-1.svg', '/brand/romby-2.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

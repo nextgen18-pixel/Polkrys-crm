@@ -394,7 +394,7 @@ function detailHtml(d, full = false) {
   }).join('');
   const t = Date.now();
   const B1 = `<div class="blk">
-      ${full ? '' : `<div class="btn-row" style="justify-content:flex-end;margin-bottom:6px"><button type="button" class="btn sm pri" data-a="card-open" title="Otwórz pełną kartę klienta – wszystkie notatki, załączniki i zadania na całym ekranie">⤢ Karta klienta</button><button type="button" class="btn sm" data-mailref="client|${d.id}|${esc(d.name || '')}" data-mailto="${[d.ownerId, d.bokId].filter((x) => x && x !== S.me.id).join(',')}">✉️ Napisz w tej sprawie</button></div>`}
+      ${full ? '' : `<div class="btn-row" style="justify-content:flex-end;margin-bottom:6px"><button type="button" class="btn sm pri" data-a="card-open" title="Otwórz pełną kartę klienta – wszystkie notatki, załączniki i zadania na całym ekranie">⤢ Karta klienta</button><button type="button" class="btn sm" data-mailref="client|${d.id}|${esc(d.name || '')}" data-mailto="${[d.ownerId, d.bokId].filter((x) => x && x !== S.me.id).join(',')}">✉️ Napisz w tej sprawie</button>${smsBtn(d)}</div>`}
       <div class="owners">
         ${fieldRow('Opiekun', canOwner ? `<select data-cf="ownerId">${userOpts(d.ownerId, () => true, '— wybierz —')}</select>` : `<div>${avatar(d.ownerId)} ${esc(userName(d.ownerId))}</div>`)}
         ${fieldRow('<b class="bok-t">Opiekun BOK</b>', canOwner ? `<select data-cf="bokId">${userOpts(d.bokId, (u) => u.role === 'bok' || u.role === 'admin' || u.id === d.bokId, '— brak —')}</select>` : `<div>${d.bokId ? avatar(d.bokId) + ' ' + esc(userName(d.bokId)) : '–'}</div>`)}
@@ -407,6 +407,7 @@ function detailHtml(d, full = false) {
         <div class="kv">
           ${fieldRow('Nazwa', inp('name', d.name))}
           ${fieldRow('Firma (pełna nazwa)', inp('company', d.company))}
+          ${fieldRow('NIP', `<div class="tel">${inp('nip', d.nip, 'text', '10 cyfr')}${ro ? '' : `<button type="button" class="btn sm" data-gus-client="${d.id}" title="Pobierz nazwę i adres z GUS / białej listy VAT">🔎 GUS</button>`}</div>`)}
           ${fieldRow('Telefon', `<div class="tel"><select data-cf="phoneCc" ${dis}>${COUNTRIES.map((c) => `<option value="${c[3]}" ${cc === c[3] ? 'selected' : ''}>${c[2]} ${c[3]}</option>`).join('')}</select>${inp('phone', d.phone, 'tel')}</div>`)}
           ${fieldRow('E-mail', inp('email', d.email, 'email'))}
           ${fieldRow('Strona www', `<div class="tel">${inp('website', d.website, 'text', 'www…')}${d.website ? `<a class="btn sm" target="_blank" rel="noopener" href="${esc(/^https?:/.test(d.website) ? d.website : 'https://' + d.website)}">↗</a>` : ''}</div>`)}
@@ -456,7 +457,7 @@ function detailHtml(d, full = false) {
         ${ro ? '' : '<button class="icon-btn del" data-a="att-del">✕</button>'}</li>`).join('') || '<li class="m">Brak.</li>'}</ul>
       ${ro ? '' : `<div class="btn-row">
         <button class="btn sm" data-a="rem-add">⏰ Przypomnienie</button><button class="btn sm" data-a="meet-add">🤝 Spotkanie</button>
-        <label class="btn sm upload">📎 Plik<input type="file" multiple data-a="att-up"></label>
+        <label class="btn sm upload">📎 Plik<input type="file" multiple data-a="att-up"></label>${camPick('data-a="att-up"', 'btn sm upload')}
         ${S.cfg.sections.some((s) => s.type === 'complaints' && s.level === 'full') ? '<button class="btn sm" data-a="compl-add">⚑ Reklamacja</button>' : ''}
         ${d.stage === 'lead' ? '<button class="btn sm pri" data-a="to-client">✔ Przenieś do klientów</button>' : ''}
         ${S.cfg.features.deleteClients ? '<button class="btn sm danger" data-a="client-del"><svg class="ei ei-x" aria-hidden="true"><use href="#ti-trash"/></svg>Usuń klienta</button>' : ''}
@@ -486,8 +487,8 @@ function clientCardHead(d, ro) {
       <div class="m small">📝 ${nNotes} notatek · 📎 ${nFiles} plików · ✓ ${d.checklist.filter((i) => !i.done).length} otwartych zadań · ostatni kontakt ${fmtAgo(d.lastContact)}</div>
     </div>
     <div class="btn-row">
-      <button type="button" class="btn sm" data-mailref="client|${d.id}|${esc(d.name || '')}" data-mailto="${[d.ownerId, d.bokId].filter((x) => x && x !== S.me.id).join(',')}">✉️ Napisz</button>
-      ${ro ? '' : `<button class="btn sm" data-a="rem-add">⏰ Przypomnienie</button><button class="btn sm" data-a="meet-add">🤝 Spotkanie</button><label class="btn sm upload">📎 Dodaj pliki<input type="file" multiple data-a="att-up"></label>`}
+      <button type="button" class="btn sm" data-mailref="client|${d.id}|${esc(d.name || '')}" data-mailto="${[d.ownerId, d.bokId].filter((x) => x && x !== S.me.id).join(',')}">✉️ Napisz</button>${smsBtn(d)}
+      ${ro ? '' : `<button class="btn sm" data-a="rem-add">⏰ Przypomnienie</button><button class="btn sm" data-a="meet-add">🤝 Spotkanie</button><label class="btn sm upload">📎 Dodaj pliki<input type="file" multiple data-a="att-up"></label>${camPick('data-a="att-up"', 'btn sm upload')}`}
     </div>
   </div>`;
 }
@@ -575,16 +576,43 @@ function taskLi(i, ro, kind) {
 }
 /** 📎 wybór plików – do istniejącej notatki / zadania (wysyłka od razu) albo do nowej (ref „new”: po zapisaniu) */
 function attPick(type, id) {
-  return `<label class="icon-btn att-pick" title="${type === 'new' ? 'Dołącz plik do nowego wpisu' : 'Dołącz plik'}">📎<input type="file" multiple data-att-ref="${type}${id ? ':' + id : ''}"></label>`;
+  const ref = `${type}${id ? ':' + id : ''}`;
+  return `<label class="icon-btn att-pick" title="${type === 'new' ? 'Dołącz plik do nowego wpisu' : 'Dołącz plik'}">📎<input type="file" multiple data-att-ref="${ref}"></label>${camPick(`data-att-ref="${ref}"`)}`;
+}
+/** 📷 przycisk aparatu (na telefonie otwiera od razu aparat; na komputerze – wybór zdjęcia) */
+const camPick = (attr, cls = 'icon-btn') => `<label class="${cls} cam-pick" title="Zrób zdjęcie aparatem">📷<input type="file" accept="image/*" capture="environment" ${attr}></label>`;
+/** zdjęcia z telefonu (często 3–8 MB) zmniejszane do ~2000 px JPEG przed wysłaniem; inne pliki bez zmian */
+async function shrinkFiles(files) {
+  const out = [];
+  for (const f of [...files]) {
+    if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(f.type) || f.size < 1.2e6 || typeof createImageBitmap !== 'function') { out.push(f); continue; }
+    try {
+      const bmp = await createImageBitmap(f);
+      const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+      const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+      cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+      const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.85));
+      out.push(blob && blob.size < f.size ? new File([blob], (f.name || 'zdjecie').replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }) : f);
+    } catch { out.push(f); }
+  }
+  return out;
+}
+/** nazwa dla zdjęcia z aparatu (iPhone daje „image.jpg”) */
+const photoName = (f) => (/^image\.(jpe?g|heic)$/i.test(f.name || '') || !f.name ? new File([f], `zdjecie-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}.${(f.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg')}`, { type: f.type }) : f);
+async function prepFiles(files) { return shrinkFiles([...files].map(photoName)); }
+/** podgląd plików: miniatury zdjęć + chipy pozostałych plików */
+function fileThumbs(files, base, delAttr, ro) {
+  if (!files?.length) return '';
+  return `<div class="att-chips">${files.map((f) => `<span class="att-chip ${/^image\//.test(f.mime) ? 'img' : ''}" data-fid="${f.id}"><a href="${base}${f.id}" target="_blank" rel="noopener" title="${esc(f.filename)} · ${fmtSize(f.size)}">${/^image\/(png|jpe?g|gif|webp)/.test(f.mime) ? `<img src="${base}${f.id}" alt="" loading="lazy">` : `📎 ${esc(f.filename)}`}</a>${ro ? '' : `<button type="button" class="x" ${delAttr}="${f.id}" title="Usuń plik">✕</button>`}</span>`).join('')}</div>`;
 }
 function filesHtml(files, ro) {
   if (!files?.length) return '';
-  return `<div class="att-chips">${files.map((f) => `<span class="att-chip" data-aid="${f.id}"><a href="/api/attachments/${f.id}" target="_blank" rel="noopener" title="${esc(f.filename)} · ${fmtSize(f.size)}">${/^image\//.test(f.mime) ? '🖼' : '📎'} ${esc(f.filename)}</a>${ro ? '' : '<button class="x" data-a="att-del" title="Usuń plik">✕</button>'}</span>`).join('')}</div>`;
+  return `<div class="att-chips">${files.map((f) => `<span class="att-chip ${/^image\/(png|jpe?g|gif|webp)/.test(f.mime) ? 'img' : ''}" data-aid="${f.id}"><a href="/api/attachments/${f.id}" target="_blank" rel="noopener" title="${esc(f.filename)} · ${fmtSize(f.size)}">${/^image\/(png|jpe?g|gif|webp)/.test(f.mime) ? `<img src="/api/attachments/${f.id}" alt="" loading="lazy">` : `📎 ${esc(f.filename)}`}</a>${ro ? '' : '<button class="x" data-a="att-del" title="Usuń plik">✕</button>'}</span>`).join('')}</div>`;
 }
 /** wysyła pliki do klienta, opcjonalnie przypięte do notatki / zadania / celu */
 async function uploadClientFiles(cid, files, refType, refId) {
   if (!files?.length) return;
-  const fd = new FormData(); [...files].forEach((f) => fd.append('files', f));
+  const fd = new FormData(); (await prepFiles(files)).forEach((f) => fd.append('files', f));
   if (refType) { fd.append('refType', refType); fd.append('refId', String(refId)); }
   toast('Wysyłanie…'); await api(`/api/clients/${cid}/attachments`, { method: 'POST', body: fd });
 }
@@ -755,14 +783,15 @@ document.addEventListener('change', async (e) => {
     if (t.dataset.attRef && t.files.length) {
       const [type, id] = t.dataset.attRef.split(':');
       if (type === 'new') { // zapamiętaj – wyślemy po zapisaniu notatki / zadania
-        pendingFiles.set(t, [...t.files]);
+        const prev = (pendingFiles.get(t.closest('form, .notes-box')?.querySelector('[data-att-ref="new"]')) || []);
+        const all = [...prev, ...t.files]; t.closest('form, .notes-box')?.querySelectorAll('[data-att-ref="new"]').forEach((x) => pendingFiles.set(x, all));
         const holder = t.closest('form') || t.closest('.notes-box');
-        return showPending(holder.querySelector('[data-att-pending]'), t.files);
+        return showPending(holder.querySelector('[data-att-pending]'), all);
       }
       await uploadClientFiles(cid, t.files, type, Number(id)); toast('Dołączono plik'); return refreshClient(cid);
     }
     if (t.dataset.a === 'att-up' && t.files.length) {
-      const fd = new FormData(); [...t.files].forEach((f) => fd.append('files', f));
+      const fd = new FormData(); (await prepFiles(t.files)).forEach((f) => fd.append('files', f));
       toast('Wysyłanie…'); await api(`/api/clients/${cid}/attachments`, { method: 'POST', body: fd }); toast('Dodano plik'); return refreshClient(cid);
     }
   } catch (er) { toast(er.message, true); }
@@ -843,6 +872,7 @@ function newClientDialog(sec) {
   const lead = sec.type === 'leads';
   const canOwner = S.cfg.features.changeOwner;
   modal(lead ? 'Nowy potencjalny klient' : 'Nowy klient', `
+    <div class="field nip-row"><span>NIP <small class="m">– wpisz i pobierz dane firmy z GUS</small></span><div class="tel"><input name="nip" inputmode="numeric" maxlength="13" placeholder="np. 5260250995"><button type="button" class="btn sm" data-gus-form>🔎 Pobierz z GUS</button></div><div class="m small" data-gus-info></div><input type="hidden" name="company"></div>
     <label class="field"><span>Nazwa *</span><input name="name" required maxlength="200"></label>
     <div class="grid2">
       <label class="field"><span>Kategoria</span><select name="category"><option value="">— bez kategorii —</option>${(S.cfg.categories || []).map((c) => `<option value="${esc(c.key)}" ${filtersFor(sec.id).cat === c.key ? 'selected' : ''}>${esc((c.icon ? c.icon + ' ' : '') + c.name)}</option>`).join('')}</select></label>
@@ -863,7 +893,7 @@ function newClientDialog(sec) {
     onSubmit: async (fd) => {
       const b = Object.fromEntries(fd);
       if (!b.name.trim()) throw new Error('Podaj nazwę');
-      const body = { name: b.name, category: b.category || '', group: b.group, country: b.country, address: (b.address || '').trim(), postal: (b.postal || '').trim(), city: b.city, voivodeship: b.voivodeship, phone: b.phone, phoneCc: countryOf(b.country)?.[3] || '+48', email: b.email, website: b.website, stage: lead ? 'lead' : 'client' };
+      const body = { name: b.name, category: b.category || '', group: b.group, country: b.country, address: (b.address || '').trim(), postal: (b.postal || '').trim(), city: b.city, voivodeship: b.voivodeship, phone: b.phone, phoneCc: countryOf(b.country)?.[3] || '+48', email: b.email, website: b.website, stage: lead ? 'lead' : 'client', nip: (b.nip || '').replace(/\D/g, ''), ...(b.company ? { company: b.company } : {}) };
       if (b.ownerId) body.ownerId = Number(b.ownerId);
       if (b.bokId) body.bokId = Number(b.bokId);
       if (b.contact) body.contacts = [{ name: b.contact, role: '', phone: b.phone || '', email: b.email || '' }];

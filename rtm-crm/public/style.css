@@ -1262,3 +1262,33 @@ table.of-ct input { width: 100%; height: 32px; border: 1px solid var(--line); bo
 .pop-cat { display: inline-block; margin: 2px 0; padding: 1px 7px; border-radius: 9px; font-size: 11px; background: var(--soft, #e8eef6); color: var(--navy, #1d2433); }
 .pop-cat.y { background: #FFF3B8; color: #6b5200; }
 @media (max-width: 900px) { .rt-cats .seg button { padding: 6px 9px; } }
+
+/* Pulpit: wpisy klikalne – strzałka i podświetlenie przy dotknięciu */
+.dash .ev { position: relative; padding-right: 28px; }
+.dash .ev::after { content: '›'; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 22px; line-height: 1; color: var(--muted); opacity: .6; }
+.dash .ev:active { background: rgba(87,154,222,.14); }
+li.flash, [data-litem].flash, [data-tagged].flash { border-radius: 8px; background: rgba(87,154,222,.16); }
+
+/* Usługi zewnętrzne: GUS, SMS, firmy z Google */
+.nip-row .tel { display: flex; gap: 6px; } .nip-row .tel input { flex: 1; }
+.nip-row [data-gus-info] { margin-top: 4px; }
+.rt-places { display: inline-flex; gap: 4px; align-items: center; flex: 1 1 220px; }
+.rt-places input { flex: 1; min-width: 120px; height: 32px; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; background: var(--surface); }
+.gpin { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; background: #fff; border: 2px solid #4285F4; color: #4285F4; font: 700 11px/1 system-ui, sans-serif; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.gpin.in { border-color: #9aa3ad; color: #9aa3ad; opacity: .8; }
+.pop-cat.g { background: #E8F0FE; color: #1a56c4; }
+.sms-tpl { flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.sms-hist { max-height: 220px; overflow: auto; display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.sms-m { max-width: 85%; padding: 6px 10px; border-radius: 12px; background: var(--soft, #e8eef6); white-space: pre-wrap; font-size: 13px; }
+.sms-m.out { align-self: flex-end; background: #DDEBF8; } .sms-m.in { align-self: flex-start; background: #FFF3B8; }
+.sms-m small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+
+/* Zdjęcia z aparatu i pliki przy notatkach, zadaniach, spotkaniach, notatnikach */
+.cam-pick input, .att-pick input { display: none; }
+.cam-pick { cursor: pointer; }
+@media (pointer: fine) { .icon-btn.cam-pick { display: none; } } /* na komputerze wystarczy 📎 */
+.att-chip.img { padding: 0; overflow: hidden; position: relative; border-radius: 10px !important; border: 1px solid var(--line); }
+.att-chip.img img { display: block; width: 72px; height: 72px; object-fit: cover; border-radius: 8px; }
+.att-chip.img .x { position: absolute; top: 2px; right: 2px; background: rgba(0,0,0,.55); color: #fff; border-radius: 50%; width: 20px; height: 20px; line-height: 18px; }
+.tasks li > .att-chips { flex-basis: 100%; margin: 4px 0 2px 30px; }
+.lfiles { margin-top: 10px; } .lfiles-h { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .lfiles-h .m { margin-right: auto; }

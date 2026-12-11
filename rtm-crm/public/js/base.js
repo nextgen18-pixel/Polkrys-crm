@@ -343,6 +343,7 @@ function renderAuth(needsSetup, allowRegister) {
 async function loadConfig() {
   S.cfg = await api('/api/config');
   S.me = S.cfg.me;
+  if (typeof loadIntegr === 'function') await loadIntegr();
   applyTheme(S.me.theme || 'classic');
   // nazwy ról (także własnych, np. „Prezes”) ustawia administrator
   Object.keys(ROLE_NAMES).forEach((k) => delete ROLE_NAMES[k]);
