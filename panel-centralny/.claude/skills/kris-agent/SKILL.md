@@ -187,6 +187,11 @@ Wiele punktów (14, 15, 16, 18, 19) realizuje mechanizm zadań cyklicznych + pol
 ## Ceny kartonów z kalkulatora (panel v1.38, Polkrys v7.20)
 - Kris liczył ceny sam z tabeli calc_rows i doliczał Druk 1K/2K także przy „bez nadruku”. Teraz narzędzie `carton_price` (tylko Polkrys) wysyła polecenie do `POST /api/calc/quote` w Polkrys CRM – te same reguły co szybka oferta kalkulatora (`public/js/calcparse.js`: parse, effective, prices, sourceRow, offerName). Brak słowa o nadruku = bez nadruku. Nic nie zapisuje; dostęp jak do kalkulatora (uprawnienie „Kalkulator kartonów”, panel – zawsze).
 
+## Kalkulatory falista i lita, słownik dyktowania (panel v1.39, Polkrys v7.21)
+- `carton_price` przyjmuje też `codes` – pozycje bez rozmiaru pizzy (tektura falista: pudełka, torty, hamburgery) po dokładnej nazwie albo słowach z nazwy; kilka trafień → `ambiguous` (dopytaj). Wynik ma `podobne_kody`, gdy w kalkulatorze jest kod tego samego rozmiaru różniący się jedną literą (22 EBSK/4,0 ↔ 22 ESSK/4,0) – przy dyktowaniu Kris pyta.
+- `lita_price` → `POST /api/lita/quote` (lita.js): tacki z tektury litej, na 1000 szt., formuły jak w kalkulatorze lita (surowiec = Format × GSM × Surowiec / Użytki; transport = auto € × kurs / palet / szt. na palecie × 1000; suma + karton + etykieta + pracownik; cena zł = cena € × kurs). `overrides` (mat, gsm, w, u, palQty, karton, etykieta, prac, priceEur), cena z marży `margin_pct`/`margin_zl`, kurs `rate` (domyślnie NBP/ręczny z kalkulatora). Uprawnienie jak kalkulator lita; nic nie zapisuje.
+- Słownik dyktowania w promptach i w kontekście wiadomości głosowej: BOBST (bob, bost, bopst, popst, „oby” przed kwotą), EBSK słyszane jako ESSK, „e be es ka”, lita/falista. Właściwe rozpoznanie robi `calcparse.js` w CRM – Kris przekazuje oryginalne słowa.
+
 ## Ustawienia administratora (panel v1.35, Polkrys v7.17, RTM v1.34)
 - Administrator panelu (rola `admin`): okno Krisa → ☰ → „Ustawienia administratora”. Zmienia dla całej firmy: wybór modelu wł./wył., staranność (low/medium/high), limity na pytanie 1–30 (web_searches, web_fetches, social_searches, social_fetches).
 - Zapis w tabeli `agent_settings` (key, value JSON, updated_by); `cfg()` czyta przy każdym zapytaniu – baza wygrywa z .env, „Przywróć domyślne” kasuje zapisy. Endpoint `GET/POST /api/agent/admin-settings` tylko w panelu (`panelWho.admin`); w CRM-ach brak (404).

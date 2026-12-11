@@ -64,11 +64,31 @@ module.exports = function calc({ app, db, auth, wrap, HttpError, now, getCore })
     if (!(req.hub && req.kris === 'panel')) need(req);
     const CP = require('./public/js/calcparse.js');
     const text = String(req.body?.text || '').slice(0, 3000);
-    if (!text.trim()) throw new HttpError(400, 'text: podaj kartony, np. „32/4 ebsk bez nadruku”');
+    const codes = (Array.isArray(req.body?.codes) ? req.body.codes : []).map((c) => String(c).trim()).filter(Boolean).slice(0, 50);
+    if (!text.trim() && !codes.length) throw new HttpError(400, 'text: podaj kartony, np. „32/4 ebsk bez nadruku”, albo codes: nazwy pozycji (np. pudełka z tektury falistej)');
     const rows = db.prepare('SELECT * FROM calc_rows ORDER BY position, id').all().map(shape);
     const byId = new Map(rows.map((r) => [r.id, r]));
     const g = global(); const f = 10 ** (g.rounding || 2); const rnd = (v) => Math.round(v * f + 1e-9) / f;
-    const P = CP.parse(text, rows, []);
+    const P = CP.parse(text || ' ', rows, []);
+    // pozycje podane nazwą (pudełka, torty, hamburgery z tektury falistej albo dokładny kod kartonu)
+    const fold = (x) => String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/[^a-z0-9/]+/g, ' ').trim();
+    for (const c of codes) {
+      const fc = fold(c); const toks = fc.split(' ').filter(Boolean);
+      const exact = rows.filter((r) => fold(r.code) === fc);
+      const hit = exact.length ? exact : rows.filter((r) => { const rc = fold(r.code); return toks.every((t) => rc.includes(t)); });
+      if (hit.length === 1 || (hit.length > 1 && hit.length <= 20 && exact.length)) hit.forEach((r) => { if (!P.items.includes(r.id)) P.items.push(r.id); });
+      else if (hit.length > 1) P.ambiguous.push({ label: `${c} – pasuje kilka pozycji, wybierz`, ids: hit.slice(0, 30).map((r) => r.id) });
+      else P.unknown.push(`${c} – brak w kalkulatorze`);
+    }
+    // kody łatwe do pomylenia w dyktowaniu (EBSK ↔ ESSK, EBSŚ ↔ ESSŚ): ten sam rozmiar, różnica jednej litery
+    const parts = (code) => { const m = String(code).toUpperCase().match(/^(\d{2,3})\s*([A-ZŚ]{3,5})\s*\/?\s*([\d,.]+)?/u); return m ? { size: m[1], let: m[2], h: m[3] || '' } : null; };
+    const near = (a, b) => a.length === b.length && [...a].filter((ch, i) => ch !== b[i]).length === 1;
+    const confusable = [];
+    for (const id of P.items) {
+      const a = parts(byId.get(id).code); if (!a) continue;
+      const alt = rows.filter((r) => r.id !== id && !P.items.includes(r.id)).filter((r) => { const b = parts(r.code); return b && b.size === a.size && b.h === a.h && near(a.let, b.let); }).map((r) => r.code);
+      if (alt.length) confusable.push({ wybrany: byId.get(id).code, podobne: alt.slice(0, 5) });
+    }
     const variant = P.variant ?? 0;
     const VN = ['bez nadruku', 'nadruk 1 kolor', 'nadruk 2 kolory'];
     const items = P.items.map((id) => {
@@ -87,6 +107,7 @@ module.exports = function calc({ app, db, auth, wrap, HttpError, now, getCore })
       rounding: `${g.rounding} miejsca po przecinku`, transport_wspolny: g.transport,
       overrides: P.overrides.map((o) => ({ pole: FIELDS[o.field] || o.field, wartosc: o.value, zakres: o.scope })),
       items, ambiguous: P.ambiguous.map((a) => ({ label: a.label, options: a.ids.map((i) => byId.get(i)?.code).filter(Boolean) })), unknown: P.unknown, notes: P.notes,
+      ...(confusable.length ? { podobne_kody: confusable, uwaga: 'Kody różniące się jedną literą (np. EBSK i ESSK) łatwo pomylić przy dyktowaniu – jeśli polecenie było mówione i nie masz pewności, zapytaj, który kod.' } : {}),
     });
   }));
   /** Zmiana pól wielu pozycji naraz: { ids: [...], set: { mat: 0.95, tr: null, ... } } */

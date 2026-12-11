@@ -72,6 +72,40 @@ module.exports = function lita({ app, db, auth, wrap, HttpError, now, getCore })
   };
 
   app.get('/api/lita', auth, wrap((req, res) => { need(req); res.json({ groups: load(), fx: fx() }); }));
+  /**
+   * Wycena tacek (tektura lita) dla asystenta Kris – te same formuły co kalkulator lita, na 1000 szt.
+   *   { query: "T 10/16", overrides?: { mat, gsm, w, u, palQty, karton, etykieta, prac, priceEur }, margin_pct?, margin_zl?, rate? }
+   * Nic nie zapisuje.
+   */
+  app.post('/api/lita/quote', auth, wrap((req, res) => {
+    if (!(req.hub && req.kris === 'panel')) need(req);
+    const b = req.body || {};
+    const q = String(b.query || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const ov = b.overrides && typeof b.overrides === 'object' ? b.overrides : {};
+    const f = fx(); const rate = Number(b.rate) > 0 && Number(b.rate) < 100 ? Number(b.rate) : f.rate;
+    const n = (v) => (v === null || v === undefined || v === '' ? 0 : Number(v) || 0);
+    const r2 = (v) => (v === null ? null : Math.round(v * 100) / 100);
+    const out = [];
+    for (const g of load()) {
+      for (const r0 of g.rows) {
+        const hay = `${g.name} ${g.title} ${r0.name}`.toLowerCase().replace(/\s+/g, ' ');
+        if (q && !q.split(' ').every((t) => hay.includes(t))) continue;
+        const r = { ...r0 }; for (const k of ['mat', 'gsm', 'w', 'u', 'palQty', 'karton', 'etykieta', 'prac', 'priceEur']) if (ov[k] !== undefined && ov[k] !== null && ov[k] !== '' && Number.isFinite(Number(ov[k]))) r[k] = Number(ov[k]);
+        const mat = n(r.u) > 0 ? (n(r.w) * n(r.gsm) * n(r.mat)) / n(r.u) : 0;
+        const tr = n(r.palQty) > 0 && n(g.pallets) > 0 ? ((n(g.truckEur) * rate) / n(g.pallets) / n(r.palQty)) * 1000 : 0;
+        const sum = mat + tr + n(r.karton) + n(r.etykieta) + n(r.prac);
+        let priceEur = r.priceEur === null || r.priceEur === undefined || r.priceEur === '' ? null : Number(r.priceEur); let from = 'cena € z kalkulatora';
+        if (Number(b.margin_pct) > 0 && Number(b.margin_pct) < 100) { priceEur = sum / (1 - Number(b.margin_pct) / 100) / rate; from = `z marży ${b.margin_pct}%`; }
+        else if (Number(b.margin_zl) > 0) { priceEur = (sum + Number(b.margin_zl)) / rate; from = `z marży ${b.margin_zl} zł/1000 szt.`; }
+        const pln = priceEur === null ? null : priceEur * rate; const m = pln === null ? null : pln - sum;
+        out.push({ group: g.name, group_title: g.title, product: r.name, per: '1000 szt.', koszt_surowca_zl: r2(mat), transport_zl: r2(tr), karton_zl: n(r.karton), etykieta_zl: n(r.etykieta), pracownik_zl: n(r.prac),
+          suma_kosztow_zl: r2(sum), cena_eur: priceEur === null ? null : Math.round(priceEur * 10000) / 10000, cena_zl: r2(pln), cena_z: from, marza_zl: r2(m), marza_proc: pln ? Math.round((m / pln) * 1000) / 10 : null,
+          wartosci: { format_m2: r.w, uzytki: r.u, gsm: r.gsm, surowiec_zl_kg: r.mat, szt_na_palecie: r.palQty, auto_eur: g.truckEur, palet_w_aucie: g.pallets } });
+      }
+    }
+    if (!out.length) throw new HttpError(404, `Brak w kalkulatorze lita: „${b.query || ''}”. Produkty: ${load().flatMap((g) => g.rows.map((r) => r.name)).slice(0, 60).join(', ')}`);
+    res.json({ kurs_eur: rate, kurs_zrodlo: Number(b.rate) > 0 ? 'podany' : f.source, formula: 'na 1000 szt.: surowiec = Format × GSM × Surowiec / Użytki; transport = auto € × kurs / palet w aucie / szt. na palecie × 1000; suma = surowiec + transport + karton + etykieta + pracownik; cena zł = cena € × kurs; marża = cena zł − suma', items: out.slice(0, 40), more: out.length > 40 ? out.length - 40 : 0 });
+  }));
   app.put('/api/lita/fx', auth, wrap(async (req, res) => {
     need(req);
     const m = req.body?.manual;
