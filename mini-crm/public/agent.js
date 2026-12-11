@@ -622,6 +622,23 @@
      Dotknięcie 🎤 albo „Anuluj” przerywa (tekst zostaje w polu), „Wyślij teraz” wysyła od razu. */
   const SILENCE_MS = 5000;
   let rec = null; let vs = null;
+  /* iPhone/iPad: aplikacja z ekranu głównego pyta o mikrofon przy każdym nowym starcie rozpoznawania mowy.
+     Dlatego: jeden strumień mikrofonu trzymany przez całą rozmowę głosową (i 3 min po niej) – Safari nie pyta
+     ponownie, dopóki strumień działa; w tle (aplikacja schowana) strumień jest zwalniany. */
+  const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let hold = null; let holdT = 0;
+  async function micHold() {
+    clearTimeout(holdT);
+    if (!IOS || !navigator.mediaDevices?.getUserMedia) return;
+    if (hold && hold.getAudioTracks().some((t) => t.readyState === 'live')) return;
+    try { hold = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { hold = null; }
+  }
+  function micRelease(now) {
+    clearTimeout(holdT);
+    const go = () => { if (vs) return; hold?.getTracks().forEach((t) => t.stop()); hold = null; };
+    if (now) go(); else holdT = setTimeout(go, 3 * 60e3);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') micRelease(true); });
   const SR = () => window.SpeechRecognition || window.webkitSpeechRecognition;
   function vbar() {
     const bar = $('#agVbar'); if (!bar) return;
@@ -659,10 +676,11 @@
     r.start();
     return r;
   }
-  function startVoice() {
+  async function startVoice() {
     if (!SR()) { flash('Ta przeglądarka nie obsługuje dyktowania – użyj Chrome albo Safari'); return; }
     unlockSpeech();
     shush();
+    await micHold();
     const v = $('#agIn').value.trim();
     vs = { base: v ? `${v} ` : '', acc: '', cur: '', alts: [], heard: false, t0: Date.now(), last: 0, starts: 1 };
     try { rec = listen(); } catch (e) { vs = null; flash(`Mikrofon: ${e.message}`); return; }
@@ -681,6 +699,7 @@
     if (!vs) return;
     const v = vs; vs = null; clearInterval(v.iv);
     const r = rec; rec = null; try { r?.abort(); } catch { /* już zakończone */ }
+    micRelease(false);
     vbar();
     const text = $('#agIn').value.trim();
     v.alts.push(...(v.salts || []));
