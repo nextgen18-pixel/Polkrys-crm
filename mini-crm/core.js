@@ -121,7 +121,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
   for (const [n, d] of [['stage', "TEXT NOT NULL DEFAULT 'client'"], ['group_key', "TEXT NOT NULL DEFAULT ''"], ['bok_id', 'INTEGER'],
     ['city', "TEXT NOT NULL DEFAULT ''"], ['voivodeship', "TEXT NOT NULL DEFAULT ''"], ['country', "TEXT NOT NULL DEFAULT 'PL'"],
     ['postal', "TEXT NOT NULL DEFAULT ''"], ['website', "TEXT NOT NULL DEFAULT ''"], ['contacts', "TEXT NOT NULL DEFAULT '[]'"],
-    ['custom', "TEXT NOT NULL DEFAULT '{}'"], ['phone_cc', "TEXT NOT NULL DEFAULT '+48'"], ['category', "TEXT NOT NULL DEFAULT ''"]]) addCol('clients', n, d);
+    ['custom', "TEXT NOT NULL DEFAULT '{}'"], ['phone_cc', "TEXT NOT NULL DEFAULT '+48'"], ['category', "TEXT NOT NULL DEFAULT ''"], ['nip', "TEXT NOT NULL DEFAULT ''"]]) addCol('clients', n, d);
   const taskCols = (t) => {
     addCol(t, 'due_at', 'INTEGER'); addCol(t, 'remind_before', 'INTEGER'); addCol(t, 'notified_remind', 'INTEGER NOT NULL DEFAULT 0');
     addCol(t, 'notified_overdue', 'INTEGER NOT NULL DEFAULT 0'); addCol(t, 'done_at', 'INTEGER');
@@ -688,7 +688,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
       return {
         id: c.id, name: c.name, stage: c.stage, group: c.group_key, category: c.category || '', ownerId: c.owner_id, bokId: c.bok_id,
         company: c.company, city: c.city, voivodeship: c.voivodeship, country: c.country, postal: c.postal,
-        phone: c.phone, phoneCc: c.phone_cc, email: c.email, website: c.website, address: c.address, status: c.status,
+        phone: c.phone, phoneCc: c.phone_cc, email: c.email, website: c.website, address: c.address, status: c.status, nip: c.nip || '',
         custom: filterCustom(u, c.custom), createdAt: c.created_at, updatedAt: c.updated_at,
         tasksTotal: c.tasks_total, tasksDone: c.tasks_done,
         overdue: c.od_tasks + c.od_rems + c.od_list, meetNoNote: c.od_meet, remNoAction: c.od_rems, openComplaints: c.open_compl, overdueComplaints: c.od_compl, nextComplaintDue: c.next_compl || null,
@@ -703,7 +703,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
     res.json(clientRows(req.user));
   });
 
-  const CLIENT_TEXT = { name: 200, company: 200, city: 100, voivodeship: 60, country: 4, postal: 20, phone: 40, phone_cc: 8, email: 200, website: 300, address: 300, status: 60 };
+  const CLIENT_TEXT = { name: 200, company: 200, city: 100, voivodeship: 60, country: 4, postal: 20, phone: 40, phone_cc: 8, email: 200, website: 300, address: 300, status: 60, nip: 20 };
   function writeClientFields(u, id, b, isNew) {
     const sets = []; const vals = [];
     const map = { phoneCc: 'phone_cc' };

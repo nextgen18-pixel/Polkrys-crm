@@ -151,6 +151,7 @@ async function renderRoutes(v, sec) {
     <div class="rt-map-wrap glass">
       <div class="rt-map-bar">
         <input type="search" data-rtf="q" placeholder="Szukaj klienta na mapie…" value="${esc(S.rt.flt.q)}">
+        ${typeof placesBarHtml === 'function' ? placesBarHtml() : ''}
         <label class="chip-sel ${S.rt.flt.owner ? 'on' : ''}"><span>Opiekun</span><select data-rtf="owner">${userOpts(S.rt.flt.owner, () => true, 'wszyscy')}</select></label>
         <label class="chip-sel ${S.rt.flt.stage ? 'on' : ''}" title="Pokaż tylko klientów, z którymi nie było kontaktu od 45 dni"><span>Kontakt</span><select data-rtf="stage">${[['', 'dowolny'], ['cold', 'brak 45+ dni']].map(([k, n]) => `<option value="${k}" ${S.rt.flt.stage === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <label class="chip-sel ${S.rt.flt.group ? 'on' : ''}"><span>Grupa</span><select data-rtf="group"><option value="">wszystkie</option>${S.cfg.groups.map((g) => `<option value="${esc(g.key)}" ${S.rt.flt.group === g.key ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
@@ -165,6 +166,7 @@ async function renderRoutes(v, sec) {
   initMap();
   drawSide();
   drawMap(true);
+  if (S.rt.places?.length) drawPlaces();
   startGeoPoll();
 }
 function leaveRoutes() {

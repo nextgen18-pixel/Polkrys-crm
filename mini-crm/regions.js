@@ -106,5 +106,5 @@ module.exports = function regions({ app, db, auth, wrap, HttpError, now, getCore
     const byTo = {}; change.forEach((x) => { byTo[x.to] = (byTo[x.to] || 0) + 1; });
     res.json({ applied: !!b.apply, total: rows.length, change: change.slice(0, 500), changeCount: change.length, byTo, same: same.length, unknown: unknown.slice(0, 300), unknownCount: unknown.length, noOwner: noOwner.length });
   }));
-  return { ownerForData, regionFor, configured: () => getCfg().regions.some((r) => r.ownerId) };
+  return { ownerForData, regionFor, locate, configured: () => getCfg().regions.some((r) => r.ownerId) };
 };
