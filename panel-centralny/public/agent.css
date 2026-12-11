@@ -142,40 +142,42 @@
 .ag-ft .ag-mic small{font-size:17px;font-weight:700}
 .ag-ft .ag-ib .ag-i,.ag-ft .ag-btn .ag-i{width:24px;height:24px}
 .ag-ft #agSend{grid-area:send;background:var(--bg,#fff);color:var(--accTx,var(--acc,#002776));border:1px solid var(--line,#e1e5ec)}
+/* ten sam duży, wygodny wygląd na komputerze i na telefonie */
+.ag{font-size:16px}
+.ag-i{width:24px;height:24px}
+.ag-hd{padding:8px 4px 8px 8px;padding-top:calc(8px + env(safe-area-inset-top))}
+.ag-hd .ag-ib{min-width:46px;min-height:46px}
+.ag-hd b{font-size:17px}
+.ag-av{width:40px;height:40px;font-size:18px}
+.ag-list{inset:67px 0 0}
+.ag-list button.ag-c{padding:15px 12px;font-size:16px}
+.ag-body{padding:16px 14px 8px}
+.ag-a,.ag-u{font-size:16px;line-height:1.55}
+.ag-act h5{font-size:16px}.ag-act pre{font-size:15px}
+.ag-btns .ag-btn{flex:1;min-height:54px;font-size:17px}.ag-btn .ag-i{width:20px;height:20px}
+.ag-file{padding:10px}.ag-file .ag-btn{min-height:46px;font-size:15px}
+.ag-say{font-size:15px;padding:10px 14px}.ag-say .ag-i{width:20px;height:20px}
+.ag-sug button{padding:14px;font-size:15.5px}
+.ag-hello{font-size:15px}.ag-hello h3{font-size:22px}
+.ag-vo{padding:12px 10px 12px 14px}.ag-vo b{font-size:16px}.ag-vo .ag-btn{min-height:44px;font-size:14px}
+.ag-row input,.ag-set select{font-size:16px;padding:12px}.ag-row .ag-btn{min-height:48px}
+/* stopka: pole na całą szerokość, pod nim Plik · duże „Mów” · Wyślij */
+.ag-ft{display:grid;grid-template-columns:66px 66px 1fr 76px;grid-template-areas:"in in in in" "att cam mic send";gap:8px;padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
+.ag-ft textarea{grid-area:in;font-size:16px;min-height:48px}
+.ag-ft .ag-ib,.ag-ft .ag-btn{height:64px;width:auto;flex-direction:column;gap:3px;border-radius:14px}
+.ag-ft .ag-ib small,.ag-ft .ag-btn small{display:block;font:600 12.5px/1 Inter,system-ui,sans-serif}
+.ag-ft .ag-cam-b{grid-area:cam;border:1px solid var(--line,#e1e5ec);background:var(--page,#f2f5fa);color:var(--ink,#1f2537)}
+.ag-ft .ag-att-b{grid-area:att;border:1px solid var(--line,#e1e5ec);background:var(--page,#f2f5fa);color:var(--ink,#1f2537)}
+.ag-ft .ag-mic{grid-area:mic;flex-direction:row;gap:10px;background:var(--acc,#002776);color:var(--accT,#fff);box-shadow:0 6px 18px rgba(0,20,60,.22)}
+.ag-ft .ag-ib .ag-i,.ag-ft .ag-btn .ag-i{width:26px;height:26px}
+.ag-ft .ag-mic .ag-i{width:28px;height:28px}
+.ag-ft .ag-mic small{font-size:19px;font-weight:700}
+.ag-ft #agSend{grid-area:send;background:var(--bg,#fff);color:var(--accTx,var(--acc,#002776));border:1px solid var(--line,#e1e5ec)}
+.ag-vbar,.ag-sbar{padding:12px}.ag-vbar b,.ag-sbar b{font-size:18px}.ag-vbar .ag-btn,.ag-sbar .ag-btn{min-height:54px;font-size:16px;padding:0 16px}
+.ag-chipf{font-size:14px;padding:6px}.ag-chipf i{padding:4px 6px}
 @media (max-width:640px),(pointer:coarse){
-  .ag{width:100vw;font-size:16px}
-  .ag-i{width:24px;height:24px}
-  .ag-hd{padding:8px 4px 8px 8px;padding-top:calc(8px + env(safe-area-inset-top))}
-  .ag-hd .ag-ib{min-width:46px;min-height:46px}
+  .ag{width:100vw}
   .ag-hd [data-ag=wide],.ag-hd [data-ag=settings]{display:none}
-  .ag-hd b{font-size:17px}
-  .ag-av{width:40px;height:40px;font-size:18px}
-  .ag-list{inset:67px 0 0}
-  .ag-list button.ag-c{padding:15px 12px;font-size:16px}
-  .ag-body{padding:16px 14px 8px}
-  .ag-a,.ag-u{font-size:16px;line-height:1.55}
-  .ag-act h5{font-size:16px}.ag-act pre{font-size:15px}
-  .ag-btns .ag-btn{flex:1;min-height:54px;font-size:17px}.ag-btn .ag-i{width:20px;height:20px}
-  .ag-file{padding:10px}.ag-file .ag-btn{min-height:46px;font-size:15px}
-  .ag-say{font-size:15px;padding:10px 14px}.ag-say .ag-i{width:20px;height:20px}
-  .ag-sug button{padding:14px;font-size:15.5px}
-  .ag-hello{font-size:15px}.ag-hello h3{font-size:22px}
-  .ag-vo{padding:12px 10px 12px 14px}.ag-vo b{font-size:16px}.ag-vo .ag-btn{min-height:44px;font-size:14px}
-  .ag-row input,.ag-set select{font-size:16px;padding:12px}.ag-row .ag-btn{min-height:48px}
-  /* stopka: pole na całą szerokość, pod nim Plik · duże „Mów” · Wyślij */
-  .ag-ft{display:grid;grid-template-columns:66px 66px 1fr 76px;grid-template-areas:"in in in in" "att cam mic send";gap:8px;padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
-  .ag-ft textarea{grid-area:in;font-size:16px;min-height:48px}
-  .ag-ft .ag-ib,.ag-ft .ag-btn{height:64px;width:auto;flex-direction:column;gap:3px;border-radius:14px}
-  .ag-ft .ag-ib small,.ag-ft .ag-btn small{display:block;font:600 12.5px/1 Inter,system-ui,sans-serif}
-  .ag-ft .ag-cam-b{grid-area:cam;border:1px solid var(--line,#e1e5ec);background:var(--page,#f2f5fa);color:var(--ink,#1f2537)}
-  .ag-ft .ag-att-b{grid-area:att;border:1px solid var(--line,#e1e5ec);background:var(--page,#f2f5fa);color:var(--ink,#1f2537)}
-  .ag-ft .ag-mic{grid-area:mic;flex-direction:row;gap:10px;background:var(--acc,#002776);color:var(--accT,#fff);box-shadow:0 6px 18px rgba(0,20,60,.22)}
-  .ag-ft .ag-ib .ag-i,.ag-ft .ag-btn .ag-i{width:26px;height:26px}
-  .ag-ft .ag-mic .ag-i{width:28px;height:28px}
-  .ag-ft .ag-mic small{font-size:19px;font-weight:700}
-  .ag-ft #agSend{grid-area:send;background:var(--bg,#fff);color:var(--accTx,var(--acc,#002776));border:1px solid var(--line,#e1e5ec)}
-  .ag-vbar,.ag-sbar{padding:12px}.ag-vbar b,.ag-sbar b{font-size:18px}.ag-vbar .ag-btn,.ag-sbar .ag-btn{min-height:54px;font-size:16px;padding:0 16px}
-  .ag-chipf{font-size:14px;padding:6px}.ag-chipf i{padding:4px 6px}
   .ag-fab{padding:7px;border-radius:16px;bottom:calc(76px + env(safe-area-inset-bottom))}.ag-fab .ag-lbl{display:none}
   .ag-fab .ag-mono{width:48px;height:48px;font-size:21px;border-radius:12px}
 }
