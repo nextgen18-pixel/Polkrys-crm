@@ -177,6 +177,16 @@
 .ag-jb{display:flex;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end}.ag-jb .ag-btn{height:34px;padding:0 10px;font-size:12.5px}
 .ag-presets{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 6px}.ag-presets small{color:var(--mut,#6b7385);width:100%}.ag-presets .ag-btn{height:34px;padding:0 10px;font-size:12.5px}
 @media (max-width:640px){.ag-job{flex-direction:column}.ag-jb{justify-content:flex-start}.ag-jb .ag-btn{height:44px}}
+/* przycisk: okrągła miniaturka z pierwszą literą imienia, iskierka i podpis z imieniem nadanym przez użytkownika */
+.ag-fab,.ag-fab:hover{flex-direction:column;align-items:center;gap:4px;padding:0;background:none;border:0;box-shadow:none;border-radius:0;filter:none;color:var(--accT,#fff);right:18px}
+.ag-fab .ag-mono,.ag-fab:hover .ag-mono{width:56px;height:56px;border-radius:50%;font-size:24px;background:var(--acc,#002776);border:2px solid rgba(255,255,255,.9);box-shadow:0 8px 22px rgba(0,20,60,.32);transition:transform .15s}
+.ag-fab:hover .ag-mono{transform:scale(1.06)}
+.ag-fab .ag-fabav{position:relative;display:block}
+.ag-fab .ag-spark{position:absolute;top:-5px;right:-7px;width:22px;height:22px;fill:#f6b915;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
+.ag-fab .ag-dot{top:-2px;right:auto;left:-2px}
+.ag-fab .ag-lbl,.ag-fab:hover .ag-lbl{display:block;max-width:110px;padding:3px 10px;border-radius:999px;background:var(--acc,#002776);color:var(--accT,#fff);font:600 12px/1.2 Inter,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 12px rgba(0,20,60,.22);text-align:center}
+.ag-fab .ag-lbl small{display:none}
+@media (max-width:720px){.ag-fab .ag-mono{width:54px;height:54px;font-size:23px}}
 @media print{.ag,.ag-fab{display:none!important}}
 
 /* w CRM-ach (klasa ag-crm): kolory i odcienie z motywu CRM (Polkrys – granat, RTM – zieleń; jasny i ciemny) */

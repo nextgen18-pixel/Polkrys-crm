@@ -179,6 +179,9 @@ Wiele punktów (14, 15, 16, 18, 19) realizuje mechanizm zadań cyklicznych + pol
 - Sam link bez polecenia → Kris mówi, co to za firma, i proponuje dodanie jako potencjalnego klienta.
 - Frontend: wiadomość wysłana, gdy Kris jeszcze odpowiada, czeka w kolejce („wyślę po odpowiedzi”) i wysyła się sama; przycisk Wyślij nie jest blokowany.
 
+## Przycisk Krisa (panel v1.30, RTM v1.32)
+- Okrągła miniaturka z pierwszą literą imienia (`.ag-fabav` > `.ag-mono`), żółta iskierka `.ag-spark`, pod spodem podpis z imieniem (`#agFabLbl`, zmienia `rename()` po zapisaniu imienia w ustawieniach). Wzór od klienta (atrapa „Kris” z innego konta w Polkrysie – przy scalaniu Polkrysu usuń atrapę, zostaw ten przycisk).
+
 ## Wybór modelu Sonnet/Opus (panel v1.27, Polkrys v7.13, RTM v1.30)
 - `pickTier()` w agent.js: `opts.tier` (zadania cykliczne i raport tygodniowy = 'strong'), pref `precise` („Dokładniej”, kolumna `agent_prefs.precise`), rozmowa oznaczona `agent_conv.tier='strong'`, załączniki, tekst > 400 znaków albo `HARD_RE` → AGENT_MODEL; reszta → AGENT_MODEL_FAST. Od v1.28 zwykłe oferty idą na szybszy model (decyzja klienta); Opus tylko przy wyliczeniach, rabatach, marży, negocjacjach i doborze produktów („zaproponuj”, „dobierz”, „co mu zaoferować”).
 - Eskalacja: po `MAX_FAST_STEPS` (4) krokach na szybszym modelu przejście na AGENT_MODEL i zapis `tier='strong'` (rozmowa zostaje na Opusie).

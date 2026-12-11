@@ -102,7 +102,7 @@
     if ($('#ag')) return;
     document.head.insertAdjacentHTML('beforeend', '<meta name="ag" content="1">');
     document.body.insertAdjacentHTML('beforeend', `
-<button class="ag-fab" id="agFab" title="${esc(st.status?.name || 'Asystent AI')} (Ctrl+${HOTKEY.toUpperCase()})"><i class="ag-mono" id="agFabMono">${esc(mono())}</i><i class="ag-dot" id="agDot" hidden></i><span class="ag-lbl"><b id="agFabLbl">${esc(st.status?.name || 'Asystent')}</b><small>Asystent AI</small></span></button>
+<button class="ag-fab" id="agFab" title="${esc(st.status?.name || 'Asystent AI')} (Ctrl+${HOTKEY.toUpperCase()})"><span class="ag-fabav"><i class="ag-mono" id="agFabMono">${esc(mono())}</i><svg class="ag-spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5c.5 4.9 2.6 7 7.5 7.5v1c-4.9.5-7 2.6-7.5 7.5h-1c-.5-4.9-2.6-7-7.5-7.5V9c4.9-.5 7-2.6 7.5-7.5z"/></svg><i class="ag-dot" id="agDot" hidden></i></span><span class="ag-lbl"><b id="agFabLbl">${esc(st.status?.name || 'Asystent')}</b><small>Asystent AI</small></span></button>
 <aside class="ag" id="ag" aria-label="Asystent AI">
   <div class="ag-hd">
     <button class="ag-ib" data-ag="list" title="Rozmowy i menu">${ic('menu')}</button>
