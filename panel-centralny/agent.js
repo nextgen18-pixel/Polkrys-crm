@@ -394,6 +394,7 @@ Zasady:
   /* ---------- nowi potencjalni klienci (KRS, CEIDG, przetargi, Google Maps) – leads.js ---------- */
   const LEADS = require('./leads')({ db, now, str, HttpError, fmt, getStore, setStore, getSnap });
   Object.assign(READ, LEADS.READ);
+  require('./mcp')({ app, LEADS }); // konektor dla Claude (claude.ai) – tylko wyszukiwanie KRS/CEIDG/przetargów
 
   /* ---------- poziom podstawowy (okno Krisa w CRM): tylko to, co dana osoba widzi w swoim CRM-ie ---------- */
   const asUser = (who) => ({ headers: { 'X-Kris-As': String(who.uid) } });

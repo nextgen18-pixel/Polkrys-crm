@@ -108,6 +108,29 @@ Hasła, sesje i tokeny w CRM-ach są dla asystenta niedostępne, a zapis do baz 
 5. W panelu kliknij „✨ Asystent” (prawy dolny róg) albo Ctrl+K. Na telefonie działa mikrofon 🎤.
    Historia rozmów: ☰ w oknie asystenta. Dziennik wykonanych akcji: ☰ → „Dziennik wykonanych akcji”.
 
+KONEKTOR DLA CLAUDE – KRS, CEIDG, PRZETARGI (od panelu v1.40)
+------------------------------------------------------------
+Zwykły Claude (claude.ai, aplikacja Claude na telefonie i komputerze, plan Team) może szukać nowych firm
+w KRS i CEIDG oraz przetargów – bez asystenta Kris. Liczy się wtedy do limitów kont Claude, nie do kredytów API.
+Konektor tylko szuka: nic nie zapisuje w CRM-ach. Token CEIDG zostaje na serwerze.
+Adres: https://panel.polkrys-crm.pl/mcp
+
+1. Na serwerze wygeneruj klucz konektora:      openssl rand -hex 32
+2. nano /opt/panel-centralny/.env   → dopisz:  MCP_TOKEN=<wygenerowany klucz>
+   cd /opt/panel-centralny && docker compose up -d --force-recreate
+   docker logs --tail 20 panel-centralny   → „Konektor Claude (MCP) włączony”
+3. claude.ai (Właściciel planu Team): Ustawienia organizacji → Konektory → Dodaj → Niestandardowy → Web
+   (Organization settings → Connectors → Add → Custom → Web)
+   - URL: https://panel.polkrys-crm.pl/mcp
+   - Sposób logowania: klucz API (API key), wysyłany jako nagłówek Authorization z przedrostkiem Bearer,
+     albo w „Request headers”:  Authorization = Bearer <klucz>
+4. Każda osoba: Dostosuj → Konektory → „Polkrys…” → Połącz; w czacie „+” → Konektory → włącz.
+5. Pytaj np.: „nowe pizzerie w warmińsko-mazurskim z ostatnich 2 tygodni”, „przetargi na kartony do pizzy”.
+
+Bezpieczeństwo: bez klucza serwer odpowiada 401; limit 60 wyszukiwań na 10 minut; każde wyszukiwanie w logu
+panelu („[mcp] …”). Wyłączenie: usuń MCP_TOKEN z .env i uruchom panel ponownie. Klucz zmieniasz tak samo
+(nowy w .env i w claude.ai – konektor usuń i dodaj ponownie, bo ustawień logowania nie da się edytować).
+
 KRIS W OKNIE CZATU POLKRYS CRM I RTM CRM (od panelu v1.18, Polkrys v7.06, RTM v1.23)
 -------------------------------------------------------------------------------------
 Ten sam asystent co w panelu ma przycisk „✨ Kris” w prawym dolnym rogu obu CRM-ów (Ctrl+J).

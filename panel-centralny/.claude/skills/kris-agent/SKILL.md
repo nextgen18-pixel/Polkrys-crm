@@ -212,3 +212,9 @@ Wiele punktów (14, 15, 16, 18, 19) realizuje mechanizm zadań cyklicznych + pol
 ## Oferty zawsze z szablonu CRM (panel v1.23)
 - `create_offer` działa w oknie Polkrys CRM (w imieniu tej osoby) i w Panelu centralnym (autor = konto panelu w Polkrys CRM, przez hub). W RTM nie ma modułu ofert.
 - `create_file` odrzuca pliki wyglądające na ofertę Polkrys (tytuł/nazwa „Oferta …” albo numer „OF/RRRR/”) – model ma użyć `create_offer`; numerów ofert nie wymyśla.
+
+## Konektor dla Claude – KRS, CEIDG, przetargi (panel v1.40)
+- Klient chciał szukać leadów zwykłym Claude (plan Team) bez kredytów API Krisa. `mcp.js` w panelu: serwer MCP pod `https://panel.polkrys-crm.pl/mcp` (Caddy przekazuje całą domenę), Streamable HTTP bez sesji, odpowiedzi JSON, GET/DELETE → 405.
+- Autoryzacja: `Authorization: Bearer <MCP_TOKEN>` (porównanie timingSafeEqual); w claude.ai Właściciel dodaje konektor (Organization settings → Connectors → Add → Custom → Web) z kluczem API / nagłówkiem. Bez MCP_TOKEN → 404.
+- Narzędzia: tylko odczyt – `find_new_companies`, `find_tenders` (te same funkcje co Kris, `LEADS.READ`). Bez google_places (płatne) i bez add_leads (zapis). Pole „w CRM” ujawnia, że firma jest klientem – to idzie do Claude (Anthropic), jak przy Krisie.
+- Sprawdzone oficjalnym klientem `@modelcontextprotocol/sdk` (initialize, tools/list, tools/call).
