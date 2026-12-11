@@ -184,6 +184,11 @@ Wiele punktów (14, 15, 16, 18, 19) realizuje mechanizm zadań cyklicznych + pol
 
 - Przesuwanie (`dragFab`, panel v1.31): myszką od razu, na telefonie po przytrzymaniu 0,4 s (touchmove preventDefault, żeby nie przewijać); pozycja w `localStorage.ag_fab_pos` (ułamek szerokości/wysokości, przycinana do ekranu); podwójne kliknięcie przywraca róg.
 
+## Ustawienia administratora (panel v1.35, Polkrys v7.17, RTM v1.34)
+- Administrator panelu (rola `admin`): okno Krisa → ☰ → „Ustawienia administratora”. Zmienia dla całej firmy: wybór modelu wł./wył., staranność (low/medium/high), limity na pytanie 1–30 (web_searches, web_fetches, social_searches, social_fetches).
+- Zapis w tabeli `agent_settings` (key, value JSON, updated_by); `cfg()` czyta przy każdym zapytaniu – baza wygrywa z .env, „Przywróć domyślne” kasuje zapisy. Endpoint `GET/POST /api/agent/admin-settings` tylko w panelu (`panelWho.admin`); w CRM-ach brak (404).
+- Zmiana limitów zmienia definicje narzędzi w trakcie rozmowy – to tylko odrzuca stare bloki myślenia (`drop_block`), nie powoduje błędu.
+
 ## Wybór modelu Sonnet/Opus (panel v1.27, Polkrys v7.13, RTM v1.30)
 - `pickTier()` w agent.js: `opts.tier` (zadania cykliczne i raport tygodniowy = 'strong'), pref `precise` („Dokładniej”, kolumna `agent_prefs.precise`), rozmowa oznaczona `agent_conv.tier='strong'`, załączniki, tekst > 400 znaków albo `HARD_RE` → AGENT_MODEL; reszta → AGENT_MODEL_FAST. Od v1.28 zwykłe oferty idą na szybszy model (decyzja klienta); Opus tylko przy wyliczeniach, rabatach, marży, negocjacjach i doborze produktów („zaproponuj”, „dobierz”, „co mu zaoferować”).
 - Od v1.33 szukanie (internet, social_search, przetargi, nowe firmy) na szybszym modelu – usunięte z `HARD_RE`; `social_search` używa MODEL_FAST z effort medium i rozbudowanym SOCIAL_SYSTEM (plan zapytań, pewność PEWNE/PRAWDOPODOBNE/DOMYSŁ, czego nie sprawdzono); zadania cykliczne bez wymuszonego tier.

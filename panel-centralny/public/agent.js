@@ -292,6 +292,7 @@
       const d = (ms) => new Date(ms).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
       wrap.innerHTML = `<button class="ag-c" data-ag="new">${ic('plus')}<span>Nowa rozmowa</span></button>
         <button class="ag-c" data-ag="settings">${ic('gear')}<span>Ustawienia: imię, głos, tryb jazdy, zadania, pamięć</span></button>
+        ${st.status?.adminSettings ? `<button class="ag-c" data-ag="admin">${ic('gear')}<span>Ustawienia administratora: model, limity wyszukiwań</span></button>` : ''}
         ${st.status?.canManage ? `<button class="ag-c" data-ag="access">${ic('users')}<span>Dostęp do asystenta (kto i jaki poziom)</span></button>` : ''}
         ${st.status?.log ? `<button class="ag-c" data-ag="log">${ic('book')}<span>Dziennik wykonanych akcji</span></button>` : ''}
         ${st.status?.email && st.status?.report && !st.status?.readOnly ? `<button class="ag-c" data-ag="report">${ic('chart')}<span>Raport tygodniowy teraz (e-mail)</span></button>` : ''}
@@ -320,6 +321,44 @@
         try { await api(`/api/kris/access/${sel.dataset.lvl}`, { method: 'PUT', body: JSON.stringify({ level: sel.value }) }); } catch (x) { alert(x.message); }
         sel.disabled = false;
       }));
+    } catch (e) { body().innerHTML = `<div class="ag-err">${esc(e.message)}</div>`; }
+  }
+
+  /** administrator panelu: ustawienia Krisa dla całej firmy (panel i oba CRM-y) */
+  async function showAdmin() {
+    $('.ag-list')?.remove(); st.view = 'admin'; setTitle('Ustawienia administratora');
+    body().innerHTML = '<div class="ag-think"><i></i><i></i><i></i></div>';
+    try {
+      const j = await api('/api/agent/admin-settings');
+      const mn = (m) => esc(String(m).replace(/^claude-/, '').replace(/-(\d+)-(\d+)$/, ' $1.$2').replace(/^./, (c) => c.toUpperCase()));
+      const num = (k, label, hint) => `<label class="ag-adm"><span><b>${label}</b><small>${hint} Domyślnie ${j.def[k]}.</small></span><input type="number" min="1" max="30" step="1" data-k="${k}" value="${j[k]}" inputmode="numeric"></label>`;
+      body().innerHTML = `<div class="ag-set"><div class="ag-hello" style="padding-bottom:4px">Te ustawienia działają dla wszystkich: w panelu i w obu CRM-ach. Zmiana obowiązuje od następnego pytania.</div>
+        <h4>Model AI</h4>
+        ${j.canRoute ? `<label class="ag-vo ${j.routing ? 'cur' : ''}"><input type="checkbox" data-k="routing" ${j.routing ? 'checked' : ''}><span><b>Automatyczny wybór modelu</b><small>Proste pytania, szukanie i czytanie: ${mn(j.modelFast)} (taniej, szybciej). Analizy, raporty, rabaty, pliki: ${mn(j.model)}. Wyłączone: zawsze ${mn(j.model)} – lepiej, ale ok. 2× drożej.</small></span></label>` : `<div class="ag-hello">Model: ${mn(j.model)} (w .env oba modele są takie same, więc automatyczny wybór jest niedostępny).</div>`}
+        <label class="ag-adm"><span><b>Staranność myślenia</b><small>Niska – szybciej i taniej, wysoka – dokładniej, ale wolniej i drożej. Domyślnie ${j.def.effort === 'low' ? 'niska' : j.def.effort === 'high' ? 'wysoka' : 'średnia'}.</small></span>
+          <select data-k="effort">${[['low', 'Niska'], ['medium', 'Średnia'], ['high', 'Wysoka']].map(([v, t]) => `<option value="${v}" ${j.effort === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <h4>Limity na jedno pytanie (1–30)</h4>
+        <div class="ag-hello" style="padding:0 0 4px">Każde wyszukiwanie to ok. 1 cent plus czytanie wyników przez AI. Wyższy limit – więcej wyników, ale droższe pytania.</div>
+        ${num('web_searches', 'Wyszukiwania w internecie', 'W zwykłej rozmowie.')}
+        ${num('web_fetches', 'Otwarcia stron', 'W zwykłej rozmowie.')}
+        ${num('social_searches', 'Wyszukiwania w mediach społecznościowych', 'Przy przeszukiwaniu Facebooka, Instagrama, LinkedIn itd.')}
+        ${num('social_fetches', 'Otwarcia profili i postów', 'Przy przeszukiwaniu mediów społecznościowych.')}
+        <div class="ag-row" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"><button class="ag-btn" id="agAdmSave">Zapisz</button><button class="ag-btn sec" id="agAdmReset">Przywróć domyślne (.env)</button></div></div>`;
+      const save = async (payload, msg) => {
+        try { await api('/api/agent/admin-settings', { method: 'POST', body: JSON.stringify(payload) }); st.status = await api('/api/agent/status'); flash(msg); showAdmin(); } catch (x) { flash(x.message); }
+      };
+      $('#agAdmSave').onclick = () => {
+        const p = {};
+        for (const el of body().querySelectorAll('[data-k]')) {
+          const k = el.dataset.k;
+          if (el.type === 'checkbox') p[k] = el.checked;
+          else if (el.type === 'number') { const n = Number(el.value); if (!Number.isInteger(n) || n < 1 || n > 30) { flash('Limity: liczba od 1 do 30'); el.focus(); return; } p[k] = n; }
+          else p[k] = el.value;
+        }
+        save(p, 'Zapisano ustawienia Krisa');
+      };
+      $('#agAdmReset').onclick = () => { if (confirm('Przywrócić wartości z pliku .env na serwerze?')) save({ reset: true }, 'Przywrócono ustawienia domyślne'); };
+      body().querySelector('[data-k="routing"]')?.addEventListener('change', (e) => e.target.closest('label').classList.toggle('cur', e.target.checked));
     } catch (e) { body().innerHTML = `<div class="ag-err">${esc(e.message)}</div>`; }
   }
 
@@ -647,6 +686,7 @@
     else if (a === 'list') showList();
     else if (a === 'log') showLog();
     else if (a === 'access') showAccess();
+    else if (a === 'admin') showAdmin();
     else if (a === 'settings') showSettings();
     else if (a === 'savename') saveName();
     else if (a === 'shush') shush();

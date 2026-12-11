@@ -7,7 +7,7 @@ description: Praca nad RTM CRM (CRM hurtowni RTM Opakowania; Node/Express + SQLi
 
 Wieloużytkownikowy CRM firmy **RTM Opakowania Sp. z o.o.** (hurtownia opakowań, Ośno 1B, 87-700 Aleksandrów Kujawski; firma powiązana z Polkrys). Powstał jako kopia **Polkrys CRM v6.83** – bez modułu ofert. Interfejs i komunikacja z użytkownikiem **po polsku**.
 
-**Stan na 11.12.2026:** wersja v1.33 (nowy przycisk Krisa, przesuwany; scalone: zmiany klienta z innego konta – `integrations.js` GUS/Google Places/SMS, `public/js/integr.js`, pliki przy zadaniach `list_files`, zdjęcia z aparatu, klikalny pulpit – z asystentem Kris z przełącznikiem „Dokładniej”: robi wszystko w CRM-ie po zatwierdzeniu, zadania cykliczne z pushem, z plikami – `kris.js`, `public/agent.js`, `public/agent.css`), cache `rtm-crm-v35` w `public/sw.js`. Kolejne wydanie: v1.34 / v36. `kris.js`, `hub.js`, `hub-agent.js` są identyczne w obu CRM-ach; `public/agent.js`/`agent.css` – kopia z panelu. Opis: skill `kris-agent` w panel-centralny.
+**Stan na 11.12.2026:** wersja v1.34 (ustawienia administratora Krisa w panelu – nowa kopia agent.js/agent.css; nowy przycisk Krisa, przesuwany; scalone: zmiany klienta z innego konta – `integrations.js` GUS/Google Places/SMS, `public/js/integr.js`, pliki przy zadaniach `list_files`, zdjęcia z aparatu, klikalny pulpit – z asystentem Kris z przełącznikiem „Dokładniej”: robi wszystko w CRM-ie po zatwierdzeniu, zadania cykliczne z pushem, z plikami – `kris.js`, `public/agent.js`, `public/agent.css`), cache `rtm-crm-v36` w `public/sw.js`. Kolejne wydanie: v1.35 / v37. `kris.js`, `hub.js`, `hub-agent.js` są identyczne w obu CRM-ach; `public/agent.js`/`agent.css` – kopia z panelu. Opis: skill `kris-agent` w panel-centralny.
 
 ## Czym różni się od Polkrys CRM
 

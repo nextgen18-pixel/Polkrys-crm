@@ -39,7 +39,8 @@ const { AsyncLocalStorage } = require('async_hooks');
 const MODEL = process.env.AGENT_MODEL || 'claude-opus-5-5';
 // Wybór modelu: proste pytania → szybszy i tańszy model, trudne → MODEL. AGENT_ROUTING=0 wyłącza (zawsze MODEL).
 const MODEL_FAST = process.env.AGENT_MODEL_FAST || 'claude-sonnet-5-5';
-const ROUTING = process.env.AGENT_ROUTING !== '0' && MODEL_FAST !== MODEL;
+// domyślne wartości z .env – administrator panelu może je zmienić w oknie Krisa (Ustawienia administratora), wtedy wygrywa zapis w bazie
+const ROUTING_ENV = process.env.AGENT_ROUTING !== '0';
 // pytania, które warto oddać mocniejszemu modelowi
 const HARD_RE = /analiz|porówn|zestawi|raport|zaproponuj|dobierz|co (mu|jej|im) (za)?oferować|strateg|planu|zaplanuj|podsumuj|podsumowan|prognoz|trend|wzrost|spad|dlaczego|wyjaśnij|uzasadnij|excel|tabel|wylicz|kalkul|policz|rabat|marż|cennik|negocj|reklamac|umow|pismo|przetłumacz|dokładn|przemyśl|szczegółow|krok po kroku/i;
 // szukanie i czytanie (internet, rejestry, media społecznościowe, przetargi, nowe firmy) robi szybszy model;
@@ -47,9 +48,13 @@ const HARD_RE = /analiz|porówn|zestawi|raport|zaproponuj|dobierz|co (mu|jej|im)
 const MAX_FAST_STEPS = 8;
 // limity wyszukiwań na jedno pytanie (koszt: ok. 1 cent za wyszukiwanie + czytanie wyników przez AI)
 const lim = (k, d) => { const n = parseInt(process.env[k], 10); return n >= 1 && n <= 30 ? n : d; };
-const WEB_SEARCHES = lim('AGENT_WEB_SEARCHES', 8); const WEB_FETCHES = lim('AGENT_WEB_FETCHES', 8);
-const SOCIAL_SEARCHES = lim('AGENT_SOCIAL_SEARCHES', 8); const SOCIAL_FETCHES = lim('AGENT_SOCIAL_FETCHES', 6);
-const EFFORT = ['low', 'medium', 'high', 'xhigh', 'max'].includes(process.env.AGENT_EFFORT) ? process.env.AGENT_EFFORT : 'medium';
+const EFFORTS = ['low', 'medium', 'high'];
+const SET_DEF = {
+  routing: ROUTING_ENV,
+  effort: EFFORTS.includes(process.env.AGENT_EFFORT) ? process.env.AGENT_EFFORT : 'medium',
+  web_searches: lim('AGENT_WEB_SEARCHES', 8), web_fetches: lim('AGENT_WEB_FETCHES', 8),
+  social_searches: lim('AGENT_SOCIAL_SEARCHES', 8), social_fetches: lim('AGENT_SOCIAL_FETCHES', 6),
+};
 const MAX_STEPS = 25;              // ile razy agent może sięgnąć po narzędzia w jednej odpowiedzi
 const MAX_RESULT = 60000;          // maks. znaków wyniku jednego narzędzia
 const MAX_CONV_BYTES = 1.5e6;      // dłuższa rozmowa → agent prosi o nową (historii się nie przycina)
@@ -68,7 +73,22 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
       status TEXT NOT NULL DEFAULT 'pending', result TEXT NOT NULL DEFAULT '', reported INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, done_at INTEGER);
     CREATE TABLE IF NOT EXISTS agent_log (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, prompt TEXT NOT NULL DEFAULT '', action TEXT NOT NULL, result TEXT NOT NULL DEFAULT '');
     CREATE TABLE IF NOT EXISTS agent_prefs (owner TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', voice TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS agent_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_by TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL);
   `);
+  /* ustawienia Krisa dla całej firmy (administrator panelu): wybór modelu, staranność, limity wyszukiwań */
+  const SET_KIND = { routing: 'bool', effort: 'effort', web_searches: 'n', web_fetches: 'n', social_searches: 'n', social_fetches: 'n' };
+  const setOk = (k, v) => (SET_KIND[k] === 'bool' ? typeof v === 'boolean' : SET_KIND[k] === 'effort' ? EFFORTS.includes(v) : Number.isInteger(v) && v >= 1 && v <= 30);
+  /** aktualne ustawienia: zapis administratora w bazie, inaczej wartość z .env */
+  function cfg() {
+    const o = { ...SET_DEF };
+    for (const r of db.prepare('SELECT key, value FROM agent_settings').all()) {
+      if (!SET_KIND[r.key]) continue;
+      let v; try { v = JSON.parse(r.value); } catch { continue; }
+      if (setOk(r.key, v)) o[r.key] = v;
+    }
+    o.canRoute = MODEL_FAST !== MODEL; o.routing = o.routing && o.canRoute;
+    return o;
+  }
   /* własne imię i głos asystenta – osobno dla każdego użytkownika (panel:id, pk:id, rtm:id) */
   const CUSTOM_NAMES = !/^(0|nie|no|false|off)$/i.test(String(process.env.AGENT_CUSTOM_NAMES || '1').trim());
   const VOICES = ['f-calm', 'f-soft', 'f-warm', 'f-bright', 'f-fun', 'm-pro', 'm-deep', 'm-rough', 'm-cheer', 'x-robot', 'x-squirrel'];
@@ -242,14 +262,14 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
       const domains = [...new Set((pl.includes('all') ? Object.values(SOCIAL).flat() : pl.flatMap((x) => SOCIAL[x])))];
       if (!domains.length) throw new HttpError(400, `platforms: ${Object.keys(SOCIAL).join(', ')}`);
       const messages = [{ role: 'user', content: `Zadanie: ${q}${details ? `\nSzczegóły: ${str(details, 2000)}` : ''}\nDziś: ${fmt(now())}. Serwisy: ${pl.join(', ')}.` }];
-      const links = new Map(); let text = '';
+      const links = new Map(); let text = ''; const C = cfg();
       for (let i = 0; i < 5; i++) {
         const m = await api().beta.messages.create({
           // szukanie w mediach społecznościowych to głównie czytanie wyników – szybszy model, z większą starannością
-          model: ROUTING ? MODEL_FAST : MODEL, max_tokens: 16000, system: SOCIAL_SYSTEM, messages,
-          thinking: { type: 'adaptive' }, output_config: { effort: ROUTING ? 'medium' : 'low' },
-          tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: SOCIAL_SEARCHES, allowed_domains: domains, user_location: { type: 'approximate', country: 'PL', timezone: WZ } },
-            { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: SOCIAL_FETCHES, allowed_domains: domains, max_content_tokens: 20000 }],
+          model: C.routing ? MODEL_FAST : MODEL, max_tokens: 16000, system: SOCIAL_SYSTEM(C), messages,
+          thinking: { type: 'adaptive' }, output_config: { effort: C.routing ? 'medium' : 'low' },
+          tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: C.social_searches, allowed_domains: domains, user_location: { type: 'approximate', country: 'PL', timezone: WZ } },
+            { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: C.social_fetches, allowed_domains: domains, max_content_tokens: 20000 }],
           betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
         });
         for (const b of m.content) {
@@ -269,9 +289,9 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
     linkedin: ['linkedin.com'], facebook: ['facebook.com'], instagram: ['instagram.com'], x: ['x.com', 'twitter.com'],
     youtube: ['youtube.com'], tiktok: ['tiktok.com'], reddit: ['reddit.com'], wykop: ['wykop.pl'],
   };
-  const SOCIAL_SYSTEM = `Jesteś researcherem mediów społecznościowych w dziale sprzedaży firmy z branży opakowań. Szukasz w publicznych treściach serwisów społecznościowych (profile firm i osób, posty, ogłoszenia, filmy, komentarze, oferty pracy).
+  const SOCIAL_SYSTEM = (C) => `Jesteś researcherem mediów społecznościowych w dziale sprzedaży firmy z branży opakowań. Szukasz w publicznych treściach serwisów społecznościowych (profile firm i osób, posty, ogłoszenia, filmy, komentarze, oferty pracy).
 Zasady:
-- Najpierw zaplanuj zapytania, żeby starczyło limitu (${SOCIAL_SEARCHES} wyszukiwań, ${SOCIAL_FETCHES} otwarć stron): osobne, konkretne zapytania dla każdej miejscowości lub tematu, z frazami, które niosą datę i sens („otwarcie”, „wkrótce otwieramy”, „nowy lokal”, „zapraszamy od”, nazwa miesiąca i rok). Nie powtarzaj tych samych zapytań.
+- Najpierw zaplanuj zapytania, żeby starczyło limitu (${C.social_searches} wyszukiwań, ${C.social_fetches} otwarć stron): osobne, konkretne zapytania dla każdej miejscowości lub tematu, z frazami, które niosą datę i sens („otwarcie”, „wkrótce otwieramy”, „nowy lokal”, „zapraszamy od”, nazwa miesiąca i rok). Nie powtarzaj tych samych zapytań.
 - Używaj web_search (po polsku, w razie potrzeby po angielsku) i web_fetch, gdy strona jest publicznie dostępna. Wiele stron wymaga logowania – wtedy korzystaj z opisu w wynikach wyszukiwania. Otwieraj tylko najbardziej obiecujące wyniki.
 - Jakość ponad ilość: podawaj tylko konkretne firmy/osoby/posty, które naprawdę znalazłeś. Pomijaj szum: lokale zamknięte, stare otwarcia spoza wskazanego okresu (chyba że wyraźnie oznaczysz), ogólne artykuły bez nazwy firmy, duplikaty.
 - Przy każdym wyniku: nazwa, miejscowość i adres/telefon/strona (jeśli znalezione), serwis i link, data (jeśli znana), dlaczego to trop dla działu sprzedaży opakowań, oraz pewność: PEWNE (data i fakt potwierdzone), PRAWDOPODOBNE (mocne poszlaki), DOMYSŁ. Jeśli to możliwe, potwierdź firmę w drugim źródle (strona www, Google, inny serwis).
@@ -639,7 +659,7 @@ Zasady:
       input_schema: S({ to: { type: 'array', items: { type: 'string' } }, subject: { type: 'string' }, body: { type: 'string' }, attach_panel_file_ids: { type: 'array', items: { type: 'integer' } } }, ['to', 'subject', 'body']) },
   ];
   TOOLS.push(...LEADS.TOOLS.filter((t) => !READ[t.name]));
-  const WEB = [{ type: 'web_search_20260318', name: 'web_search', max_uses: WEB_SEARCHES, user_location: { type: 'approximate', country: 'PL', timezone: WZ } }, { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: WEB_FETCHES }];
+  const WEB = () => { const C = cfg(); return [{ type: 'web_search_20260318', name: 'web_search', max_uses: C.web_searches, user_location: { type: 'approximate', country: 'PL', timezone: WZ } }, { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: C.web_fetches }]; };
   TOOLS.push(...GEN.TOOLS, ...JOBS.TOOLS, ...SALES.TOOLS);
   const READ_ONLY_TOOLS = TOOLS.filter((t) => READ[t.name]);
   // okno Krisa w CRM-ie
@@ -702,9 +722,9 @@ Zasady:
   /** zestaw narzędzi, prompt i nazwy według tego, kto pyta */
   function setFor(who, readOnly) {
     const offer = (who.kind !== 'crm' || who.co === 'pk') && !readOnly ? [OFFER_TOOL] : [];
-    if (who.kind !== 'crm') return { tools: readOnly ? [...READ_ONLY_TOOLS, ...FILE_TOOLS, ...WEB] : [...TOOLS, ...offer, ...FILE_TOOLS, ...WEB], system: SYSTEM };
-    if (who.level === 'full') return { tools: ownTools(readOnly ? [...TOOLS_FULL.filter((t) => READ[t.name]), ...FILE_TOOLS, ...WEB] : [...TOOLS_FULL, ...offer, ...FILE_TOOLS, ...WEB]), system: SYSTEM_FULL(who.co) };
-    return { tools: ownTools(readOnly ? [...TOOLS_BASIC.filter((t) => !ACT[t.name]), ...FILE_TOOLS, ...WEB] : [...TOOLS_BASIC, ...offer, ...FILE_TOOLS, ...WEB]), system: SYSTEM_BASIC(who.co) };
+    if (who.kind !== 'crm') return { tools: readOnly ? [...READ_ONLY_TOOLS, ...FILE_TOOLS, ...WEB()] : [...TOOLS, ...offer, ...FILE_TOOLS, ...WEB()], system: SYSTEM };
+    if (who.level === 'full') return { tools: ownTools(readOnly ? [...TOOLS_FULL.filter((t) => READ[t.name]), ...FILE_TOOLS, ...WEB()] : [...TOOLS_FULL, ...offer, ...FILE_TOOLS, ...WEB()]), system: SYSTEM_FULL(who.co) };
+    return { tools: ownTools(readOnly ? [...TOOLS_BASIC.filter((t) => !ACT[t.name]), ...FILE_TOOLS, ...WEB()] : [...TOOLS_BASIC, ...offer, ...FILE_TOOLS, ...WEB()]), system: SYSTEM_BASIC(who.co) };
   }
   const allowed = (who, name) => setFor(who, false).tools.some((t) => t.name === name);
 
@@ -826,7 +846,7 @@ Zmiany:
    */
   /** 'fast' (szybszy model) albo 'strong' (MODEL) dla tej tury */
   function pickTier(cid, who, opts) {
-    if (!ROUTING || opts.tier === 'strong') return 'strong';
+    if (!cfg().routing || opts.tier === 'strong') return 'strong';
     if (opts.tier === 'fast') return 'fast';
     if (prefsOf(who).precise) return 'strong';
     if (db.prepare('SELECT tier FROM agent_conv WHERE id=?').get(cid)?.tier === 'strong') return 'strong'; // rozmowa już trudna – zostaje na mocniejszym
@@ -848,7 +868,7 @@ Zmiany:
       const stream = api().beta.messages.stream({
         model: tier === 'fast' ? MODEL_FAST : MODEL, max_tokens: 64000, system, tools, messages,
         // drop_block: gdyby historia rozmowy się różniła (np. rozmowy z wersji ≤ v1.21), stare rozumowanie jest pomijane zamiast błędu 400
-        thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } }, output_config: { effort: EFFORT },
+        thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } }, output_config: { effort: cfg().effort },
         cache_control: { type: 'ephemeral' },
         betas: ['server-side-fallback-2026-07-01', 'thinking-binding-controls-2026-08-01'], fallbacks: 'default',
       });
@@ -932,7 +952,7 @@ Zmiany:
 
   /* ======================= API ======================= */
   // kto pyta – w panelu: zalogowane konto panelu; w CRM-ie: osoba przekazana przez CRM (extAuth)
-  const panelWho = (req) => ({ kind: 'panel', uid: req.user.id, name: req.user.name, login: req.user.login, level: 'full', view: req.user.role === 'view' });
+  const panelWho = (req) => ({ kind: 'panel', uid: req.user.id, name: req.user.name, login: req.user.login, level: 'full', view: req.user.role === 'view', admin: req.user.role === 'admin' });
   const isPrivate = (ip) => /^(::ffff:)?(127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(ip || '') || ip === '::1';
   const keyCo = (k) => COS.find((co) => { const x = CO[co].key || ''; return x.length >= 24 && typeof k === 'string' && k.length === x.length && crypto.timingSafeEqual(Buffer.from(k), Buffer.from(x)); });
   /** żądanie z okna Krisa w CRM-ie: tylko z sieci wewnętrznej (bez X-Forwarded-For) i z kluczem tego CRM-u (POLKRYS_KEY / RTM_KEY) */
@@ -955,7 +975,7 @@ Zmiany:
   function statusFor(who) {
     const first = firstName(who.name);
     const pr = prefsOf(who);
-    const base = { enabled: hasKey(), model: MODEL, modelFast: ROUTING ? MODEL_FAST : '', precise: !!pr.precise, unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
+    const base = { enabled: hasKey(), model: MODEL, modelFast: cfg().routing ? MODEL_FAST : '', adminSettings: who.kind === 'panel' && !!who.admin, precise: !!pr.precise, unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
     if (who.kind !== 'crm') return { ...base, sub: 'Polkrys · RTM · panel · internet', intro: 'Widzę oba CRM-y (Polkrys i RTM), dane panelu, pliki i internet. Mogę też przygotować zadanie, ogłoszenie, spotkanie, wiadomość czy e-mail – wykonam je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.panel,
       directorEmail: DIRECTOR_EMAIL ? DIRECTOR_EMAIL.replace(/^(.).*(@.*)$/, '$1…$2') : '', report: true, log: true, readOnly: !!who.view };
     if (who.level === 'full') return { ...base, sub: `${coName(who.co)} CRM · internet · każdy temat`, intro: `Widzę cały ${coName(who.co)} CRM (klienci, notatki, oferty, pliki) i internet – i mogę rozmawiać na każdy temat.`+' Mogę dodać klienta, notatkę, przypomnienie, spotkanie, wiadomość czy e-mail – zapiszę je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.full };
@@ -977,6 +997,27 @@ Zmiany:
       db.prepare('INSERT INTO agent_prefs (owner,name,voice,precise,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(owner) DO UPDATE SET name=excluded.name, voice=excluded.voice, precise=excluded.precise, updated_at=excluded.updated_at').run(prefKey(w), name, voice, precise, now());
       res.json(statusFor(w));
     }));
+    /** ustawienia Krisa dla całej firmy – tylko administrator panelu */
+    if (panel) {
+      const adm = (req) => { const w = W(req); if (!w.admin) throw new HttpError(403, 'Tylko administrator panelu'); return w; };
+      const view = () => ({ ...cfg(), def: SET_DEF, model: MODEL, modelFast: MODEL_FAST });
+      app.get(`${base}/admin-settings`, guard, wrap((req, res) => { adm(req); res.json(view()); }));
+      app.post(`${base}/admin-settings`, guard, wrap((req, res) => {
+        const w = adm(req); const b = req.body || {};
+        const up = db.prepare('INSERT INTO agent_settings (key,value,updated_by,updated_at) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_by=excluded.updated_by, updated_at=excluded.updated_at');
+        const tx = db.transaction(() => {
+          if (b.reset) { db.prepare('DELETE FROM agent_settings').run(); return; }
+          for (const k of Object.keys(SET_KIND)) {
+            if (b[k] === undefined) continue;
+            const v = SET_KIND[k] === 'n' ? Number(b[k]) : b[k];
+            if (!setOk(k, v)) throw new HttpError(400, k === 'effort' ? 'Staranność: low, medium albo high' : k === 'routing' ? 'Wybór modelu: tak albo nie' : 'Limity: liczba od 1 do 30');
+            up.run(k, JSON.stringify(v), w.login || String(w.uid), now());
+          }
+        });
+        tx();
+        res.json(view());
+      }));
+    }
     app.get(`${base}/convs`, guard, (req, res) => {
       const w = W(req);
       const rows = w.kind === 'crm'
