@@ -64,6 +64,8 @@ const SET_DEF = {
   tts_voice: /^[A-Za-z0-9]{10,40}$/.test(process.env.ELEVENLABS_VOICE_ID || '') ? process.env.ELEVENLABS_VOICE_ID : '',
   // głosy ElevenLabs do wyboru przez użytkowników: [{ id, name }] (ustawia administrator)
   tts_voices: [],
+  tts_expr: ['calm', 'natural', 'lively'].includes(process.env.ELEVENLABS_EXPRESSION) ? process.env.ELEVENLABS_EXPRESSION : 'natural',
+  tts_emotions: process.env.ELEVENLABS_AUTO_EMOTIONS !== '0',
   tts_chars: Math.max(0, Math.min(2000000, parseInt(process.env.ELEVENLABS_MONTHLY_CHARS, 10) >= 0 ? parseInt(process.env.ELEVENLABS_MONTHLY_CHARS, 10) : 100000)),
   // rozpoznawanie mowy ElevenLabs Scribe (na żywo, przez serwer panelu): włączone, dla wszystkich, model, miesięczny limit minut na osobę, cisza kończąca zdanie, słownik nazw
   stt_enabled: process.env.ELEVENLABS_STT_ENABLED !== '0',
@@ -78,15 +80,36 @@ const EL_KEY = process.env.ELEVENLABS_API_KEY || '';
 const EL_BASE = (process.env.ELEVENLABS_BASE_URL || 'https://api.elevenlabs.io').replace(/\/$/, '');
 // znane modele głosu (ID z dokumentacji ElevenLabs); administrator może też wpisać inne ID modelu
 const EL_MODELS = {
-  eleven_v4_turbo: { name: 'v4 Turbo – szybki, naturalny (polecany)', usd: 0.04, lang: true },
-  eleven_v4: { name: 'v4 – najbardziej ekspresyjny', usd: 0.08, lang: true },
+  eleven_v4_turbo: { name: 'v4 Turbo – szybki, naturalny (polecany)', usd: 0.04, lang: true, tags: true },
+  eleven_v4: { name: 'v4 – najbardziej ekspresyjny', usd: 0.08, lang: true, tags: true },
   eleven_v3_conversational: { name: 'v3 konwersacyjny', usd: 0.04, lang: true },
-  eleven_v3: { name: 'v3', usd: 0.08, lang: true },
+  eleven_v3: { name: 'v3', usd: 0.08, lang: true, tags: true },
   eleven_flash_v2_5: { name: 'Flash v2.5 (starszy)', usd: 0.05, lang: true },
   eleven_multilingual_v2: { name: 'Multilingual v2 (starszy)', usd: 0.1, lang: false },
 };
 /** model głosu po ID (dawne „flash”/„multi” z wcześniejszych wersji też działają); nieznane ID – cena ostrożnie 0,08 USD, bez wymuszania języka */
 const elModel = (id) => { const k = id === 'flash' ? 'eleven_flash_v2_5' : id === 'multi' ? 'eleven_multilingual_v2' : id; return { id: k, ...(EL_MODELS[k] || { name: k, usd: 0.08, lang: false }) }; };
+/** ekspresja głosu: spokojny / naturalny / żywy – stabilność głosu ElevenLabs i siła emocji */
+const EXPR = { calm: { stability: 1.0 }, natural: { stability: 0.5 }, lively: { stability: 0.0 } };
+/** automatyczne emocje: znacznik w nawiasie [ ] przed zdaniem, dobrany do treści (sukces, problem, pytanie, powitanie) */
+const EMO_RULES = [
+  { re: /\b(nie udało|nie mogę|nie mog[łl]|błąd|uwaga|niestety|zaległ|po terminie|nie zapłaci|nieopłac|odrzuc|problem|brak(uje)? |przekrocz|ostrzeż|pilne|reklamac)/i, tag: { natural: 'concerned', lively: 'concerned' } },
+  { re: /\b(gotowe|zrobione|zapisan|dodan|utworzon|wysłan|zatwierdz|udało się|super|świetn|brawo|gratul|wzrost|rekord|zrealizowan)/i, tag: { natural: 'cheerful', lively: 'excited' } },
+  { re: /^(cześć|dzień dobry|hej|witaj|siema|dobry wieczór)/i, tag: { natural: 'warm', lively: 'cheerful' } },
+  { re: /\?\s*$/, tag: { lively: 'curious' } },
+];
+function emoTags(text, level) {
+  if (level === 'calm') return text;
+  const parts = text.match(/[^.!?…]+[.!?…]*\s*/g) || [text];
+  let last = ''; let n = 0;
+  return parts.map((p) => {
+    if (n >= 6 || /^\s*\[/.test(p)) return p;
+    const r = EMO_RULES.find((x) => x.re.test(p.trim()) && x.tag[level]);
+    const tag = r ? r.tag[level] : '';
+    if (!tag || tag === last) { if (!tag) last = ''; return p; }
+    last = tag; n += 1; return `[${tag}] ${p}`;
+  }).join('').trim();
+}
 /** zrozumiały komunikat z błędu ElevenLabs (status + treść) */
 const elErrorMsg = (status, body) => elError(status, body);
 function elError(status, body) {
@@ -133,12 +156,12 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
     CREATE INDEX IF NOT EXISTS agent_stt_usage_owner ON agent_stt_usage (owner, at);
   `);
   /* ustawienia Krisa dla całej firmy (administrator panelu): wybór modelu, staranność, limity wyszukiwań */
-  const SET_KIND = { routing: 'bool', effort: 'effort', web_searches: 'n', web_fetches: 'n', social_searches: 'n', social_fetches: 'n', limit_period: 'period', limit_usd: 'usd', tts_enabled: 'bool', tts_all: 'bool', tts_model: 'ttsmodel', tts_voice: 'voice', tts_voices: 'voicelist', tts_chars: 'chars', stt_enabled: 'bool', stt_all: 'bool', stt_model: 'ttsmodel', stt_minutes: 'minutes', stt_silence: 'silence', stt_terms: 'terms' };
+  const SET_KIND = { routing: 'bool', effort: 'effort', web_searches: 'n', web_fetches: 'n', social_searches: 'n', social_fetches: 'n', limit_period: 'period', limit_usd: 'usd', tts_enabled: 'bool', tts_all: 'bool', tts_model: 'ttsmodel', tts_voice: 'voice', tts_voices: 'voicelist', tts_expr: 'expr', tts_emotions: 'bool', tts_chars: 'chars', stt_enabled: 'bool', stt_all: 'bool', stt_model: 'ttsmodel', stt_minutes: 'minutes', stt_silence: 'silence', stt_terms: 'terms' };
   const usdOk = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 10000;
   const setOk = (k, v) => (SET_KIND[k] === 'bool' ? typeof v === 'boolean' : SET_KIND[k] === 'effort' ? EFFORTS.includes(v) : SET_KIND[k] === 'period' ? ['day', 'week', 'month'].includes(v)
     : SET_KIND[k] === 'usd' ? usdOk(v) : SET_KIND[k] === 'ttsmodel' ? typeof v === 'string' && /^[a-z0-9_.-]{3,60}$/.test(v) : SET_KIND[k] === 'voice' ? v === '' || /^[A-Za-z0-9]{10,40}$/.test(v)
     : SET_KIND[k] === 'voicelist' ? Array.isArray(v) && v.length <= 12 && v.every((x) => x && /^[A-Za-z0-9]{10,40}$/.test(x.id) && typeof x.name === 'string' && x.name.trim().length >= 1 && x.name.length <= 40) && new Set(v.map((x) => x.id)).size === v.length
-    : SET_KIND[k] === 'chars' ? Number.isInteger(v) && v >= 0 && v <= 2000000 : SET_KIND[k] === 'minutes' ? Number.isInteger(v) && v >= 0 && v <= 10000
+    : SET_KIND[k] === 'expr' ? ['calm', 'natural', 'lively'].includes(v) : SET_KIND[k] === 'chars' ? Number.isInteger(v) && v >= 0 && v <= 2000000 : SET_KIND[k] === 'minutes' ? Number.isInteger(v) && v >= 0 && v <= 10000
     : SET_KIND[k] === 'silence' ? typeof v === 'number' && v >= 0.3 && v <= 3 : SET_KIND[k] === 'terms' ? typeof v === 'string' && v.length <= 1000 : Number.isInteger(v) && v >= 1 && v <= 30);
   /** aktualne ustawienia: zapis administratora w bazie, inaczej wartość z .env */
   function cfg() {
@@ -1301,20 +1324,26 @@ Zmiany:
       const pick = req.body?.voice;
       const voice = pick && canVoices(w) && /^[A-Za-z0-9]{10,40}$/.test(pick) ? pick : elVoiceOf(owner, C);
       const ac = new AbortController(); res.on('close', () => ac.abort());
+      // ekspresja: podgląd administratora może podać własną (przed zapisem); inaczej ustawienie firmy
+      const expr = canVoices(w) && EXPR[req.body?.expr] ? req.body.expr : C.tts_expr;
+      const emo = canVoices(w) && typeof req.body?.emotions === 'boolean' ? req.body.emotions : C.tts_emotions;
+      const said = M.tags && emo ? emoTags(text, expr) : text;
+      const call = (vs) => fetch(`${EL_BASE}/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_64`, {
+        method: 'POST', signal: AbortSignal.any([ac.signal, AbortSignal.timeout(30000)]),
+        headers: { 'xi-api-key': EL_KEY, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+        body: JSON.stringify({ text: said, model_id: M.id, ...(M.lang ? { language_code: 'pl' } : {}), ...(vs ? { voice_settings: vs } : {}) }),
+      });
       let r;
       try {
-        r = await fetch(`${EL_BASE}/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_64`, {
-          method: 'POST', signal: AbortSignal.any([ac.signal, AbortSignal.timeout(30000)]),
-          headers: { 'xi-api-key': EL_KEY, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
-          body: JSON.stringify({ text, model_id: M.id, ...(M.lang ? { language_code: 'pl' } : {}) }),
-        });
+        r = await call(EXPR[expr]);
+        if ((r.status === 400 || r.status === 422) && /voice_settings|stability/i.test(await r.clone().text().catch(() => ''))) r = await call(null);
       } catch (e) { if (ac.signal.aborted) return; throw new HttpError(502, `ElevenLabs nie odpowiada (${e.cause?.code || e.message})`); }
       if (!r.ok) {
         const e = await r.text().catch(() => ''); console.error('[tts] ElevenLabs', r.status, e.slice(0, 300));
         throw new HttpError(502, elError(r.status, e));
       }
       const buf = Buffer.from(await r.arrayBuffer());
-      try { db.prepare('INSERT INTO agent_tts_usage (owner,who_name,at,chars,model) VALUES (?,?,?,?,?)').run(owner, whoLabel(w), now(), text.length, M.id); } catch (e) { console.error('tts zużycie', e.message); }
+      try { db.prepare('INSERT INTO agent_tts_usage (owner,who_name,at,chars,model) VALUES (?,?,?,?,?)').run(owner, whoLabel(w), now(), said.length, M.id); } catch (e) { console.error('tts zużycie', e.message); }
       res.set('Cache-Control', 'no-store').type('audio/mpeg').send(buf);
     }));
     /** głosy ElevenLabs: lista z konta ElevenLabs + głos firmy + głosy do wyboru (administrator panelu albo Polkrys CRM) */
@@ -1326,7 +1355,7 @@ Zmiany:
         if (!r.ok) { const e = await r.text().catch(() => ''); elError = /permission/i.test(e) ? 'Klucz ElevenLabs nie ma uprawnienia „Voices” – ustaw je na „Przeczytane”, wtedy pokażę Twoje głosy' : elError || elErrorMsg(r.status, e); }
         else el = ((await r.json()).voices || []).map((v) => ({ id: v.voice_id, name: v.name || v.voice_id, category: v.category || '', gender: v.labels?.gender || '', lang: v.labels?.language || v.labels?.accent || '', desc: v.labels?.description || v.labels?.descriptive || '' })).filter((v) => /^[A-Za-z0-9]{10,40}$/.test(v.id)).slice(0, 200);
       } catch (e) { elError = `ElevenLabs nie odpowiada (${e.cause?.code || e.message})`; }
-      res.json({ company: C.tts_voice, list: C.tts_voices || [], el, elError, max: 12 });
+      res.json({ company: C.tts_voice, list: C.tts_voices || [], el, elError, max: 12, expr: C.tts_expr, emotions: C.tts_emotions, tags: !!elModel(C.tts_model).tags });
     }));
     app.post(`${base}/admin-voices`, guard, wrap((req, res) => {
       const w = W(req); if (!canVoices(w)) throw new HttpError(403, 'Tylko administrator');
@@ -1337,6 +1366,8 @@ Zmiany:
         if (!setOk('tts_voices', list)) throw new HttpError(400, 'Głosy do wyboru: najwyżej 12, każdy z nazwą (do 40 znaków), bez powtórzeń');
         up.run('tts_voices', JSON.stringify(list), by, now());
       }
+      if (b.expr !== undefined) { if (!setOk('tts_expr', b.expr)) throw new HttpError(400, 'Ekspresja: spokojny, naturalny albo żywy'); up.run('tts_expr', JSON.stringify(b.expr), by, now()); }
+      if (b.emotions !== undefined) { if (typeof b.emotions !== 'boolean') throw new HttpError(400, 'Automatyczne emocje: tak albo nie'); up.run('tts_emotions', JSON.stringify(b.emotions), by, now()); }
       if (b.company !== undefined) {
         const v = String(b.company || '').trim();
         if (!setOk('tts_voice', v)) throw new HttpError(400, 'ID głosu ElevenLabs: same litery i cyfry (10–40 znaków)');

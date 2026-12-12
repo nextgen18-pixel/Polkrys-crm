@@ -364,6 +364,8 @@
     const mine = (j.list || []).map((x) => ({ ...x }));
     if (j.company && !mine.some((v) => v.id === j.company)) mine.unshift({ id: j.company, name: (j.el.find((v) => v.id === j.company)?.name) || 'Obecny głos' });
     let active = j.company || mine[0]?.id || '';
+    let expr = j.expr || 'natural'; let emo = j.emotions !== false;
+    const EXL = [['calm', 'Spokojny', 'równy, rzeczowy ton'], ['natural', 'Naturalny', 'lekkie emocje'], ['lively', 'Żywy', 'wyraźne emocje i charakter']];
     const draw = () => {
       const rest = j.el.filter((v) => !mine.some((m) => m.id === v.id));
       body().innerHTML = `<div class="ag-set">
@@ -375,6 +377,10 @@
         <span style="flex:1;min-width:150px"><input data-vname value="${esc(v.name)}" maxlength="40" style="width:100%;font-weight:600"><small>${active === v.id ? 'używany teraz · ' : ''}${esc(v.id)}</small></span>
         <button type="button" class="ag-btn sec" data-vtry="${esc(v.id)}">Posłuchaj</button>
         <button type="button" class="ag-ib" data-vdel="${esc(v.id)}" title="Usuń z moich głosów">${ic('trash')}</button></div>`).join('') : '<p class="ag-hello">Nie masz jeszcze zapisanych głosów – dodaj je niżej.</p>'}
+      <h4>Ekspresja głosu</h4>
+      <div class="ag-seg" role="radiogroup" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">${EXL.map(([k, n, d]) => `<label class="ag-vo ${expr === k ? 'cur' : ''}" style="flex-direction:column;align-items:flex-start;gap:2px"><span style="display:flex;gap:6px;align-items:center"><input type="radio" name="agExpr" value="${k}" ${expr === k ? 'checked' : ''}><b>${n}</b></span><small>${d}</small></label>`).join('')}</div>
+      <label class="ag-vo ${emo ? 'cur' : ''}" style="margin-top:6px"><input type="checkbox" id="agEmo" ${emo ? 'checked' : ''}><span><b>Automatyczne emocje</b><small>${j.tags ? 'ton dopasowany do treści: radośnie przy „gotowe, zapisane”, z troską przy zaległościach i problemach, ciepło przy powitaniu' : 'wymaga modelu v4, v4 Turbo albo v3 (ustawienia administratora → model głosu)'}</small></span></label>
+      <p class="ag-hello" style="padding:2px 0 6px">„Posłuchaj” pokazuje głos z wybraną ekspresją – jeszcze przed zapisem.</p>
       <label class="ag-adm" style="display:block;margin-top:10px"><span><b>Dodaj głos po ID</b><small>„nazwa: ID”, np. „Oskar – ciepły męski: AbCd1234EfGh5678IjKl” (ElevenLabs → ⋯ → „Kopiuj ID głosu”).</small></span><div style="display:flex;gap:8px"><input id="agVadd" placeholder="nazwa: ID" maxlength="90" autocapitalize="off" spellcheck="false" style="flex:1"><button type="button" class="ag-btn sec" id="agVaddBt">Dodaj</button></div></label>
       <div class="ag-row" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"><button class="ag-btn" id="agVsave">Zapisz</button></div>
       ${rest.length ? `<h4>Z konta ElevenLabs („Moje Głosy”)</h4>${rest.map((v) => `<div class="ag-vo" style="flex-wrap:wrap;gap:8px"><span style="flex:1;min-width:150px"><b>${esc(v.name)}</b><small>${esc(info(v) || v.id)}</small></span>
@@ -382,6 +388,8 @@
     </div>`;
       const keep = () => body().querySelectorAll('[data-vrow]').forEach((r) => { const m = mine.find((x) => x.id === r.dataset.vrow); if (m) m.name = r.querySelector('[data-vname]').value.trim() || m.name; });
       body().querySelectorAll('input[name=agCompany]').forEach((r) => r.addEventListener('change', () => { keep(); active = r.value; draw(); }));
+      body().querySelectorAll('input[name=agExpr]').forEach((r) => r.addEventListener('change', () => { keep(); expr = r.value; draw(); }));
+      $('#agEmo').addEventListener('change', (e) => { emo = e.target.checked; e.target.closest('label').classList.toggle('cur', emo); });
       body().querySelectorAll('[data-vdel]').forEach((bt) => bt.addEventListener('click', (e) => { e.preventDefault(); keep(); const i = mine.findIndex((x) => x.id === bt.dataset.vdel); if (i >= 0) mine.splice(i, 1); if (active === bt.dataset.vdel) active = mine[0]?.id || ''; draw(); }));
       body().querySelectorAll('[data-vpick]').forEach((bt) => bt.addEventListener('click', (e) => {
         e.preventDefault(); keep(); if (mine.length >= j.max) { flash(`Najwyżej ${j.max} głosów`); return; }
@@ -396,15 +404,15 @@
         mine.push({ id: m[2], name: (m[1].trim() || 'Głos').slice(0, 40) }); if (!active) active = m[2]; draw(); flash('Dodano – kliknij Zapisz');
       };
       body().querySelectorAll('[data-vtry]').forEach((bt) => bt.addEventListener('click', (e) => {
-        e.preventDefault(); e.stopPropagation(); unlockSpeech(); shush(); st.elTry = bt.dataset.vtry;
+        e.preventDefault(); e.stopPropagation(); unlockSpeech(); shush(); st.elTry = bt.dataset.vtry; st.elExpr = { expr, emotions: emo };
         const nm = bt.dataset.vnm || bt.closest('[data-vrow]')?.querySelector('[data-vname]')?.value || '';
-        say(`Dzień dobry, tu ${nm.split(/[–-]/)[0].trim() || 'Kris'}. Tak brzmię jako asystent ${aname()}.`, null, () => { st.elTry = null; }, 'read');
-        setTimeout(() => { st.elTry = null; }, 15000);
+        say(`Dzień dobry, tu ${nm.split(/[–-]/)[0].trim() || 'Kris'}. Gotowe, oferta zapisana! Uwaga, jeden klient ma fakturę po terminie. Czy przypomnieć mu o płatności?`, null, () => { st.elTry = null; st.elExpr = null; }, 'read');
+        setTimeout(() => { st.elTry = null; st.elExpr = null; }, 15000);
       }));
       $('#agVsave').onclick = async () => {
         keep(); if (!active) { flash('Dodaj i zaznacz głos'); return; }
         try {
-          await api('/api/agent/admin-voices', { method: 'POST', body: JSON.stringify({ list: mine, company: active }) });
+          await api('/api/agent/admin-voices', { method: 'POST', body: JSON.stringify({ list: mine, company: active, expr, emotions: emo }) });
           st.status = await api('/api/agent/status'); flash('Zapisano – Kris mówi teraz tym głosem'); showVoices();
         } catch (x) { flash(x.message); }
       };
@@ -641,7 +649,7 @@
     for (const x of plain.split(/(?<=[.!?…;:])\s+/)) { if ((cur + ' ' + x).length > 1800 && cur) { chunks.push(cur); cur = x; } else cur = cur ? `${cur} ${x}` : x; }
     if (cur) chunks.push(cur);
     const tok = (st.sayTok = (st.sayTok || 0) + 1); const au = st.au;
-    const get = (txt) => fetch(`${BASE}/tts`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: txt, why, ...(st.elTry ? { voice: st.elTry } : {}) }) })
+    const get = (txt) => fetch(`${BASE}/tts`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: txt, why, ...(st.elTry ? { voice: st.elTry, ...(st.elExpr || {}) } : {}) }) })
       .then(async (r) => { if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.error || `Błąd ${r.status}`), { status: r.status }); } return URL.createObjectURL(await r.blob()); });
     const done = () => { if (st.sayTok !== tok) return; sbar(false); body().querySelectorAll('.ag-say.on').forEach((b) => b.classList.remove('on')); refreshTts(); if (then) setTimeout(then, 400); };
     const fallback = (k, e) => { if (st.sayTok !== tok) return; flash(`${e.message} – czytam głosem urządzenia`); refreshTts(); devSay(chunks.slice(k).join(' '), p, then); };

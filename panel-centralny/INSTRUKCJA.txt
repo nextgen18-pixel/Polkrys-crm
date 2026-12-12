@@ -131,6 +131,11 @@ bezpłatnym głosem telefonu lub komputera.
    dodajesz je z konta ElevenLabs („Dodaj”, klucz z uprawnieniem Voices = Przeczytane) albo po ID
    („nazwa: ID”), zaznaczasz ten, którym Kris ma mówić, i klikasz Zapisz. Zmienić głos możesz
    w każdej chwili – zaznacz inny z listy i Zapisz.
+   Ekspresja głosu (od v1.53, ta sama strona): Spokojny / Naturalny / Żywy oraz „Automatyczne emocje”
+   – Kris sam dodaje ton do zdań: radośnie przy „gotowe, zapisane”, z troską przy zaległościach
+   i problemach, ciepło przy powitaniu. Emocje działają na modelach v4, v4 Turbo i v3.
+   Znaczniki emocji liczą się do znaków ElevenLabs (kilka–kilkanaście znaków na odpowiedź).
+   Domyślnie w .env: ELEVENLABS_EXPRESSION=natural (calm / natural / lively), ELEVENLABS_AUTO_EMOTIONS=1.
    Gdy ElevenLabs nie działa, Kris czyta najlepszym polskim głosem urządzenia (dobieranym samo).
 6. Każdy użytkownik: okno Krisa → Ustawienia → „Naturalny głos”: wł./wył. oraz kiedy:
    „Tryb jazdy i przeczytaj na głos” (taniej) albo „Zawsze, gdy czytam na głos”.
