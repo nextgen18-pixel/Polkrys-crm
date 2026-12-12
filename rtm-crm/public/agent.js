@@ -376,14 +376,22 @@
           <select data-k="limit_period">${[['day', 'Dzień'], ['week', 'Tydzień'], ['month', 'Miesiąc']].map(([v, t]) => `<option value="${v}" ${j.limit_period === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <label class="ag-adm"><span><b>Limit domyślny (USD)</b><small>Dla każdego, kto nie ma własnego limitu. 1 USD ≈ ${String(j.pln).replace('.', ',')} zł.</small></span><input type="number" min="0" max="10000" step="0.5" data-k="limit_usd" data-usd="1" value="${j.limit_usd}" inputmode="decimal"></label>
         <h4>Naturalny głos (ElevenLabs)</h4>
-        ${j.ttsKey ? `<div class="ag-hello" style="padding:0 0 4px">Klucz ElevenLabs jest w .env panelu. Koszt: ok. ${String(j.ttsModels[j.tts_model].usd).replace('.', ',')} USD za 1000 znaków (ok. 1 minuta mowy). Bez naturalnego głosu Kris czyta bezpłatnym głosem urządzenia.</div>
+        ${j.ttsKey ? `<div class="ag-hello" style="padding:0 0 4px">Klucz ElevenLabs jest w .env panelu. Koszt: ok. ${String(j.ttsModel.usd).replace('.', ',')} USD za 1000 znaków (ok. 1 minuta mowy). Bez naturalnego głosu Kris czyta bezpłatnym głosem urządzenia.</div>
         <label class="ag-vo ${j.tts_enabled ? 'cur' : ''}"><input type="checkbox" data-k="tts_enabled" ${j.tts_enabled ? 'checked' : ''}><span><b>Naturalny głos włączony w firmie</b><small>Wyłączone: nikt nie korzysta z ElevenLabs.</small></span></label>
         <label class="ag-vo ${j.tts_all ? 'cur' : ''}"><input type="checkbox" data-k="tts_all" ${j.tts_all ? 'checked' : ''}><span><b>Dla wszystkich</b><small>Wyłączone: tylko osoby, którym włączysz go na liście niżej.</small></span></label>
-        <label class="ag-adm"><span><b>Model głosu</b><small>Flash – szybszy i tańszy (0,05 USD / 1000 znaków). Multilingual – najbardziej naturalny (0,10 USD).</small></span>
-          <select data-k="tts_model"><option value="flash" ${j.tts_model === 'flash' ? 'selected' : ''}>Flash</option><option value="multi" ${j.tts_model === 'multi' ? 'selected' : ''}>Multilingual</option></select></label>
+        <label class="ag-adm"><span><b>Model głosu (ID)</b><small>Wybierz z listy albo wpisz ID nowego modelu z ElevenLabs (Docs → Models). Teraz: ${esc(j.ttsModel.name)}, ok. ${String(j.ttsModel.usd).replace('.', ',')} USD / 1000 znaków.</small></span>
+          <input data-k="tts_model" list="agTtsModels" value="${esc(j.ttsModel.id)}" maxlength="60" autocapitalize="off" spellcheck="false" style="width:180px"><datalist id="agTtsModels">${Object.entries(j.ttsModels).map(([id, m]) => `<option value="${id}">${esc(m.name)} · ${String(m.usd).replace('.', ',')} USD</option>`).join('')}</datalist></label>
         <label class="ag-adm"><span><b>ID głosu firmy</b><small>ElevenLabs → Voices → głos → „Copy voice ID”. Osoba z listy może mieć własny głos (np. swój sklonowany).</small></span><input data-k="tts_voice" value="${esc(j.tts_voice)}" placeholder="np. 21m00Tcm4TlvDq8ikWAM" maxlength="40" autocapitalize="off" spellcheck="false"></label>
-        <label class="ag-adm"><span><b>Miesięczny limit znaków na osobę</b><small>Domyślny dla każdego. 100 000 znaków ≈ 100 minut mowy ≈ ${(5 * (j.ttsModels[j.tts_model].usd / 0.05)).toFixed(0)} USD. 0 = bez limitu.</small></span><input type="number" min="0" max="2000000" step="1000" data-k="tts_chars" data-chars="1" value="${j.tts_chars}" inputmode="numeric" style="width:120px"></label>`
+        <label class="ag-adm"><span><b>Miesięczny limit znaków na osobę</b><small>Domyślny dla każdego. 100 000 znaków ≈ 100 minut mowy ≈ ${(100 * j.ttsModel.usd).toFixed(0)} USD. 0 = bez limitu.</small></span><input type="number" min="0" max="2000000" step="1000" data-k="tts_chars" data-chars="1" value="${j.tts_chars}" inputmode="numeric" style="width:120px"></label>`
         : '<div class="ag-hello" style="padding:0 0 4px">Wyłączony: w pliku .env panelu nie ma ELEVENLABS_API_KEY. Instrukcja w INSTRUKCJA.txt (rozdział „Naturalny głos”).</div>'}
+        ${j.ttsKey ? `<h4>Rozpoznawanie mowy (ElevenLabs Scribe)</h4>
+        <div class="ag-hello" style="padding:0 0 4px">Dyktowanie przez serwer panelu: telefon → serwer → ElevenLabs. Lepiej rozpoznaje nazwy (słownik niżej + klienci z CRM-u + skróty produktów). Koszt ok. 0,30 USD za godzinę nagrania (z hasłami słownika). Przy błędzie albo po limicie – dyktowanie przez telefon.</div>
+        <label class="ag-vo ${j.stt_enabled ? 'cur' : ''}"><input type="checkbox" data-k="stt_enabled" ${j.stt_enabled ? 'checked' : ''}><span><b>Rozpoznawanie mowy włączone w firmie</b><small>Wyłączone: wszyscy dyktują przez telefon.</small></span></label>
+        <label class="ag-vo ${j.stt_all ? 'cur' : ''}"><input type="checkbox" data-k="stt_all" ${j.stt_all ? 'checked' : ''}><span><b>Dla wszystkich</b><small>Wyłączone: tylko osoby, którym włączysz je na liście niżej.</small></span></label>
+        <label class="ag-adm"><span><b>Miesięczny limit minut na osobę</b><small>Liczy się czas nagrania. 0 = bez limitu.</small></span><input type="number" min="0" max="10000" step="10" data-k="stt_minutes" data-min="1" value="${j.stt_minutes}" inputmode="numeric" style="width:100px"></label>
+        <label class="ag-adm"><span><b>Cisza kończąca wypowiedź (s)</b><small>Po tylu sekundach ciszy wiadomość się wysyła. Domyślnie 1,5.</small></span><input type="number" min="0.3" max="3" step="0.1" data-k="stt_silence" data-sec="1" value="${j.stt_silence}" inputmode="decimal" style="width:80px"></label>
+        <label class="ag-adm"><span><b>Model rozpoznawania (ID)</b><small>scribe_v2_realtime (domyślny) albo scribe_v3_live.</small></span><input data-k="stt_model" list="agSttModels" value="${esc(j.stt_model)}" maxlength="60" autocapitalize="off" spellcheck="false" style="width:180px"><datalist id="agSttModels"><option value="scribe_v2_realtime"></option><option value="scribe_v3_live"></option></datalist></label>
+        <label class="ag-adm" style="display:block"><span><b>Słownik nazw</b><small>Hasła, które często są źle rozumiane – po przecinku, maks. 1000 znaków, np. „BOBST, EBSK, Huhtamaki, Pizzeria Roma”. Nazwy klientów z CRM-u dochodzą same.</small></span><textarea data-k="stt_terms" maxlength="1000" rows="3" style="width:100%;margin-top:6px">${esc(j.stt_terms)}</textarea></label>` : ''}
         <div class="ag-row" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"><button class="ag-btn" id="agAdmSave">Zapisz</button><button class="ag-btn sec" id="agAdmReset">Przywróć domyślne (.env)</button></div>
         <h4>Zużycie osób ${PER[j.limit_period]}</h4>
         ${j.people.length ? `<table class="ag-log ag-ppl"><tr><th>Osoba</th><th>Zużyte</th><th>Własny limit</th></tr>${j.people.map((u) => `<tr><td><b>${esc(u.name)}</b><br><small style="color:var(--mut)">${tokTxt(u.tokens)} tokenów</small></td><td style="white-space:nowrap">${u.used.toFixed(2).replace('.', ',')} USD${u.limit > 0 ? `<br><small style="color:var(--mut)">z ${u.limit.toFixed(2).replace('.', ',')}</small>` : ''}</td><td><input type="number" min="0" max="10000" step="0.5" inputmode="decimal" data-own="${esc(u.owner)}" value="${u.custom ? u.limit : ''}" placeholder="domyślny"></td></tr>`).join('')}</table>
@@ -394,6 +402,11 @@
           <td><input type="number" min="0" max="2000000" step="1000" data-tts-chars="${esc(u.owner)}" value="${u.tts.custom ? u.tts.limit : ''}" placeholder="${j.tts_chars}" inputmode="numeric" style="width:88px"></td>
           <td><input data-tts-voice="${esc(u.owner)}" value="${esc(u.tts.voice)}" placeholder="głos firmy" maxlength="40" autocapitalize="off" spellcheck="false" style="width:100px"></td></tr>`).join('')}</table>
         <div class="ag-hello" style="padding:4px 0">„Wg firmy” = ${j.tts_all ? 'tak (dla wszystkich)' : 'nie (tylko osoby z „Tak”)'}. Zmiany zapisują się po wyjściu z pola. Puste pole = wartość domyślna. Osoba pojawia się tu po pierwszym pytaniu do asystenta.</div>` : ''}
+        ${j.ttsKey && j.people.length ? `<h4>Rozpoznawanie mowy – osoby (w tym miesiącu)</h4>
+        <table class="ag-log ag-ppl"><tr><th>Osoba</th><th>Dostęp</th><th>Limit minut</th></tr>${j.people.map((u) => `<tr><td><b>${esc(u.name)}</b><br><small style="color:var(--mut)">${Math.round(u.stt.used / 60)} min${u.stt.limit > 0 ? ` z ${u.stt.limit}` : ''}</small></td>
+          <td><select data-stt-allow="${esc(u.owner)}" style="width:108px"><option value="" ${!u.stt.customAllowed ? 'selected' : ''}>Wg firmy</option><option value="1" ${u.stt.customAllowed && u.stt.allowed ? 'selected' : ''}>Tak</option><option value="0" ${u.stt.customAllowed && !u.stt.allowed ? 'selected' : ''}>Nie</option></select></td>
+          <td><input type="number" min="0" max="10000" step="10" data-stt-min="${esc(u.owner)}" value="${u.stt.custom ? u.stt.limit : ''}" placeholder="${j.stt_minutes}" inputmode="numeric" style="width:88px"></td></tr>`).join('')}</table>
+        <div class="ag-hello" style="padding:4px 0">„Wg firmy” = ${j.stt_all ? 'tak (dla wszystkich)' : 'nie (tylko osoby z „Tak”)'}. Puste pole = limit domyślny.</div>` : ''}
         ${j.autoUsed > 0 ? `<div class="ag-hello">Zadania automatyczne panelu (raport tygodniowy): ${j.autoUsed.toFixed(2).replace('.', ',')} USD, bez limitu.</div>` : ''}</div>`;
       const save = async (payload, msg) => {
         try { await api('/api/agent/admin-settings', { method: 'POST', body: JSON.stringify(payload) }); st.status = await api('/api/agent/status'); flash(msg); showAdmin(); } catch (x) { flash(x.message); }
@@ -404,6 +417,8 @@
           const k = el.dataset.k;
           if (el.type === 'checkbox') p[k] = el.checked;
           else if (el.dataset.chars) { const n = Number(el.value); if (!Number.isInteger(n) || n < 0 || n > 2000000) { flash('Limit znaków: liczba od 0 do 2 000 000'); el.focus(); return; } p[k] = n; }
+          else if (el.dataset.min) { const n = Number(el.value); if (!Number.isInteger(n) || n < 0 || n > 10000) { flash('Limit minut: liczba od 0 do 10 000'); el.focus(); return; } p[k] = n; }
+          else if (el.dataset.sec) { const n = Number(String(el.value).replace(',', '.')); if (!(n >= 0.3 && n <= 3)) { flash('Cisza: od 0,3 do 3 sekund'); el.focus(); return; } p[k] = n; }
           else if (el.dataset.usd) { const n = Number(String(el.value).replace(',', '.')); if (!(n >= 0 && n <= 10000)) { flash('Limit kosztu: kwota od 0 do 10000 USD'); el.focus(); return; } p[k] = n; }
           else if (el.type === 'number') { const n = Number(el.value); if (!Number.isInteger(n) || n < 1 || n > 30) { flash('Limity: liczba od 1 do 30'); el.focus(); return; } p[k] = n; }
           else p[k] = el.value;
@@ -412,6 +427,8 @@
       };
       const ttsSave = async (owner, patch, msg) => { try { await api('/api/agent/admin-tts', { method: 'POST', body: JSON.stringify({ owner, ...patch }) }); flash(msg); const y = body().scrollTop; await showAdmin(); body().scrollTop = y; } catch (x) { flash(x.message); } };
       body().querySelectorAll('[data-tts-allow]').forEach((el) => el.addEventListener('change', () => ttsSave(el.dataset.ttsAllow, { allowed: el.value === '' ? null : el.value === '1' }, 'Zapisano dostęp do naturalnego głosu')));
+      body().querySelectorAll('[data-stt-allow]').forEach((el) => el.addEventListener('change', () => ttsSave(el.dataset.sttAllow, { stt_allowed: el.value === '' ? null : el.value === '1' }, 'Zapisano dostęp do rozpoznawania mowy')));
+      body().querySelectorAll('[data-stt-min]').forEach((el) => el.addEventListener('change', () => { const v = String(el.value).trim(); if (v !== '' && !(Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 10000)) { flash('Limit minut: liczba od 0 do 10 000'); return; } ttsSave(el.dataset.sttMin, { stt_minutes: v === '' ? null : Number(v) }, 'Zapisano limit minut'); }));
       body().querySelectorAll('[data-tts-chars]').forEach((el) => el.addEventListener('change', () => { const v = String(el.value).trim(); if (v !== '' && !(Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 2000000)) { flash('Limit znaków: liczba od 0 do 2 000 000'); return; } ttsSave(el.dataset.ttsChars, { chars: v === '' ? null : Number(v) }, v === '' ? 'Limit domyślny' : 'Zapisano limit znaków'); }));
       body().querySelectorAll('[data-tts-voice]').forEach((el) => el.addEventListener('change', () => ttsSave(el.dataset.ttsVoice, { voice: String(el.value).trim() }, String(el.value).trim() ? 'Zapisano głos osoby' : 'Głos firmy')));
       body().querySelectorAll('[data-own]').forEach((el) => el.addEventListener('change', async () => {
@@ -617,6 +634,7 @@
       <select id="agDev"><option value="">Dobierz automatycznie (damski / męski)</option>${dev.map((v) => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === devSel ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>
       <p class="ag-hello">${dev.length ? `Polskie głosy na tym urządzeniu: ${dev.length}.` : 'To urządzenie nie ma polskiego głosu – zainstaluj go w ustawieniach telefonu.'} Brzmienie zależy od głosów zainstalowanych w telefonie lub komputerze. iPhone: Ustawienia → Dostępność → Treść mówiona → Głosy → Polski (np. „Zosia – rozszerzony”, „Krzysztof”). Android: Ustawienia → Zamiana tekstu na mowę → Google → Polski.</p>
       ${ttsHtml()}
+      ${sttHtml()}
       ${st.status?.modelFast ? `<h4>Model AI</h4>
       <label class="ag-vo ${st.status.precise ? 'cur' : ''}"><input type="checkbox" id="agPrecise" ${st.status.precise ? 'checked' : ''}><span><b>Dokładniej</b><small>zawsze najmocniejszy model – lepsze analizy, ale wolniej i drożej. Wyłączone: proste pytania obsługuje szybszy model, trudne (analizy, oferty, raporty, nowe firmy, pliki) mocniejszy.</small></span></label>` : ''}
       <h4>Tryb jazdy</h4>
@@ -631,6 +649,7 @@
     $('#agCar').addEventListener('change', (e) => { st.car = e.target.checked; localStorage.setItem('ag_car', st.car ? '1' : '0'); e.target.closest('label').classList.toggle('cur', st.car); flash(st.car ? 'Tryb jazdy włączony – dotknij „Mów”' : 'Tryb jazdy wyłączony'); });
     $('#agPrecise')?.addEventListener('change', (e) => { e.target.closest('label').classList.toggle('cur', e.target.checked); savePrefs({ precise: e.target.checked }, e.target.checked ? 'Dokładniej: zawsze najmocniejszy model' : 'Model dobierany automatycznie'); });
     loadJobs();
+    $('#agSttOn')?.addEventListener('change', (e) => savePrefs({ stt_on: e.target.checked }, e.target.checked ? 'Dokładne rozpoznawanie mowy włączone' : 'Dyktowanie przez telefon'));
     $('#agTtsOn')?.addEventListener('change', (e) => { unlockSpeech(); savePrefs({ tts_on: e.target.checked }, e.target.checked ? 'Naturalny głos włączony' : 'Naturalny głos wyłączony – czytam głosem urządzenia'); });
     body().querySelectorAll('input[name=agTtsMode]').forEach((r) => r.addEventListener('change', () => savePrefs({ tts_mode: r.value }, r.value === 'all' ? 'Naturalny głos przy każdym czytaniu' : 'Naturalny głos: tryb jazdy i „przeczytaj na głos”')));
     $('#agTtsTry')?.addEventListener('click', (e) => { e.preventDefault(); unlockSpeech(); say(`Cześć${st.status?.user?.first ? `, ${st.status.user.first}` : ''}! Tak brzmi mój naturalny głos.`, preset(), null, 'read'); });
@@ -680,6 +699,18 @@
         ${t.limit > 0 ? `<div class="ag-use-bar"><i style="width:${pct}%"></i></div>` : ''}
         <div class="ag-use-s"><span>ok. ${min(t.used)} min mowy${t.limit > 0 ? ` z ${min(t.limit)} min` : ' · bez limitu'}</span><span>limit odnowi się ${until}</span></div></div>
       ${t.ready ? '' : `<p class="ag-hello">${esc(t.why)}.</p>`}`;
+  }
+  function sttHtml() {
+    const s = st.status?.stt; if (!s || !s.configured) return '';
+    if (!s.allowed) return `<h4>Rozpoznawanie mowy</h4><p class="ag-hello">${esc(s.why)}. Dyktowanie działa przez telefon.</p>`;
+    const usedMin = Math.round(s.used / 60); const pct = s.limit > 0 ? Math.min(100, Math.round((s.used / (s.limit * 60)) * 100)) : 0;
+    const until = new Date(s.to).toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw', day: 'numeric', month: 'long' });
+    return `<h4>Rozpoznawanie mowy (ElevenLabs)</h4>
+      <label class="ag-vo ${s.on ? 'cur' : ''}"><input type="checkbox" id="agSttOn" ${s.on ? 'checked' : ''}><span><b>Dokładne rozpoznawanie mowy</b><small>lepiej rozumie nazwy klientów i produktów (BOBST, EBSK…); tekst pojawia się na bieżąco, a wiadomość wysyła się po krótkiej ciszy (ok. 1,5 s). Wyłączone – dyktowanie przez telefon</small></span></label>
+      <div class="ag-use ${s.limit > 0 && pct >= 100 ? 'full' : pct >= 80 ? 'warn' : ''}"><div class="ag-use-t"><b>Wykorzystane w tym miesiącu</b><span>${usedMin}${s.limit > 0 ? ` z ${s.limit}` : ''} min</span></div>
+        ${s.limit > 0 ? `<div class="ag-use-bar"><i style="width:${pct}%"></i></div>` : ''}
+        <div class="ag-use-s"><span>liczy się czas nagrania${s.limit > 0 ? '' : ' · bez limitu'}</span><span>limit odnowi się ${until}</span></div></div>
+      ${s.ready ? '' : `<p class="ag-hello">${esc(s.why)}.</p>`}`;
   }
   async function savePrefs(p, msg) {
     try { st.status = { ...st.status, ...(await api('/api/agent/prefs', { method: 'POST', body: JSON.stringify(p) })) }; rename(); flash(msg); if (st.view === 'settings') { const y = body().scrollTop; showSettings(); body().scrollTop = y; } } catch (e) { flash(e.message); }
@@ -739,6 +770,7 @@
     bar.hidden = !vs; $('[data-ag=mic]')?.classList.toggle('rec', !!vs); $('#ag').classList.toggle('ag-listen', !!vs);
     if (!vs) return;
     const idle = Date.now() - (vs.last || vs.t0);
+    if (vs.scribe) { $('#agVtxt').textContent = !vs.ready ? 'Łączę…' : !vs.heard ? 'Słucham… mów' : 'Słucham…'; return; }
     $('#agVtxt').textContent = !vs.heard ? 'Słucham… mów' : idle < 900 ? 'Słucham…' : `Wyślę za ${Math.max(1, Math.ceil((SILENCE_MS - idle) / 1000))} s`;
   }
   function listen() {
@@ -770,20 +802,80 @@
     r.start();
     return r;
   }
+  /* Rozpoznawanie mowy ElevenLabs Scribe (przez serwer firmy): dźwięk 16 kHz → WebSocket → tekst na bieżąco.
+     Koniec zdania wykrywa ElevenLabs (ok. 1,5 s ciszy) i wtedy wiadomość się wysyła. Przy błędzie – zwykłe dyktowanie telefonu. */
+  const ACtx = window.AudioContext || window.webkitAudioContext;
+  const useScribe = () => { const s = st.status?.stt; return !!(s && s.ready && s.on && window.WebSocket && ACtx && navigator.mediaDevices?.getUserMedia); };
+  async function scribeStart(v) {
+    const j = await api('/api/agent/stt-start', { method: 'POST', body: '{}' });
+    if (vs !== v) return;
+    let stream = null; let own = false;
+    if (IOS && hold && hold.getAudioTracks().some((t) => t.readyState === 'live')) stream = hold;
+    else { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); own = true; }
+    if (vs !== v) { if (own) stream.getTracks().forEach((t) => t.stop()); return; }
+    const ctx = st.actx; try { await ctx.resume(); } catch { /* bez wznowienia */ }
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const ws = new WebSocket(`${location.origin.replace(/^http/, 'ws')}${BASE}/stt-ws?t=${encodeURIComponent(j.ticket)}`); ws.binaryType = 'arraybuffer';
+    v.sc = { ws, proc, src, stream, own };
+    const ratio = ctx.sampleRate / 16000;
+    proc.onaudioprocess = (e) => {
+      if (ws.readyState !== 1) return;
+      const inp = e.inputBuffer.getChannelData(0); const n = Math.floor(inp.length / ratio); const out = new Int16Array(n);
+      for (let i = 0; i < n; i++) {
+        const a = Math.floor(i * ratio); const b = Math.min(inp.length, Math.floor((i + 1) * ratio)); let sum = 0;
+        for (let k = a; k < b; k++) sum += inp[k];
+        const x = Math.max(-1, Math.min(1, sum / Math.max(1, b - a))); out[i] = x < 0 ? x * 0x8000 : x * 0x7fff;
+      }
+      ws.send(out.buffer);
+    };
+    src.connect(proc); proc.connect(ctx.destination);
+    const show = () => { $('#agIn').value = `${v.base}${v.acc}${v.cur}`.replace(/\s+/g, ' ').trimStart(); grow(); vbar(); };
+    ws.onmessage = (ev) => {
+      if (vs !== v) return; let o; try { o = JSON.parse(ev.data); } catch { return; }
+      if (o.type === 'ready') { v.ready = true; vbar(); } else if (o.type === 'partial') { if (o.text.trim()) { v.heard = true; v.last = Date.now(); } v.cur = o.text; show(); } else if (o.type === 'final') {
+        if (o.text.trim()) { v.acc += `${o.text.trim()} `; v.heard = true; v.last = Date.now(); v.final = Date.now(); }
+        v.cur = ''; show();
+      } else if (o.type === 'error') v.scErr = o.error;
+    };
+    ws.onclose = () => { if (vs === v) scribeFail(v, v.scErr || (v.heard ? '' : 'Połączenie z rozpoznawaniem mowy przerwane')); };
+  }
+  function scribeStop(v) {
+    const c = v.sc; v.sc = null; if (!c) return;
+    try { c.proc.onaudioprocess = null; c.proc.disconnect(); c.src.disconnect(); } catch { /* już odłączone */ }
+    if (c.own) c.stream.getTracks().forEach((t) => t.stop());
+    try { c.ws.onclose = null; c.ws.close(); } catch { /* już zamknięte */ }
+  }
+  /** ElevenLabs niedostępny → dalej zwykłe dyktowanie telefonu (tekst w polu zostaje) */
+  function scribeFail(v, msg) {
+    if (vs !== v) return;
+    scribeStop(v); v.scribe = false; v.cur = '';
+    if (msg) flash(msg);
+    if (st.status?.stt && msg) st.status.stt.ready = false; // do odświeżenia stanu – dyktowanie przez telefon
+    if (!SR()) { stopVoice(false); return; }
+    try { v.starts = 1; v.t0 = Date.now(); rec = listen(); vbar(); } catch { stopVoice(false); }
+  }
   async function startVoice() {
-    if (!SR()) { flash('Ta przeglądarka nie obsługuje dyktowania – użyj Chrome albo Safari'); return; }
+    const sc = useScribe();
+    if (!sc && !SR()) { flash('Ta przeglądarka nie obsługuje dyktowania – użyj Chrome albo Safari'); return; }
+    // dźwięk dla ElevenLabs: jeden „odblokowany” dotknięciem kontekst audio na całą sesję (iPhone wymaga gestu)
+    if (sc && !st.actx) { try { st.actx = new ACtx(); } catch { /* bez dźwięku */ } }
+    if (sc && st.actx) st.actx.resume().catch(() => {});
     unlockSpeech();
     shush();
     await micHold();
     const v = $('#agIn').value.trim();
     vs = { base: v ? `${v} ` : '', acc: '', cur: '', alts: [], heard: false, t0: Date.now(), last: 0, starts: 1 };
-    try { rec = listen(); } catch (e) { vs = null; flash(`Mikrofon: ${e.message}`); return; }
+    if (sc && st.actx) { const me = vs; me.scribe = true; scribeStart(me).catch((e) => scribeFail(me, e.message)); }
+    else { try { rec = listen(); } catch (e) { vs = null; flash(`Mikrofon: ${e.message}`); return; } }
     // na komputerze kursor wraca do pola tekstu – Enter wysyła, można też poprawić tekst
     if (!matchMedia('(pointer:coarse)').matches) $('#agIn').focus();
     vs.iv = setInterval(() => {
       if (!vs) return;
       const idle = Date.now() - (vs.last || vs.t0);
       if (!vs.heard && idle > 12000) { flash('Nic nie usłyszałem – dotknij „Mów” i powiedz jeszcze raz'); stopVoice(false); return; }
+      // ElevenLabs zakończył zdanie (cisza ok. 1,5 s) i nic nowego nie słychać → wysyłam
+      if (vs.scribe && vs.final && !vs.cur.trim() && Date.now() - vs.last >= 700) { stopVoice(true); return; }
       if (vs.heard && idle >= SILENCE_MS) { stopVoice(true); return; }
       vbar();
     }, 250);
@@ -792,6 +884,7 @@
   function stopVoice(sendIt) {
     if (!vs) return;
     const v = vs; vs = null; clearInterval(v.iv);
+    scribeStop(v);
     const r = rec; rec = null; try { r?.abort(); } catch { /* już zakończone */ }
     micRelease(false);
     vbar();

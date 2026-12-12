@@ -1,6 +1,6 @@
 {
   "name": "panel-centralny",
-  "version": "1.0.47",
+  "version": "1.0.48",
   "private": true,
   "description": "Panel centralny dyrektora sprzedaży: Polkrys CRM + RTM CRM",
   "main": "server.js",
@@ -20,6 +20,7 @@
     "mammoth": "^1.8.0",
     "multer": "^1.4.5-lts.1",
     "nodemailer": "^10.6.3",
-    "puppeteer-core": "^23.11.1"
+    "puppeteer-core": "^23.11.1",
+    "ws": "^8.23.2"
   }
 }

@@ -60,14 +60,42 @@ const SET_DEF = {
   // naturalny głos ElevenLabs: włączony dla firmy, dla wszystkich (albo tylko osób z listy), model, głos, miesięczny limit znaków na osobę
   tts_enabled: process.env.ELEVENLABS_ENABLED !== '0',
   tts_all: process.env.ELEVENLABS_FOR_ALL !== '0',
-  tts_model: process.env.ELEVENLABS_MODEL === 'multi' ? 'multi' : 'flash',
+  tts_model: /^[a-z0-9_.-]{3,60}$/.test(process.env.ELEVENLABS_MODEL || '') ? process.env.ELEVENLABS_MODEL : 'eleven_v4_turbo',
   tts_voice: /^[A-Za-z0-9]{10,40}$/.test(process.env.ELEVENLABS_VOICE_ID || '') ? process.env.ELEVENLABS_VOICE_ID : '',
   tts_chars: Math.max(0, Math.min(2000000, parseInt(process.env.ELEVENLABS_MONTHLY_CHARS, 10) >= 0 ? parseInt(process.env.ELEVENLABS_MONTHLY_CHARS, 10) : 100000)),
+  // rozpoznawanie mowy ElevenLabs Scribe (na żywo, przez serwer panelu): włączone, dla wszystkich, model, miesięczny limit minut na osobę, cisza kończąca zdanie, słownik nazw
+  stt_enabled: process.env.ELEVENLABS_STT_ENABLED !== '0',
+  stt_all: process.env.ELEVENLABS_STT_FOR_ALL !== '0',
+  stt_model: /^[a-z0-9_.-]{3,60}$/.test(process.env.ELEVENLABS_STT_MODEL || '') ? process.env.ELEVENLABS_STT_MODEL : 'scribe_v2_realtime',
+  stt_minutes: Math.max(0, Math.min(10000, parseInt(process.env.ELEVENLABS_STT_MONTHLY_MINUTES, 10) >= 0 ? parseInt(process.env.ELEVENLABS_STT_MONTHLY_MINUTES, 10) : 60)),
+  stt_silence: Math.max(0.3, Math.min(3, Number(process.env.ELEVENLABS_STT_SILENCE) || 1.5)),
+  stt_terms: String(process.env.ELEVENLABS_STT_TERMS || '').slice(0, 1000),
 };
 // ElevenLabs: klucz tylko w .env panelu; modele i cena orientacyjna za 1000 znaków (USD)
 const EL_KEY = process.env.ELEVENLABS_API_KEY || '';
 const EL_BASE = (process.env.ELEVENLABS_BASE_URL || 'https://api.elevenlabs.io').replace(/\/$/, '');
-const EL_MODELS = { flash: { id: 'eleven_flash_v2_5', usd: 0.05, lang: true }, multi: { id: 'eleven_multilingual_v2', usd: 0.1, lang: false } };
+// znane modele głosu (ID z dokumentacji ElevenLabs); administrator może też wpisać inne ID modelu
+const EL_MODELS = {
+  eleven_v4_turbo: { name: 'v4 Turbo – szybki, naturalny (polecany)', usd: 0.04, lang: true },
+  eleven_v4: { name: 'v4 – najbardziej ekspresyjny', usd: 0.08, lang: true },
+  eleven_v3_conversational: { name: 'v3 konwersacyjny', usd: 0.04, lang: true },
+  eleven_v3: { name: 'v3', usd: 0.08, lang: true },
+  eleven_flash_v2_5: { name: 'Flash v2.5 (starszy)', usd: 0.05, lang: true },
+  eleven_multilingual_v2: { name: 'Multilingual v2 (starszy)', usd: 0.1, lang: false },
+};
+/** model głosu po ID (dawne „flash”/„multi” z wcześniejszych wersji też działają); nieznane ID – cena ostrożnie 0,08 USD, bez wymuszania języka */
+const elModel = (id) => { const k = id === 'flash' ? 'eleven_flash_v2_5' : id === 'multi' ? 'eleven_multilingual_v2' : id; return { id: k, ...(EL_MODELS[k] || { name: k, usd: 0.08, lang: false }) }; };
+/** zrozumiały komunikat z błędu ElevenLabs (status + treść) */
+function elError(status, body) {
+  const b = String(body || '');
+  if (/quota_exceeded|quota|credits|character_limit|insufficient/i.test(b)) return 'ElevenLabs: wyczerpane kredyty (minuty) planu – doładuj plan albo poczekaj na odnowienie. Do tego czasu czytam głosem urządzenia.';
+  if (/missing_permissions|permission/i.test(b)) return 'ElevenLabs: klucz API nie ma uprawnienia do tej funkcji – w ElevenLabs włącz „Dostęp” dla Text to Speech i Mowa na tekst';
+  if (/model/i.test(b) && status >= 400 && status < 500 && status !== 401) return 'ElevenLabs: nieznany albo niedostępny model głosu – sprawdź ID modelu w ustawieniach Krisa';
+  if (status === 401) return 'ElevenLabs: zły albo wyłączony klucz API';
+  if (status === 404) return 'ElevenLabs: nie ma głosu o takim ID';
+  if (status === 429) return 'ElevenLabs: za dużo zapytań naraz albo limit konta – spróbuj za chwilę';
+  return `ElevenLabs: błąd ${status}`;
+}
 // ceny API w USD za 1 mln tokenów: wejście, wyjście, odczyt z pamięci podręcznej, zapis do pamięci podręcznej; wyszukiwanie 0,01 USD
 const PRICES = { opus: [4, 20, 0.2, 5], sonnet: [2, 10, 0.1, 2.5], haiku: [0.1, 0.5, 0.01, 0.125], fable: [8, 40, 0.2, 10], mythos: [8, 40, 0.2, 10] };
 const priceOf = (model) => PRICES[Object.keys(PRICES).find((k) => String(model).includes(k))] || PRICES.opus;
@@ -98,13 +126,16 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
     CREATE TABLE IF NOT EXISTS agent_tts (owner TEXT PRIMARY KEY, who_name TEXT NOT NULL DEFAULT '', allowed INTEGER, chars INTEGER, voice TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS agent_tts_usage (id INTEGER PRIMARY KEY, owner TEXT NOT NULL, who_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, chars INTEGER NOT NULL, model TEXT NOT NULL DEFAULT '');
     CREATE INDEX IF NOT EXISTS agent_tts_usage_owner ON agent_tts_usage (owner, at);
+    CREATE TABLE IF NOT EXISTS agent_stt_usage (id INTEGER PRIMARY KEY, owner TEXT NOT NULL, who_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, secs REAL NOT NULL, model TEXT NOT NULL DEFAULT '');
+    CREATE INDEX IF NOT EXISTS agent_stt_usage_owner ON agent_stt_usage (owner, at);
   `);
   /* ustawienia Krisa dla całej firmy (administrator panelu): wybór modelu, staranność, limity wyszukiwań */
-  const SET_KIND = { routing: 'bool', effort: 'effort', web_searches: 'n', web_fetches: 'n', social_searches: 'n', social_fetches: 'n', limit_period: 'period', limit_usd: 'usd', tts_enabled: 'bool', tts_all: 'bool', tts_model: 'ttsmodel', tts_voice: 'voice', tts_chars: 'chars' };
+  const SET_KIND = { routing: 'bool', effort: 'effort', web_searches: 'n', web_fetches: 'n', social_searches: 'n', social_fetches: 'n', limit_period: 'period', limit_usd: 'usd', tts_enabled: 'bool', tts_all: 'bool', tts_model: 'ttsmodel', tts_voice: 'voice', tts_chars: 'chars', stt_enabled: 'bool', stt_all: 'bool', stt_model: 'ttsmodel', stt_minutes: 'minutes', stt_silence: 'silence', stt_terms: 'terms' };
   const usdOk = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 10000;
   const setOk = (k, v) => (SET_KIND[k] === 'bool' ? typeof v === 'boolean' : SET_KIND[k] === 'effort' ? EFFORTS.includes(v) : SET_KIND[k] === 'period' ? ['day', 'week', 'month'].includes(v)
-    : SET_KIND[k] === 'usd' ? usdOk(v) : SET_KIND[k] === 'ttsmodel' ? ['flash', 'multi'].includes(v) : SET_KIND[k] === 'voice' ? v === '' || /^[A-Za-z0-9]{10,40}$/.test(v)
-    : SET_KIND[k] === 'chars' ? Number.isInteger(v) && v >= 0 && v <= 2000000 : Number.isInteger(v) && v >= 1 && v <= 30);
+    : SET_KIND[k] === 'usd' ? usdOk(v) : SET_KIND[k] === 'ttsmodel' ? typeof v === 'string' && /^[a-z0-9_.-]{3,60}$/.test(v) : SET_KIND[k] === 'voice' ? v === '' || /^[A-Za-z0-9]{10,40}$/.test(v)
+    : SET_KIND[k] === 'chars' ? Number.isInteger(v) && v >= 0 && v <= 2000000 : SET_KIND[k] === 'minutes' ? Number.isInteger(v) && v >= 0 && v <= 10000
+    : SET_KIND[k] === 'silence' ? typeof v === 'number' && v >= 0.3 && v <= 3 : SET_KIND[k] === 'terms' ? typeof v === 'string' && v.length <= 1000 : Number.isInteger(v) && v >= 1 && v <= 30);
   /** aktualne ustawienia: zapis administratora w bazie, inaczej wartość z .env */
   function cfg() {
     const o = { ...SET_DEF };
@@ -157,7 +188,7 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
     }
   }
   /* ---------- naturalny głos ElevenLabs: dostęp, miesięczny limit znaków, zużycie ---------- */
-  const ttsRow = (owner) => db.prepare('SELECT allowed, chars, voice FROM agent_tts WHERE owner=?').get(owner) || {};
+  const ttsRow = (owner) => db.prepare('SELECT allowed, chars, voice, stt_allowed, stt_minutes FROM agent_tts WHERE owner=?').get(owner) || {};
   /** stan naturalnego głosu dla osoby (status w oknie i lista administratora) */
   function ttsOf(owner, C = cfg()) {
     const r = ttsRow(owner); const { from, to } = periodOf('month');
@@ -168,17 +199,28 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
     const why = !EL_KEY ? 'Brak klucza ElevenLabs w .env panelu' : !C.tts_enabled ? 'Administrator wyłączył naturalny głos' : !allowed ? 'Administrator nie włączył Ci naturalnego głosu'
       : !voice ? 'Administrator nie ustawił głosu ElevenLabs' : limit > 0 && used >= limit ? 'Miesięczny limit naturalnego głosu wykorzystany – do końca miesiąca czytam głosem urządzenia' : '';
     return { configured: !!EL_KEY && !!C.tts_enabled, allowed, ready: !why, why, used, limit, custom: r.chars !== null && r.chars !== undefined, customAllowed: r.allowed !== null && r.allowed !== undefined, voice: r.voice || '', to,
-      usdPer1k: EL_MODELS[C.tts_model].usd };
+      usdPer1k: elModel(C.tts_model).usd };
   }
+  /** stan rozpoznawania mowy ElevenLabs dla osoby: dostęp, miesięczny limit minut, zużycie (sekundy) */
+  function sttOf(owner, C = cfg()) {
+    const r = ttsRow(owner); const { to } = periodOf('month');
+    const used = sttUsed(owner);
+    const allowed = r.stt_allowed === null || r.stt_allowed === undefined ? !!C.stt_all : !!r.stt_allowed;
+    const limit = r.stt_minutes === null || r.stt_minutes === undefined ? C.stt_minutes : r.stt_minutes;
+    const why = !EL_KEY ? 'Brak klucza ElevenLabs w .env panelu' : !C.stt_enabled ? 'Administrator wyłączył rozpoznawanie mowy ElevenLabs' : !allowed ? 'Administrator nie włączył Ci rozpoznawania mowy ElevenLabs'
+      : limit > 0 && used >= limit * 60 ? 'Miesięczny limit rozpoznawania mowy wykorzystany – do końca miesiąca dyktowanie działa przez telefon' : '';
+    return { configured: !!EL_KEY && !!C.stt_enabled, allowed, ready: !why, why, used: Math.round(used), limit, custom: r.stt_minutes !== null && r.stt_minutes !== undefined, customAllowed: r.stt_allowed !== null && r.stt_allowed !== undefined, to };
+  }
+  const sttUsed = (owner) => { const { from, to } = periodOf('month'); return db.prepare('SELECT COALESCE(SUM(secs),0) n FROM agent_stt_usage WHERE owner=? AND at>=? AND at<?').get(owner, from, to).n; };
   /* własne imię i głos asystenta – osobno dla każdego użytkownika (panel:id, pk:id, rtm:id) */
   const CUSTOM_NAMES = !/^(0|nie|no|false|off)$/i.test(String(process.env.AGENT_CUSTOM_NAMES || '1').trim());
   const VOICES = ['f-calm', 'f-soft', 'f-warm', 'f-bright', 'f-fun', 'm-pro', 'm-deep', 'm-rough', 'm-cheer', 'x-robot', 'x-squirrel'];
   const INTERNAL_RX = /surow|transport\D{0,20}\d|kalkulat|marż|marz[ay]|koszt\D{0,20}\d|zł\s*\/\s*m|m²|\bm2\b|bobst|użyt|uzyt|druk\s*[12]\s*k|\bkurs\b|wg\s+kalk|według\s+kalk|cen[ay]?\s+zakup/i;
   const prefKey = (who) => (who?.kind === 'crm' ? `${who.co}:${who.uid}` : `panel:${who?.uid ?? 0}`);
-  for (const [t, c, d] of [['agent_prefs', 'precise', 'INTEGER NOT NULL DEFAULT 0'], ['agent_prefs', 'look', "TEXT NOT NULL DEFAULT ''"], ['agent_prefs', 'tts_on', 'INTEGER NOT NULL DEFAULT 1'], ['agent_prefs', 'tts_mode', "TEXT NOT NULL DEFAULT ''"], ['agent_conv', 'tier', "TEXT NOT NULL DEFAULT ''"]]) {
+  for (const [t, c, d] of [['agent_prefs', 'precise', 'INTEGER NOT NULL DEFAULT 0'], ['agent_prefs', 'look', "TEXT NOT NULL DEFAULT ''"], ['agent_prefs', 'tts_on', 'INTEGER NOT NULL DEFAULT 1'], ['agent_prefs', 'tts_mode', "TEXT NOT NULL DEFAULT ''"], ['agent_prefs', 'stt_on', 'INTEGER NOT NULL DEFAULT 1'], ['agent_tts', 'stt_allowed', 'INTEGER'], ['agent_tts', 'stt_minutes', 'INTEGER'], ['agent_conv', 'tier', "TEXT NOT NULL DEFAULT ''"]]) {
     if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`);
   }
-  const prefsOf = (who) => db.prepare('SELECT name, voice, precise, look, tts_on, tts_mode FROM agent_prefs WHERE owner=?').get(prefKey(who)) || { name: '', voice: '', precise: 0, look: '', tts_on: 1, tts_mode: '' };
+  const prefsOf = (who) => db.prepare('SELECT name, voice, precise, look, tts_on, tts_mode, stt_on FROM agent_prefs WHERE owner=?').get(prefKey(who)) || { name: '', voice: '', precise: 0, look: '', tts_on: 1, tts_mode: '', stt_on: 1 };
   const nameOf = (who) => (CUSTOM_NAMES && prefsOf(who).name) || AGENT_NAME;
   db.pragma('foreign_keys = ON');
   // rozmowy przypisane do konta panelu (każdy widzi swoje; NULL = wspólne, np. raport tygodniowy)
@@ -1110,12 +1152,107 @@ Zmiany:
   function statusFor(who) {
     const first = firstName(who.name);
     const pr = prefsOf(who);
-    const base = { enabled: hasKey(), model: MODEL, modelFast: cfg().routing ? MODEL_FAST : '', adminSettings: who.kind === 'panel' && !!who.admin, usage: usageOf(who), precise: !!pr.precise, look: pr.look || 'a', tts: (() => { const t = ttsOf(prefKey(who)); return { ...t, voice: undefined, on: !!pr.tts_on, mode: pr.tts_mode === 'all' ? 'all' : 'drive' }; })(), unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
+    const base = { enabled: hasKey(), model: MODEL, modelFast: cfg().routing ? MODEL_FAST : '', adminSettings: who.kind === 'panel' && !!who.admin, usage: usageOf(who), precise: !!pr.precise, look: pr.look || 'a', tts: (() => { const t = ttsOf(prefKey(who)); return { ...t, voice: undefined, on: !!pr.tts_on, mode: pr.tts_mode === 'all' ? 'all' : 'drive' }; })(), stt: { ...sttOf(prefKey(who)), on: !!pr.stt_on }, unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
     if (who.kind !== 'crm') return { ...base, sub: 'Polkrys · RTM · panel · internet', intro: 'Widzę oba CRM-y (Polkrys i RTM), dane panelu, pliki i internet. Mogę też przygotować zadanie, ogłoszenie, spotkanie, wiadomość czy e-mail – wykonam je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.panel,
       directorEmail: DIRECTOR_EMAIL ? DIRECTOR_EMAIL.replace(/^(.).*(@.*)$/, '$1…$2') : '', report: true, log: true, readOnly: !!who.view };
     if (who.level === 'full') return { ...base, sub: `${coName(who.co)} CRM · internet · każdy temat`, intro: `Widzę cały ${coName(who.co)} CRM (klienci, notatki, oferty, pliki) i internet – i mogę rozmawiać na każdy temat.`+' Mogę dodać klienta, notatkę, przypomnienie, spotkanie, wiadomość czy e-mail – zapiszę je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.full };
     return { ...base, sub: `${coName(who.co)} CRM · sprzedaż`, intro: 'Pomagam we wszystkim, co dotyczy pracy w CRM-ie: klienci, szukanie nowych firm (także w internecie i mediach społecznościowych), oferty i wyliczenia, spotkania, przypomnienia, notatki, e-maile. Zmiany zapiszę dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.basic };
   }
+
+  /* ---------- rozpoznawanie mowy ElevenLabs Scribe Realtime – przez serwer panelu ----------
+     1) okno asystenta: POST …/stt-start → jednorazowy bilet (60 s), sprawdzone uprawnienia i limit minut
+     2) przeglądarka (albo CRM w jej imieniu) otwiera WebSocket …/stt-ws?t=bilet i wysyła dźwięk PCM 16 kHz
+     3) panel łączy się z ElevenLabs (klucz tylko tutaj), odsyła tekst na bieżąco i liczy sekundy nagrania */
+  const STT_TICKETS = new Map();
+  const STT_MAX_SECS = 15 * 60; // jedna sesja nasłuchu – potem okno otwiera nową
+  const STT_BASE_TERMS = ['Polkrys', 'RTM', 'Kris', 'BOBST', 'EBSK', 'EBS', 'BBSK', 'fala B', 'fala E', 'fala C', 'fala BC', 'fala EB', 'tektura lita', 'tektura falista',
+    'karton klapowy', 'karton fasonowy', 'sztanca', 'fleksografia', 'kaszerowanie', 'gramatura', 'bez nadruku', 'nadruk 1 kolor', 'nadruk 2 kolory', 'Huhtamaki', 'tacki', 'pizza'];
+  /** słownik nazw dla rozpoznawania mowy: słownik administratora, nazwy branżowe, skróty produktów, klienci (najpierw własni) – maks. 100 haseł / 1000 znaków */
+  async function sttTerms(w, C) {
+    const out = []; const seen = new Set(); let len = 0;
+    const add = (t) => {
+      t = String(t || '').replace(/\b(sp\.?\s*z\s*o\.?\s*o\.?|spółka z ograniczoną odpowiedzialnością|s\.?\s?a\.|sp\.?\s*[jk]\.?|s\.c\.)/gi, ' ').replace(/[<>{}[\]\\"„”]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[,.;-]+$/, '');
+      if (t.length < 2 || t.length > 50 || t.split(' ').length > 5) return;
+      const k = t.toLowerCase(); if (seen.has(k) || out.length >= 100 || len + t.length > 1000) return;
+      seen.add(k); out.push(t); len += t.length;
+    };
+    String(C.stt_terms || '').split(/[,;\n]+/).forEach(add);
+    STT_BASE_TERMS.forEach(add);
+    try { db.prepare('SELECT code FROM product_dict ORDER BY rowid DESC LIMIT 40').all().forEach((r) => add(r.code)); } catch { /* brak słownika produktów */ }
+    try {
+      for (const co of w.kind === 'crm' ? [w.co] : ['pk', 'rtm']) {
+        const cl = ((await snapOf(co))?.clients || []).filter((c) => c.name);
+        const mine = w.kind === 'crm' ? cl.filter((c) => Number(c.ownerId) === Number(w.uid)) : [];
+        [...mine, ...cl].slice(0, 400).forEach((c) => add(c.name));
+      }
+    } catch { /* CRM niedostępny – bez nazw klientów */ }
+    return out;
+  }
+  const sttErrPl = (type, msg) => (type === 'quota_exceeded' ? 'ElevenLabs: wyczerpane godziny rozpoznawania mowy w planie – dyktuję przez telefon'
+    : type === 'auth_error' ? 'ElevenLabs: klucz API bez uprawnienia „Mowa na tekst” albo zły klucz'
+      : type === 'unaccepted_terms' ? 'ElevenLabs: zaakceptuj warunki usługi na koncie ElevenLabs'
+        : ['rate_limited', 'queue_overflow', 'resource_exhausted', 'commit_throttled'].includes(type) ? 'ElevenLabs: chwilowo przeciążony – dyktuję przez telefon'
+          : `ElevenLabs: błąd rozpoznawania mowy (${type}${msg ? `: ${String(msg).slice(0, 120)}` : ''})`);
+  const WSlib = require('ws');
+  const sttWss = new WSlib.WebSocketServer({ noServer: true, maxPayload: 512 * 1024 });
+  /** obsługa „upgrade” serwera HTTP panelu; zwraca true, gdy to połączenie rozpoznawania mowy */
+  function sttUpgrade(req, socket, head) {
+    let u; try { u = new URL(req.url, 'http://x'); } catch { return false; }
+    if (!/^\/api\/(agent|kris)\/stt-ws$/.test(u.pathname)) return false;
+    const key = u.searchParams.get('t') || ''; const t = STT_TICKETS.get(key); STT_TICKETS.delete(key);
+    if (!t || t.exp < Date.now()) { socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); socket.destroy(); return true; }
+    t.start = Date.now();
+    sttWss.handleUpgrade(req, socket, head, (ws) => sttRelay(ws, t));
+    return true;
+  }
+  function sttRelay(b, t) {
+    const C = t.C; const RATE = 16000;
+    const q = new URLSearchParams({ model_id: C.stt_model, audio_format: 'pcm_16000', language_code: 'pl', commit_strategy: 'vad', vad_silence_threshold_secs: String(C.stt_silence) });
+    t.terms.forEach((x) => q.append('keyterms', x));
+    const el = new WSlib.WebSocket(`${EL_BASE.replace(/^http/, 'ws')}/v1/speech-to-text/realtime?${q}`, { headers: { 'xi-api-key': EL_KEY }, handshakeTimeout: 10000 });
+    const queue = []; let bytes = 0; let ended = false; let lastAudio = Date.now();
+    const tell = (o) => { if (b.readyState === 1) b.send(JSON.stringify(o)); };
+    const end = (err) => {
+      if (ended) return; ended = true; clearInterval(iv);
+      if (err) tell({ type: 'error', error: err });
+      try { b.close(); } catch { /* już zamknięte */ }
+      try { el.terminate(); } catch { /* już zamknięte */ }
+      const secs = bytes / (RATE * 2);
+      if (secs > 0) try { db.prepare('INSERT INTO agent_stt_usage (owner,who_name,at,secs,model) VALUES (?,?,?,?,?)').run(t.owner, t.who, now(), Math.round(secs * 10) / 10, C.stt_model); } catch (e) { console.error('stt zużycie', e.message); }
+    };
+    const chunk = (buf, commit) => ({ message_type: 'input_audio_chunk', audio_base_64: buf.toString('base64'), commit, sample_rate: RATE });
+    const iv = setInterval(() => {
+      if (Date.now() - t.start > STT_MAX_SECS * 1000) end();
+      else if (Date.now() - lastAudio > 60000) end();
+    }, 5000);
+    b.on('message', (d, bin) => {
+      if (ended) return;
+      if (bin) {
+        const buf = Buffer.from(d); bytes += buf.length; lastAudio = Date.now();
+        if (bytes / (RATE * 2) > t.maxSecs) return end('Limit rozpoznawania mowy w tym miesiącu wykorzystany – dalej dyktuję przez telefon');
+        const m = JSON.stringify(chunk(buf, false));
+        if (el.readyState === 1) el.send(m); else if (queue.length < 300) queue.push(m);
+        return;
+      }
+      let o; try { o = JSON.parse(String(d)); } catch { return; }
+      if (o.commit && el.readyState === 1) el.send(JSON.stringify(chunk(Buffer.alloc(0), true)));
+    });
+    b.on('close', () => end()); b.on('error', () => end());
+    el.on('open', () => { queue.splice(0).forEach((m) => el.send(m)); });
+    el.on('unexpected-response', (rq, rs) => { console.error('[stt] ElevenLabs HTTP', rs.statusCode); end(rs.statusCode === 401 || rs.statusCode === 403 ? sttErrPl('auth_error') : rs.statusCode === 429 ? sttErrPl('rate_limited') : `ElevenLabs: błąd ${rs.statusCode}`); });
+    el.on('error', (e) => { console.error('[stt] ElevenLabs', e.message); end(`ElevenLabs nie odpowiada (${e.code || e.message})`); });
+    el.on('close', () => end());
+    el.on('message', (d) => {
+      let o; try { o = JSON.parse(String(d)); } catch { return; }
+      const ty = o.message_type;
+      if (ty === 'session_started') tell({ type: 'ready' });
+      else if (ty === 'partial_transcript') tell({ type: 'partial', text: o.text || '' });
+      else if (ty === 'committed_transcript' || ty === 'committed_transcript_with_timestamps') { if (ty === 'committed_transcript') tell({ type: 'final', text: o.text || '' }); }
+      else if (ty === 'session_time_limit_exceeded' || ty === 'insufficient_audio_activity') end();
+      else if (o.error || /error|exceeded|limited|overflow|exhausted|terms|throttled/.test(ty || '')) { console.error('[stt] ElevenLabs', ty, o.error); end(sttErrPl(ty, o.error)); }
+    });
+  }
+  setInterval(() => { const n = Date.now(); for (const [k, v] of STT_TICKETS) if (v.exp < n) STT_TICKETS.delete(k); }, 60e3).unref();
 
   function mount(base, guard, whoOf, panel) {
     const W = (req) => whoOf(req);
@@ -1132,7 +1269,8 @@ Zmiany:
       const look = req.body?.look === undefined ? (cur.look || '') : ['a', 'b', 'c', 'd'].includes(req.body.look) ? req.body.look : '';
       const ttsOn = req.body?.tts_on === undefined ? (cur.tts_on ? 1 : 0) : req.body.tts_on ? 1 : 0;
       const ttsMode = req.body?.tts_mode === undefined ? (cur.tts_mode || '') : req.body.tts_mode === 'all' ? 'all' : 'drive';
-      db.prepare('INSERT INTO agent_prefs (owner,name,voice,precise,look,tts_on,tts_mode,updated_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(owner) DO UPDATE SET name=excluded.name, voice=excluded.voice, precise=excluded.precise, look=excluded.look, tts_on=excluded.tts_on, tts_mode=excluded.tts_mode, updated_at=excluded.updated_at').run(prefKey(w), name, voice, precise, look, ttsOn, ttsMode, now());
+      const sttOn = req.body?.stt_on === undefined ? (cur.stt_on ? 1 : 0) : req.body.stt_on ? 1 : 0;
+      db.prepare('INSERT INTO agent_prefs (owner,name,voice,precise,look,tts_on,tts_mode,stt_on,updated_at) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(owner) DO UPDATE SET name=excluded.name, voice=excluded.voice, precise=excluded.precise, look=excluded.look, tts_on=excluded.tts_on, tts_mode=excluded.tts_mode, stt_on=excluded.stt_on, updated_at=excluded.updated_at').run(prefKey(w), name, voice, precise, look, ttsOn, ttsMode, sttOn, now());
       res.json(statusFor(w));
     }));
     /** naturalny głos: tekst → mowa z ElevenLabs (mp3); why: car (tryb jazdy), read („przeczytaj na głos”), auto (pozostałe czytanie) */
@@ -1145,7 +1283,7 @@ Zmiany:
       let text = str(req.body?.text, 2500).replace(/\s+/g, ' ').trim();
       if (!text) throw new HttpError(400, 'Brak tekstu');
       if (t.limit > 0) { const left = t.limit - t.used; if (left <= 0) throw new HttpError(409, t.why); if (text.length > left) text = text.slice(0, left); }
-      const M = EL_MODELS[C.tts_model]; const voice = ttsRow(owner).voice || C.tts_voice;
+      const M = elModel(C.tts_model); const voice = ttsRow(owner).voice || C.tts_voice;
       const ac = new AbortController(); res.on('close', () => ac.abort());
       let r;
       try {
@@ -1157,11 +1295,22 @@ Zmiany:
       } catch (e) { if (ac.signal.aborted) return; throw new HttpError(502, `ElevenLabs nie odpowiada (${e.cause?.code || e.message})`); }
       if (!r.ok) {
         const e = await r.text().catch(() => ''); console.error('[tts] ElevenLabs', r.status, e.slice(0, 300));
-        throw new HttpError(502, r.status === 401 ? 'ElevenLabs: zły klucz API' : r.status === 404 ? 'ElevenLabs: nie ma głosu o takim ID' : r.status === 429 ? 'ElevenLabs: limit konta wyczerpany albo za dużo naraz' : `ElevenLabs: błąd ${r.status}`);
+        throw new HttpError(502, elError(r.status, e));
       }
       const buf = Buffer.from(await r.arrayBuffer());
       try { db.prepare('INSERT INTO agent_tts_usage (owner,who_name,at,chars,model) VALUES (?,?,?,?,?)').run(owner, whoLabel(w), now(), text.length, M.id); } catch (e) { console.error('tts zużycie', e.message); }
       res.set('Cache-Control', 'no-store').type('audio/mpeg').send(buf);
+    }));
+    /** rozpoznawanie mowy ElevenLabs: jednorazowy bilet na połączenie WebSocket …/stt-ws (ważny 60 s) */
+    app.post(`${base}/stt-start`, guard, wrap(async (req, res) => {
+      const w = W(req); const owner = prefKey(w); const C = cfg(); const s = sttOf(owner, C);
+      if (!s.ready) throw new HttpError(409, s.why);
+      if (!prefsOf(w).stt_on) throw new HttpError(409, 'Rozpoznawanie mowy ElevenLabs wyłączone w Twoich ustawieniach');
+      const left = s.limit > 0 ? s.limit * 60 - sttUsed(owner) : Infinity;
+      const terms = await sttTerms(w, C);
+      const ticket = require('crypto').randomBytes(24).toString('base64url');
+      STT_TICKETS.set(ticket, { owner, who: whoLabel(w), C, terms, exp: Date.now() + 60000, start: Date.now(), maxSecs: Math.min(STT_MAX_SECS, left) });
+      res.json({ ticket, terms: terms.length, silence: C.stt_silence, maxSecs: Math.round(Math.min(STT_MAX_SECS, left)) });
     }));
     /** ustawienia Krisa dla całej firmy – tylko administrator panelu */
     if (panel) {
@@ -1172,19 +1321,20 @@ Zmiany:
         const m = new Map();
         for (const r of db.prepare("SELECT owner, MAX(at) last FROM agent_usage WHERE owner NOT LIKE 'panel:0' GROUP BY owner ORDER BY last DESC LIMIT 300").all()) m.set(r.owner, {});
         for (const r of db.prepare('SELECT owner FROM agent_limits').all()) m.set(r.owner, {});
-        for (const r of db.prepare('SELECT owner FROM agent_tts UNION SELECT DISTINCT owner FROM agent_tts_usage').all()) if (r.owner !== 'panel:0') m.set(r.owner, {});
+        for (const r of db.prepare('SELECT owner FROM agent_tts UNION SELECT DISTINCT owner FROM agent_tts_usage UNION SELECT DISTINCT owner FROM agent_stt_usage').all()) if (r.owner !== 'panel:0') m.set(r.owner, {});
         return [...m.keys()].map((owner) => {
           const u = db.prepare('SELECT COALESCE(SUM(usd),0) usd, COALESCE(SUM(inp+outp+cache_r+cache_w),0) tok FROM agent_usage WHERE owner=? AND at>=? AND at<?').get(owner, from, to);
           const name = db.prepare('SELECT who_name FROM agent_usage WHERE owner=? ORDER BY at DESC LIMIT 1').get(owner)?.who_name || db.prepare('SELECT who_name FROM agent_limits WHERE owner=?').get(owner)?.who_name
-            || db.prepare('SELECT who_name FROM agent_tts_usage WHERE owner=? ORDER BY at DESC LIMIT 1').get(owner)?.who_name || owner;
+            || db.prepare('SELECT who_name FROM agent_tts_usage WHERE owner=? ORDER BY at DESC LIMIT 1').get(owner)?.who_name || db.prepare('SELECT who_name FROM agent_stt_usage WHERE owner=? ORDER BY at DESC LIMIT 1').get(owner)?.who_name || owner;
           const l = limitFor(owner, C);
           const t = ttsOf(owner, C);
           return { owner, name, used: Math.round(u.usd * 10000) / 10000, tokens: u.tok, limit: l.usd, custom: l.custom,
-            tts: { allowed: t.allowed, customAllowed: t.customAllowed, used: t.used, limit: t.limit, custom: t.custom, voice: t.voice } };
+            tts: { allowed: t.allowed, customAllowed: t.customAllowed, used: t.used, limit: t.limit, custom: t.custom, voice: t.voice },
+            stt: (({ allowed, customAllowed, used, limit, custom }) => ({ allowed, customAllowed, used, limit, custom }))(sttOf(owner, C)) };
         }).sort((a, b) => b.used - a.used);
       };
       const autoUsed = () => { const { from, to } = periodOf(cfg().limit_period); return db.prepare("SELECT COALESCE(SUM(usd),0) usd FROM agent_usage WHERE owner='panel:0' AND at>=? AND at<?").get(from, to).usd; };
-      const view = () => ({ ...cfg(), def: SET_DEF, ttsKey: !!EL_KEY, ttsModels: EL_MODELS, model: MODEL, modelFast: MODEL_FAST, people: people(), autoUsed: autoUsed(), pln: USD_PLN, ...periodOf(cfg().limit_period) });
+      const view = () => ({ ...cfg(), def: SET_DEF, ttsKey: !!EL_KEY, ttsModels: EL_MODELS, ttsModel: elModel(cfg().tts_model), model: MODEL, modelFast: MODEL_FAST, people: people(), autoUsed: autoUsed(), pln: USD_PLN, ...periodOf(cfg().limit_period) });
       app.get(`${base}/admin-settings`, guard, wrap((req, res) => { adm(req); res.json(view()); }));
       app.post(`${base}/admin-settings`, guard, wrap((req, res) => {
         const w = adm(req); const b = req.body || {};
@@ -1193,9 +1343,9 @@ Zmiany:
           if (b.reset) { db.prepare('DELETE FROM agent_settings').run(); return; }
           for (const k of Object.keys(SET_KIND)) {
             if (b[k] === undefined) continue;
-            const v = ['n', 'usd', 'chars'].includes(SET_KIND[k]) ? Number(b[k]) : SET_KIND[k] === 'voice' ? String(b[k]).trim() : b[k];
+            const v = ['n', 'usd', 'chars', 'minutes', 'silence'].includes(SET_KIND[k]) ? Number(b[k]) : ['voice', 'ttsmodel', 'terms'].includes(SET_KIND[k]) ? String(b[k]).trim() : b[k];
             if (!setOk(k, v)) throw new HttpError(400, k === 'effort' ? 'Staranność: low, medium albo high' : k === 'routing' ? 'Wybór modelu: tak albo nie' : k === 'limit_period' ? 'Okres limitu: dzień, tydzień albo miesiąc' : k === 'limit_usd' ? 'Limit kosztu: kwota od 0 do 10000 USD'
-              : k === 'tts_voice' ? 'ID głosu ElevenLabs: same litery i cyfry (10–40 znaków)' : k === 'tts_chars' ? 'Limit znaków: liczba od 0 do 2 000 000' : k === 'tts_model' ? 'Model głosu: flash albo multi' : SET_KIND[k] === 'bool' ? 'Wartość: tak albo nie' : 'Limity: liczba od 1 do 30');
+              : k === 'tts_voice' ? 'ID głosu ElevenLabs: same litery i cyfry (10–40 znaków)' : k === 'tts_chars' ? 'Limit znaków: liczba od 0 do 2 000 000' : k === 'tts_model' ? 'ID modelu głosu: małe litery, cyfry i _ (np. eleven_v4_turbo)' : k === 'stt_model' ? 'ID modelu rozpoznawania: małe litery, cyfry i _ (np. scribe_v2_realtime)' : k === 'stt_minutes' ? 'Limit minut: liczba od 0 do 10 000' : k === 'stt_silence' ? 'Cisza: od 0,3 do 3 sekund' : k === 'stt_terms' ? 'Słownik: najwyżej 1000 znaków' : SET_KIND[k] === 'bool' ? 'Wartość: tak albo nie' : 'Limity: liczba od 1 do 30');
             up.run(k, JSON.stringify(v), w.login || String(w.uid), now());
           }
         });
@@ -1222,14 +1372,17 @@ Zmiany:
         const w = W(req); if (!w.admin) throw new HttpError(403, 'Tylko administrator panelu');
         const b = req.body || {}; const owner = str(b.owner, 40);
         if (!/^[a-z]+:\d+$/.test(owner) || owner === 'panel:0') throw new HttpError(400, 'Nieprawidłowa osoba');
-        const cur = db.prepare('SELECT * FROM agent_tts WHERE owner=?').get(owner) || { allowed: null, chars: null, voice: '' };
+        const cur = db.prepare('SELECT * FROM agent_tts WHERE owner=?').get(owner) || { allowed: null, chars: null, voice: '', stt_allowed: null, stt_minutes: null };
+        const sttAllowed = b.stt_allowed === undefined ? cur.stt_allowed ?? null : b.stt_allowed === null ? null : b.stt_allowed ? 1 : 0;
+        let sttMin = cur.stt_minutes ?? null;
+        if (b.stt_minutes !== undefined) { if (b.stt_minutes === null || b.stt_minutes === '') sttMin = null; else { sttMin = Number(b.stt_minutes); if (!Number.isInteger(sttMin) || sttMin < 0 || sttMin > 10000) throw new HttpError(400, 'Limit minut: liczba od 0 do 10 000'); } }
         const allowed = b.allowed === undefined ? cur.allowed : b.allowed === null ? null : b.allowed ? 1 : 0;
         let chars = cur.chars;
         if (b.chars !== undefined) { if (b.chars === null || b.chars === '') chars = null; else { chars = Number(b.chars); if (!Number.isInteger(chars) || chars < 0 || chars > 2000000) throw new HttpError(400, 'Limit znaków: liczba od 0 do 2 000 000'); } }
         let voice = cur.voice;
         if (b.voice !== undefined) { voice = String(b.voice || '').trim(); if (voice && !/^[A-Za-z0-9]{10,40}$/.test(voice)) throw new HttpError(400, 'ID głosu ElevenLabs: same litery i cyfry (10–40 znaków)'); }
         const name = db.prepare('SELECT who_name FROM agent_usage WHERE owner=? ORDER BY at DESC LIMIT 1').get(owner)?.who_name || cur.who_name || '';
-        db.prepare('INSERT INTO agent_tts (owner,who_name,allowed,chars,voice,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(owner) DO UPDATE SET allowed=excluded.allowed, chars=excluded.chars, voice=excluded.voice, updated_at=excluded.updated_at').run(owner, name, allowed, chars, voice, now());
+        db.prepare('INSERT INTO agent_tts (owner,who_name,allowed,chars,voice,stt_allowed,stt_minutes,updated_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(owner) DO UPDATE SET allowed=excluded.allowed, chars=excluded.chars, voice=excluded.voice, stt_allowed=excluded.stt_allowed, stt_minutes=excluded.stt_minutes, updated_at=excluded.updated_at').run(owner, name, allowed, chars, voice, sttAllowed, sttMin, now());
         res.json({ ok: true });
       }));
     }
@@ -1369,5 +1522,5 @@ Zmiany:
   }));
 
   JOBS.start();
-  return { runAgent, weeklyReport };
+  return { runAgent, weeklyReport, sttUpgrade };
 };

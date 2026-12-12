@@ -88,7 +88,7 @@ module.exports = function kris({ app, db, auth, wrap, HttpError, isAdmin }) {
     res.json({ ...st, level: req.krisLevel, canManage });
   }));
 
-  app.all(/^\/api\/kris\/(convs(\/\d+)?|chat|prefs|tts|jobs(\/\d+)?|memory\/\d+|files(\/\d+)?|actions\/\d+\/(run|cancel))$/, auth, gate, (req, res, next) => (req.method === 'POST' && req.path === '/api/kris/files' ? rawUpload(req, res, next) : next()), wrap(async (req, res) => {
+  app.all(/^\/api\/kris\/(convs(\/\d+)?|chat|prefs|tts|stt-start|jobs(\/\d+)?|memory\/\d+|files(\/\d+)?|actions\/\d+\/(run|cancel))$/, auth, gate, (req, res, next) => (req.method === 'POST' && req.path === '/api/kris/files' ? rawUpload(req, res, next) : next()), wrap(async (req, res) => {
     if (req.krisLevel === 'none') throw new HttpError(403, 'Nie masz dostępu do asystenta – poproś administratora CRM-u');
     if (!on()) throw new HttpError(503, 'CRM nie jest połączony z Panelem centralnym (brak HUB_KEY)');
     if (!['GET', 'POST', 'DELETE'].includes(req.method)) throw new HttpError(405, 'Niedozwolone');
@@ -116,5 +116,32 @@ module.exports = function kris({ app, db, auth, wrap, HttpError, isAdmin }) {
     res.status(r.status).type(ct).send(Buffer.from(await r.arrayBuffer()));
   }));
 
-  return { levelOf };
+  /* rozpoznawanie mowy ElevenLabs: WebSocket /api/kris/stt-ws?t=bilet → panel (bilet wydał panel po sprawdzeniu osoby w …/stt-start) */
+  const WSlib = require('ws');
+  const wss = new WSlib.WebSocketServer({ noServer: true, maxPayload: 512 * 1024 });
+  function upgrade(req, socket, head) {
+    let u; try { u = new URL(req.url, 'http://x'); } catch { return false; }
+    if (u.pathname !== '/api/kris/stt-ws') return false;
+    const t = u.searchParams.get('t') || '';
+    if (!on() || !/^[\w-]{20,64}$/.test(t)) { socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); socket.destroy(); return true; }
+    wss.handleUpgrade(req, socket, head, (b) => {
+      const p = new WSlib.WebSocket(`${PANEL.replace(/^http/, 'ws')}/api/kris/stt-ws?t=${encodeURIComponent(t)}`, { headers: { 'X-Hub-Key': KEY }, handshakeTimeout: 10000 });
+      const q = []; let done = false;
+      const end = (err) => {
+        if (done) return; done = true;
+        if (err && b.readyState === 1) b.send(JSON.stringify({ type: 'error', error: err }));
+        try { b.close(); } catch { /* już zamknięte */ }
+        try { p.terminate(); } catch { /* już zamknięte */ }
+      };
+      b.on('message', (d, bin) => { if (p.readyState === 1) p.send(d, { binary: bin }); else if (q.length < 300) q.push([d, bin]); });
+      p.on('open', () => q.splice(0).forEach(([d, bin]) => p.send(d, { binary: bin })));
+      p.on('message', (d, bin) => { if (b.readyState === 1) b.send(d, { binary: bin }); });
+      p.on('unexpected-response', () => end('Panel centralny odrzucił połączenie – spróbuj jeszcze raz'));
+      p.on('error', () => end('Panel centralny nie odpowiada'));
+      b.on('close', () => end()); b.on('error', () => end()); p.on('close', () => end());
+    });
+    return true;
+  }
+
+  return { levelOf, upgrade };
 };

@@ -922,7 +922,7 @@ setInterval(tick, 20e3);
 /* ----- Czat i status online ----- */
 require('./mail')({ app, db, auth, wrap, HttpError, now, notifyUser, upload, UPLOAD_DIR });
 // Asystent AI „Kris” w oknie czatu (mózg w Panelu centralnym, poziomy dostępu ustawia administrator) – kris.js
-require('./kris')({ app, db, auth, wrap, HttpError, isAdmin: (u) => core.isAdmin(u) });
+const KRIS = require('./kris')({ app, db, auth, wrap, HttpError, isAdmin: (u) => core.isAdmin(u) });
 sseNotify = require('./chat')({ app, db, auth, wrap, HttpError, now, notifyUser, upload, UPLOAD_DIR, MAX_UPLOAD_MB }).notifyOpen;
 
 /* ----- Frontend (PWA) ----- */
@@ -944,4 +944,6 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
   res.status(status).json({ error: status === 500 ? 'Błąd serwera' : err.message });
 });
 
-app.listen(PORT, () => console.log(`RTM CRM działa na http://localhost:${PORT}`));
+const server = app.listen(PORT, () => console.log(`RTM CRM działa na http://localhost:${PORT}`));
+// rozpoznawanie mowy asystenta (WebSocket /api/kris/stt-ws) – pozostałe połączenia „upgrade” są zamykane
+server.on('upgrade', (req, socket, head) => { if (!KRIS.upgrade(req, socket, head)) socket.destroy(); });

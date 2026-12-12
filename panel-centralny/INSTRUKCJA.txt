@@ -114,23 +114,44 @@ Kris może czytać odpowiedzi naturalnym, ludzkim głosem z ElevenLabs. Bez tego
 bezpłatnym głosem telefonu lub komputera.
 
 1. elevenlabs.io → załóż konto firmowe i wybierz plan z dostępem do API.
-2. Developers → API Keys → Create → zaznacz uprawnienie „Text to Speech” → skopiuj klucz.
+2. Developers → API Keys → Utwórz klucz → „Ogranicz klucz”: Text to Speech = Dostęp, Mowa na tekst = Dostęp,
+   reszta = Brak dostępu → skopiuj klucz.
 3. Voices → wybierz polski głos (albo sklonuj swój) → „Copy voice ID”.
 4. Na serwerze:  nano /opt/panel-centralny/.env  i dopisz:
      ELEVENLABS_API_KEY=<klucz>
      ELEVENLABS_VOICE_ID=<ID głosu>
    Zapisz i uruchom panel:  cd /opt/panel-centralny && docker compose up -d --force-recreate
 5. Panel → okno Krisa → ☰ → Ustawienia administratora → „Naturalny głos (ElevenLabs)”:
-   włącznik dla firmy, „Dla wszystkich” albo tylko wybrane osoby, model (Flash / Multilingual),
+   włącznik dla firmy, „Dla wszystkich” albo tylko wybrane osoby, ID modelu (domyślnie eleven_v4_turbo; z listy albo wpisane),
    ID głosu firmy, miesięczny limit znaków na osobę. Niżej lista osób: dostęp (Tak / Nie / wg firmy),
    własny limit i własny głos (np. sklonowany głos tej osoby – tylko za jej zgodą).
 6. Każdy użytkownik: okno Krisa → Ustawienia → „Naturalny głos”: wł./wył. oraz kiedy:
    „Tryb jazdy i przeczytaj na głos” (taniej) albo „Zawsze, gdy czytam na głos”.
 
-Koszt: ok. 0,05 USD (Flash) albo 0,10 USD (Multilingual) za 1000 znaków ≈ 1 minuta mowy.
+Koszt: ok. 0,04 USD (v4 Turbo) albo 0,08 USD (v4) za 1000 znaków ≈ 1 minuta mowy. Plan Creator: 550 000 znaków
+na v4 Turbo w cenie (pula dla całej firmy) – ustaw limit na osobę tak, żeby suma się w niej zmieściła.
 Płacisz tylko za to, co Kris przeczyta naturalnym głosem. Po wyczerpaniu limitu Kris
 do końca miesiąca czyta głosem urządzenia. Tekst czytanych odpowiedzi trafia do ElevenLabs.
 Serwer łączy się z api.elevenlabs.io (ruch wychodzący, port 443).
+
+ROZPOZNAWANIE MOWY KRISA – ELEVENLABS SCRIBE (od panelu v1.48)
+------------------------------------------------------------
+Dyktowanie do Krisa może iść przez ElevenLabs zamiast przez telefon: lepiej rozumie nazwy (BOBST, EBSK, klienci),
+tekst pojawia się na bieżąco, a wiadomość wysyła się po ok. 1,5 s ciszy (zamiast 5 s).
+Droga dźwięku: telefon → serwer CRM-u → panel → ElevenLabs (klucz tylko w .env panelu). Wymaga tego samego klucza
+z uprawnieniem „Mowa na tekst”. Bez niego, przy błędzie albo po limicie – dyktowanie przez telefon jak dotąd.
+
+1. Klucz ElevenLabs z uprawnieniem „Mowa na tekst” = Dostęp (jak wyżej, punkt 2).
+2. Panel → okno Krisa → ☰ → Ustawienia administratora → „Rozpoznawanie mowy (ElevenLabs Scribe)”:
+   włącznik, „Dla wszystkich”, miesięczny limit minut na osobę, cisza kończąca wypowiedź, model,
+   słownik nazw (hasła po przecinku). Nazwy klientów z CRM-u i skróty produktów dochodzą same.
+   Niżej lista osób: dostęp (Tak / Nie / wg firmy) i własny limit minut.
+3. Każdy użytkownik: okno Krisa → Ustawienia → „Dokładne rozpoznawanie mowy” wł./wył. + zużycie w tym miesiącu.
+
+Koszt: ok. 0,22 USD za godzinę nagrania + 0,08 USD za słownik nazw. Plan Creator: ok. 6 godzin w cenie
+(pula dla całej firmy). Nagrania poleceń głosowych trafiają do ElevenLabs.
+Serwer potrzebuje ruchu wychodzącego do api.elevenlabs.io (port 443, także WebSocket). Brama Caddy przepuszcza
+WebSocket sama – nic nie trzeba zmieniać.
 
 KONEKTOR DLA CLAUDE – KRS, CEIDG, PRZETARGI (od panelu v1.40)
 ------------------------------------------------------------

@@ -824,7 +824,7 @@ app.post('/api/files/:id/share', auth, wrap(async (req, res) => {
 }));
 
 /* ======================= Asystent AI (agent.js) ======================= */
-require('./agent')({ app, db, auth, wrap, HttpError, now, str, crm, getSnap, getStore, setStore, invalidate, CO, local, repId, RTM_OFF, UPLOAD_DIR, curUser, mainUser,
+const AGENT_API = require('./agent')({ app, db, auth, wrap, HttpError, now, str, crm, getSnap, getStore, setStore, invalidate, CO, local, repId, RTM_OFF, UPLOAD_DIR, curUser, mainUser,
   actions: { createTask, saveBoard, createVisit } });
 
 /* ======================= strona ======================= */
@@ -845,7 +845,7 @@ app.use((err, req, res, next) => {
   res.status(st).json({ error: st >= 500 && st !== 502 && st !== 503 ? 'Błąd serwera' : err.message });
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`Panel centralny działa na porcie ${PORT}`);
   ['pk', 'rtm'].forEach((co) => { if (!CO[co].key) console.warn(`UWAGA: brak klucza dla ${CO[co].name} CRM w .env`); });
   // imiona kont technicznych w CRM-ach (gdyby ktoś usunął konto w CRM-ie, tworzy się ponownie z właściwym imieniem)
@@ -857,3 +857,5 @@ app.listen(PORT, () => {
   setInterval(() => pollInbox().catch((e) => console.error('skrzynka', e.message)), 60e3); setTimeout(() => pollInbox().catch(() => {}), 15e3); setTimeout(syncProjSoon, 20e3);
   setInterval(() => db.prepare('DELETE FROM sessions WHERE expires_at<?').run(now()), 6 * 3600e3);
 });
+// rozpoznawanie mowy ElevenLabs (WebSocket …/stt-ws) – pozostałe połączenia „upgrade” są zamykane
+server.on('upgrade', (req, socket, head) => { if (!AGENT_API.sttUpgrade(req, socket, head)) socket.destroy(); });
