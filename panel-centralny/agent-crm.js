@@ -124,6 +124,23 @@ module.exports = function agentCrm({ crm, HttpError, str, out, coOf, coName, inv
           const bad = txt.flatMap((t) => t.split(/(?<=[.!?;])\s+|\n+/)).filter((z) => OFFER_INTERNAL_RX.test(z));
           if (bad.length) throw new HttpError(400, `Oferta idzie do klienta – usuń z title/note dane wewnętrzne (koszty, surowiec, transport, kalkulator, marża): ${bad.join(' ')}`);
         }
+        // DELETE lists/<id>: tylko spotkania (nie listy zadań ani cele)
+        let delNote = '';
+        if (method === 'DELETE' && /^lists\/\d+$/.test(b)) {
+          const hh = crmWin ? { 'X-Kris-As': String(who.uid) } : {};
+          const l = await crm(co, 'GET', b, undefined, { headers: hh }).catch((e) => { throw new HttpError(400, `Nie znalazłem w CRM-ie pozycji ${b} (${e.message}). Spotkania i ich id: crm_read calendar.`); });
+          if (l?.kind !== 'meeting') throw new HttpError(400, 'Asystent usuwa z list tylko spotkania – list zadań i celów nie usuwa');
+          delNote = `Spotkanie: ${l.title || ''}${l.meeting_at ? ` · ${new Date(l.meeting_at).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', dateStyle: 'short', timeStyle: 'short' })}` : ''}`;
+        }
+        if (method === 'DELETE' && /^reminders\/\d+$/.test(b)) {
+          const hh = crmWin ? { 'X-Kris-As': String(who.uid) } : {};
+          const cal = await crm(co, 'GET', 'calendar', undefined, { headers: hh }).catch(() => null);
+          const evs = Array.isArray(cal) ? cal : Array.isArray(cal?.events) ? cal.events : null;
+          const id = Number(b.split('/')[1]);
+          if (evs && !evs.some((e) => e && e.type === 'reminder' && Number(e.id) === id)) {
+            if (evs.some((e) => e && e.type === 'meeting' && Number(e.id) === id)) throw new HttpError(400, `${id} to spotkanie, nie przypomnienie – usuń je przez DELETE lists/${id}`);
+          }
+        }
         let file = null;
         if (P.multipart(b)) {
           if (!i.file_id) throw new HttpError(400, `${b}: podaj file_id – plik z tej rozmowy (załącznik albo plik utworzony przez create_file)`);
@@ -136,7 +153,7 @@ module.exports = function agentCrm({ crm, HttpError, str, out, coOf, coName, inv
           const one = Array.isArray(u) ? u.find((x) => Number(x.id) === Number(i.as_user_id)) : u;
           as = Number(i.as_user_id); asName = one?.name || `osoba id ${as}`;
         }
-        const summary = [str(i.summary, 400).trim() || 'Zmiana w CRM',
+        const summary = [str(i.summary, 400).trim() || 'Zmiana w CRM', delNote,
           ...humanize(body),
           file && `Plik: ${file.name}`,
           !crmWin && `${coName(co)} CRM · ${as ? `w imieniu: ${asName}` : 'jako konto Panelu centralnego'}`].filter(Boolean).join('\n');
