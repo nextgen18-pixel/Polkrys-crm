@@ -382,6 +382,7 @@
         <label class="ag-adm"><span><b>Model głosu (ID)</b><small>Wybierz z listy albo wpisz ID nowego modelu z ElevenLabs (Docs → Models). Teraz: ${esc(j.ttsModel.name)}, ok. ${String(j.ttsModel.usd).replace('.', ',')} USD / 1000 znaków.</small></span>
           <input data-k="tts_model" list="agTtsModels" value="${esc(j.ttsModel.id)}" maxlength="60" autocapitalize="off" spellcheck="false" style="width:180px"><datalist id="agTtsModels">${Object.entries(j.ttsModels).map(([id, m]) => `<option value="${id}">${esc(m.name)} · ${String(m.usd).replace('.', ',')} USD</option>`).join('')}</datalist></label>
         <label class="ag-adm"><span><b>ID głosu firmy</b><small>ElevenLabs → Voices → głos → „Copy voice ID”. Osoba z listy może mieć własny głos (np. swój sklonowany).</small></span><input data-k="tts_voice" value="${esc(j.tts_voice)}" placeholder="np. 21m00Tcm4TlvDq8ikWAM" maxlength="40" autocapitalize="off" spellcheck="false"></label>
+        <label class="ag-adm" style="display:block"><span><b>Głosy do wyboru dla użytkowników</b><small>Każdy wybiera swój w ustawieniach Krisa. Jeden głos w linii: „nazwa: ID”, np. „Oskar – ciepły męski: AbCd1234EfGh5678IjKl”. Najwyżej 12. Puste = wszyscy mają głos firmy. Głosy najpierw dodaj w ElevenLabs do „Moich Głosów”.</small></span><textarea data-k="tts_voices" data-vlist="1" rows="4" style="width:100%;margin-top:6px" autocapitalize="off" spellcheck="false">${esc((j.tts_voices || []).map((x) => `${x.name}: ${x.id}`).join('\n'))}</textarea></label>
         <label class="ag-adm"><span><b>Miesięczny limit znaków na osobę</b><small>Domyślny dla każdego. 100 000 znaków ≈ 100 minut mowy ≈ ${(100 * j.ttsModel.usd).toFixed(0)} USD. 0 = bez limitu.</small></span><input type="number" min="0" max="2000000" step="1000" data-k="tts_chars" data-chars="1" value="${j.tts_chars}" inputmode="numeric" style="width:120px"></label>`
         : '<div class="ag-hello" style="padding:0 0 4px">Wyłączony: w pliku .env panelu nie ma ELEVENLABS_API_KEY. Instrukcja w INSTRUKCJA.txt (rozdział „Naturalny głos”).</div>'}
         ${j.ttsKey ? `<h4>Rozpoznawanie mowy (ElevenLabs Scribe)</h4>
@@ -417,6 +418,15 @@
           const k = el.dataset.k;
           if (el.type === 'checkbox') p[k] = el.checked;
           else if (el.dataset.chars) { const n = Number(el.value); if (!Number.isInteger(n) || n < 0 || n > 2000000) { flash('Limit znaków: liczba od 0 do 2 000 000'); el.focus(); return; } p[k] = n; }
+          else if (el.dataset.vlist) {
+            const list = [];
+            for (const line of el.value.split('\n').map((x) => x.trim()).filter(Boolean)) {
+              const m = line.match(/^(.*?)[\s:=|–-]+([A-Za-z0-9]{10,40})$/);
+              if (!m || !m[1].trim()) { flash(`Głosy: zapisz jako „nazwa: ID” – popraw linię „${line.slice(0, 40)}”`); el.focus(); return; }
+              list.push({ name: m[1].trim().replace(/[\s:=|–-]+$/, '').slice(0, 40), id: m[2] });
+            }
+            p[k] = list;
+          }
           else if (el.dataset.min) { const n = Number(el.value); if (!Number.isInteger(n) || n < 0 || n > 10000) { flash('Limit minut: liczba od 0 do 10 000'); el.focus(); return; } p[k] = n; }
           else if (el.dataset.sec) { const n = Number(String(el.value).replace(',', '.')); if (!(n >= 0.3 && n <= 3)) { flash('Cisza: od 0,3 do 3 sekund'); el.focus(); return; } p[k] = n; }
           else if (el.dataset.usd) { const n = Number(String(el.value).replace(',', '.')); if (!(n >= 0 && n <= 10000)) { flash('Limit kosztu: kwota od 0 do 10000 USD'); el.focus(); return; } p[k] = n; }
@@ -574,7 +584,7 @@
     for (const x of plain.split(/(?<=[.!?…;:])\s+/)) { if ((cur + ' ' + x).length > 1800 && cur) { chunks.push(cur); cur = x; } else cur = cur ? `${cur} ${x}` : x; }
     if (cur) chunks.push(cur);
     const tok = (st.sayTok = (st.sayTok || 0) + 1); const au = st.au;
-    const get = (txt) => fetch(`${BASE}/tts`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: txt, why }) })
+    const get = (txt) => fetch(`${BASE}/tts`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: txt, why, ...(st.elTry ? { voice: st.elTry } : {}) }) })
       .then(async (r) => { if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.error || `Błąd ${r.status}`), { status: r.status }); } return URL.createObjectURL(await r.blob()); });
     const done = () => { if (st.sayTok !== tok) return; sbar(false); body().querySelectorAll('.ag-say.on').forEach((b) => b.classList.remove('on')); refreshTts(); if (then) setTimeout(then, 400); };
     const fallback = (k, e) => { if (st.sayTok !== tok) return; flash(`${e.message} – czytam głosem urządzenia`); refreshTts(); devSay(chunks.slice(k).join(' '), p, then); };
@@ -652,6 +662,14 @@
     $('#agSttOn')?.addEventListener('change', (e) => savePrefs({ stt_on: e.target.checked }, e.target.checked ? 'Dokładne rozpoznawanie mowy włączone' : 'Dyktowanie przez telefon'));
     $('#agTtsOn')?.addEventListener('change', (e) => { unlockSpeech(); savePrefs({ tts_on: e.target.checked }, e.target.checked ? 'Naturalny głos włączony' : 'Naturalny głos wyłączony – czytam głosem urządzenia'); });
     body().querySelectorAll('input[name=agTtsMode]').forEach((r) => r.addEventListener('change', () => savePrefs({ tts_mode: r.value }, r.value === 'all' ? 'Naturalny głos przy każdym czytaniu' : 'Naturalny głos: tryb jazdy i „przeczytaj na głos”')));
+    body().querySelectorAll('input[name=agElVoice]').forEach((r) => r.addEventListener('change', () => savePrefs({ el_voice: r.value }, 'Głos zapisany')));
+    body().querySelectorAll('[data-el-try]').forEach((bt) => bt.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation(); unlockSpeech(); shush();
+      const nm = bt.closest('label')?.querySelector('b')?.textContent || '';
+      st.elTry = bt.dataset.elTry || 'company';
+      say(`Cześć${st.status?.user?.first ? `, ${st.status.user.first}` : ''}! Tak brzmi głos ${nm}.`, preset(), () => { st.elTry = null; }, 'read');
+      setTimeout(() => { st.elTry = null; }, 15000);
+    }));
     $('#agTtsTry')?.addEventListener('click', (e) => { e.preventDefault(); unlockSpeech(); say(`Cześć${st.status?.user?.first ? `, ${st.status.user.first}` : ''}! Tak brzmi mój naturalny głos.`, preset(), null, 'read'); });
     body().querySelectorAll('input[name=agLook]').forEach((r) => r.addEventListener('change', () => { applyLook(r.value); savePrefs({ look: r.value }, 'Wygląd zapisany'); }));
     body().querySelectorAll('input[name=agVoice]').forEach((r) => r.addEventListener('change', () => savePrefs({ voice: r.value }, 'Głos zapisany')));
@@ -695,6 +713,7 @@
       ${t.on ? `<div class="ag-vos">
         <label class="ag-vo ${t.mode !== 'all' ? 'cur' : ''}"><input type="radio" name="agTtsMode" value="drive" ${t.mode !== 'all' ? 'checked' : ''}><span><b>Tryb jazdy i „przeczytaj na głos”</b><small>taniej: naturalny głos tylko w rozmowie bez rąk, po poleceniu „przeczytaj” i przycisku Czytaj</small></span></label>
         <label class="ag-vo ${t.mode === 'all' ? 'cur' : ''}"><input type="radio" name="agTtsMode" value="all" ${t.mode === 'all' ? 'checked' : ''}><span><b>Zawsze, gdy czytam na głos</b><small>także odpowiedzi na pytania głosowe i z włączonym głośnikiem</small></span></label></div>` : ''}
+      ${t.on && t.voices?.length ? `<div class="ag-vos">${[{ id: '', name: 'Głos firmy' }, ...t.voices].map((x) => `<label class="ag-vo ${(t.myVoice || '') === x.id ? 'cur' : ''}"><input type="radio" name="agElVoice" value="${esc(x.id)}" ${(t.myVoice || '') === x.id ? 'checked' : ''}><span><b>${esc(x.name)}</b><small>${x.id ? 'głos ElevenLabs' : 'domyślny, ustawiony przez administratora'}</small></span><button type="button" class="ag-btn sec" data-el-try="${esc(x.id)}">Posłuchaj</button></label>`).join('')}</div>` : ''}
       <div class="ag-use ${t.limit > 0 && pct >= 100 ? 'full' : pct >= 80 ? 'warn' : ''}"><div class="ag-use-t"><b>Wykorzystane w tym miesiącu</b><span>${n(t.used)}${t.limit > 0 ? ` z ${n(t.limit)}` : ''} znaków</span></div>
         ${t.limit > 0 ? `<div class="ag-use-bar"><i style="width:${pct}%"></i></div>` : ''}
         <div class="ag-use-s"><span>ok. ${min(t.used)} min mowy${t.limit > 0 ? ` z ${min(t.limit)} min` : ' · bez limitu'}</span><span>limit odnowi się ${until}</span></div></div>

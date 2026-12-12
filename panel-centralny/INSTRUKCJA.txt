@@ -125,6 +125,11 @@ bezpłatnym głosem telefonu lub komputera.
    włącznik dla firmy, „Dla wszystkich” albo tylko wybrane osoby, ID modelu (domyślnie eleven_v4_turbo; z listy albo wpisane),
    ID głosu firmy, miesięczny limit znaków na osobę. Niżej lista osób: dostęp (Tak / Nie / wg firmy),
    własny limit i własny głos (np. sklonowany głos tej osoby – tylko za jej zgodą).
+   „Głosy do wyboru dla użytkowników” (od v1.49): jeden głos w linii „nazwa: ID”, np.
+     Oskar – ciepły męski: <ID głosu>
+   Każdy wybiera potem swój głos w ustawieniach Krisa i może go odsłuchać („Posłuchaj”).
+   Głosy najpierw dodaj w ElevenLabs do „Moich Głosów” (Głosy → głos → Dodaj; ID: ⋯ → Kopiuj ID głosu).
+   Głos ustawiony osobie przez administratora (lista osób niżej) ma pierwszeństwo przed jej wyborem.
 6. Każdy użytkownik: okno Krisa → Ustawienia → „Naturalny głos”: wł./wył. oraz kiedy:
    „Tryb jazdy i przeczytaj na głos” (taniej) albo „Zawsze, gdy czytam na głos”.
 
