@@ -57,7 +57,17 @@ const SET_DEF = {
   // limit kosztu na osobę: okres (dzień/tydzień/miesiąc) i kwota w USD (0 = bez limitu)
   limit_period: ['day', 'week', 'month'].includes(process.env.AGENT_LIMIT_PERIOD) ? process.env.AGENT_LIMIT_PERIOD : 'month',
   limit_usd: Math.max(0, Math.min(10000, Number(process.env.AGENT_LIMIT_USD) || 0)),
+  // naturalny głos ElevenLabs: włączony dla firmy, dla wszystkich (albo tylko osób z listy), model, głos, miesięczny limit znaków na osobę
+  tts_enabled: process.env.ELEVENLABS_ENABLED !== '0',
+  tts_all: process.env.ELEVENLABS_FOR_ALL !== '0',
+  tts_model: process.env.ELEVENLABS_MODEL === 'multi' ? 'multi' : 'flash',
+  tts_voice: /^[A-Za-z0-9]{10,40}$/.test(process.env.ELEVENLABS_VOICE_ID || '') ? process.env.ELEVENLABS_VOICE_ID : '',
+  tts_chars: Math.max(0, Math.min(2000000, parseInt(process.env.ELEVENLABS_MONTHLY_CHARS, 10) >= 0 ? parseInt(process.env.ELEVENLABS_MONTHLY_CHARS, 10) : 100000)),
 };
+// ElevenLabs: klucz tylko w .env panelu; modele i cena orientacyjna za 1000 znaków (USD)
+const EL_KEY = process.env.ELEVENLABS_API_KEY || '';
+const EL_BASE = (process.env.ELEVENLABS_BASE_URL || 'https://api.elevenlabs.io').replace(/\/$/, '');
+const EL_MODELS = { flash: { id: 'eleven_flash_v2_5', usd: 0.05, lang: true }, multi: { id: 'eleven_multilingual_v2', usd: 0.1, lang: false } };
 // ceny API w USD za 1 mln tokenów: wejście, wyjście, odczyt z pamięci podręcznej, zapis do pamięci podręcznej; wyszukiwanie 0,01 USD
 const PRICES = { opus: [4, 20, 0.2, 5], sonnet: [2, 10, 0.1, 2.5], haiku: [0.1, 0.5, 0.01, 0.125], fable: [8, 40, 0.2, 10], mythos: [8, 40, 0.2, 10] };
 const priceOf = (model) => PRICES[Object.keys(PRICES).find((k) => String(model).includes(k))] || PRICES.opus;
@@ -85,12 +95,16 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
       inp INTEGER NOT NULL DEFAULT 0, outp INTEGER NOT NULL DEFAULT 0, cache_r INTEGER NOT NULL DEFAULT 0, cache_w INTEGER NOT NULL DEFAULT 0, searches INTEGER NOT NULL DEFAULT 0, usd REAL NOT NULL DEFAULT 0);
     CREATE INDEX IF NOT EXISTS agent_usage_owner ON agent_usage (owner, at);
     CREATE TABLE IF NOT EXISTS agent_limits (owner TEXT PRIMARY KEY, who_name TEXT NOT NULL DEFAULT '', usd REAL NOT NULL, updated_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS agent_tts (owner TEXT PRIMARY KEY, who_name TEXT NOT NULL DEFAULT '', allowed INTEGER, chars INTEGER, voice TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS agent_tts_usage (id INTEGER PRIMARY KEY, owner TEXT NOT NULL, who_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, chars INTEGER NOT NULL, model TEXT NOT NULL DEFAULT '');
+    CREATE INDEX IF NOT EXISTS agent_tts_usage_owner ON agent_tts_usage (owner, at);
   `);
   /* ustawienia Krisa dla całej firmy (administrator panelu): wybór modelu, staranność, limity wyszukiwań */
-  const SET_KIND = { routing: 'bool', effort: 'effort', web_searches: 'n', web_fetches: 'n', social_searches: 'n', social_fetches: 'n', limit_period: 'period', limit_usd: 'usd' };
+  const SET_KIND = { routing: 'bool', effort: 'effort', web_searches: 'n', web_fetches: 'n', social_searches: 'n', social_fetches: 'n', limit_period: 'period', limit_usd: 'usd', tts_enabled: 'bool', tts_all: 'bool', tts_model: 'ttsmodel', tts_voice: 'voice', tts_chars: 'chars' };
   const usdOk = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 10000;
   const setOk = (k, v) => (SET_KIND[k] === 'bool' ? typeof v === 'boolean' : SET_KIND[k] === 'effort' ? EFFORTS.includes(v) : SET_KIND[k] === 'period' ? ['day', 'week', 'month'].includes(v)
-    : SET_KIND[k] === 'usd' ? usdOk(v) : Number.isInteger(v) && v >= 1 && v <= 30);
+    : SET_KIND[k] === 'usd' ? usdOk(v) : SET_KIND[k] === 'ttsmodel' ? ['flash', 'multi'].includes(v) : SET_KIND[k] === 'voice' ? v === '' || /^[A-Za-z0-9]{10,40}$/.test(v)
+    : SET_KIND[k] === 'chars' ? Number.isInteger(v) && v >= 0 && v <= 2000000 : Number.isInteger(v) && v >= 1 && v <= 30);
   /** aktualne ustawienia: zapis administratora w bazie, inaczej wartość z .env */
   function cfg() {
     const o = { ...SET_DEF };
@@ -142,15 +156,29 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
       throw new HttpError(429, `Limit asystenta ${PERIOD_PL[u.period]} został wykorzystany: ${c2(u.used)} z ${c2(u.limit)} USD. Limit odnowi się ${d}. Jeśli potrzebujesz więcej, poproś administratora panelu o zwiększenie limitu.`);
     }
   }
+  /* ---------- naturalny głos ElevenLabs: dostęp, miesięczny limit znaków, zużycie ---------- */
+  const ttsRow = (owner) => db.prepare('SELECT allowed, chars, voice FROM agent_tts WHERE owner=?').get(owner) || {};
+  /** stan naturalnego głosu dla osoby (status w oknie i lista administratora) */
+  function ttsOf(owner, C = cfg()) {
+    const r = ttsRow(owner); const { from, to } = periodOf('month');
+    const used = db.prepare('SELECT COALESCE(SUM(chars),0) n FROM agent_tts_usage WHERE owner=? AND at>=? AND at<?').get(owner, from, to).n;
+    const allowed = r.allowed === null || r.allowed === undefined ? !!C.tts_all : !!r.allowed;
+    const limit = r.chars === null || r.chars === undefined ? C.tts_chars : r.chars;
+    const voice = r.voice || C.tts_voice;
+    const why = !EL_KEY ? 'Brak klucza ElevenLabs w .env panelu' : !C.tts_enabled ? 'Administrator wyłączył naturalny głos' : !allowed ? 'Administrator nie włączył Ci naturalnego głosu'
+      : !voice ? 'Administrator nie ustawił głosu ElevenLabs' : limit > 0 && used >= limit ? 'Miesięczny limit naturalnego głosu wykorzystany – do końca miesiąca czytam głosem urządzenia' : '';
+    return { configured: !!EL_KEY && !!C.tts_enabled, allowed, ready: !why, why, used, limit, custom: r.chars !== null && r.chars !== undefined, customAllowed: r.allowed !== null && r.allowed !== undefined, voice: r.voice || '', to,
+      usdPer1k: EL_MODELS[C.tts_model].usd };
+  }
   /* własne imię i głos asystenta – osobno dla każdego użytkownika (panel:id, pk:id, rtm:id) */
   const CUSTOM_NAMES = !/^(0|nie|no|false|off)$/i.test(String(process.env.AGENT_CUSTOM_NAMES || '1').trim());
   const VOICES = ['f-calm', 'f-soft', 'f-warm', 'f-bright', 'f-fun', 'm-pro', 'm-deep', 'm-rough', 'm-cheer', 'x-robot', 'x-squirrel'];
   const INTERNAL_RX = /surow|transport\D{0,20}\d|kalkulat|marż|marz[ay]|koszt\D{0,20}\d|zł\s*\/\s*m|m²|\bm2\b|bobst|użyt|uzyt|druk\s*[12]\s*k|\bkurs\b|wg\s+kalk|według\s+kalk|cen[ay]?\s+zakup/i;
   const prefKey = (who) => (who?.kind === 'crm' ? `${who.co}:${who.uid}` : `panel:${who?.uid ?? 0}`);
-  for (const [t, c, d] of [['agent_prefs', 'precise', 'INTEGER NOT NULL DEFAULT 0'], ['agent_prefs', 'look', "TEXT NOT NULL DEFAULT ''"], ['agent_conv', 'tier', "TEXT NOT NULL DEFAULT ''"]]) {
+  for (const [t, c, d] of [['agent_prefs', 'precise', 'INTEGER NOT NULL DEFAULT 0'], ['agent_prefs', 'look', "TEXT NOT NULL DEFAULT ''"], ['agent_prefs', 'tts_on', 'INTEGER NOT NULL DEFAULT 1'], ['agent_prefs', 'tts_mode', "TEXT NOT NULL DEFAULT ''"], ['agent_conv', 'tier', "TEXT NOT NULL DEFAULT ''"]]) {
     if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`);
   }
-  const prefsOf = (who) => db.prepare('SELECT name, voice, precise, look FROM agent_prefs WHERE owner=?').get(prefKey(who)) || { name: '', voice: '', precise: 0, look: '' };
+  const prefsOf = (who) => db.prepare('SELECT name, voice, precise, look, tts_on, tts_mode FROM agent_prefs WHERE owner=?').get(prefKey(who)) || { name: '', voice: '', precise: 0, look: '', tts_on: 1, tts_mode: '' };
   const nameOf = (who) => (CUSTOM_NAMES && prefsOf(who).name) || AGENT_NAME;
   db.pragma('foreign_keys = ON');
   // rozmowy przypisane do konta panelu (każdy widzi swoje; NULL = wspólne, np. raport tygodniowy)
@@ -1082,7 +1110,7 @@ Zmiany:
   function statusFor(who) {
     const first = firstName(who.name);
     const pr = prefsOf(who);
-    const base = { enabled: hasKey(), model: MODEL, modelFast: cfg().routing ? MODEL_FAST : '', adminSettings: who.kind === 'panel' && !!who.admin, usage: usageOf(who), precise: !!pr.precise, look: pr.look || 'a', unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
+    const base = { enabled: hasKey(), model: MODEL, modelFast: cfg().routing ? MODEL_FAST : '', adminSettings: who.kind === 'panel' && !!who.admin, usage: usageOf(who), precise: !!pr.precise, look: pr.look || 'a', tts: (() => { const t = ttsOf(prefKey(who)); return { ...t, voice: undefined, on: !!pr.tts_on, mode: pr.tts_mode === 'all' ? 'all' : 'drive' }; })(), unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
     if (who.kind !== 'crm') return { ...base, sub: 'Polkrys · RTM · panel · internet', intro: 'Widzę oba CRM-y (Polkrys i RTM), dane panelu, pliki i internet. Mogę też przygotować zadanie, ogłoszenie, spotkanie, wiadomość czy e-mail – wykonam je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.panel,
       directorEmail: DIRECTOR_EMAIL ? DIRECTOR_EMAIL.replace(/^(.).*(@.*)$/, '$1…$2') : '', report: true, log: true, readOnly: !!who.view };
     if (who.level === 'full') return { ...base, sub: `${coName(who.co)} CRM · internet · każdy temat`, intro: `Widzę cały ${coName(who.co)} CRM (klienci, notatki, oferty, pliki) i internet – i mogę rozmawiać na każdy temat.`+' Mogę dodać klienta, notatkę, przypomnienie, spotkanie, wiadomość czy e-mail – zapiszę je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.full };
@@ -1102,8 +1130,38 @@ Zmiany:
       const voice = req.body?.voice === undefined ? cur.voice : VOICES.includes(req.body.voice) ? req.body.voice : '';
       const precise = req.body?.precise === undefined ? (cur.precise ? 1 : 0) : req.body.precise ? 1 : 0;
       const look = req.body?.look === undefined ? (cur.look || '') : ['a', 'b', 'c', 'd'].includes(req.body.look) ? req.body.look : '';
-      db.prepare('INSERT INTO agent_prefs (owner,name,voice,precise,look,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(owner) DO UPDATE SET name=excluded.name, voice=excluded.voice, precise=excluded.precise, look=excluded.look, updated_at=excluded.updated_at').run(prefKey(w), name, voice, precise, look, now());
+      const ttsOn = req.body?.tts_on === undefined ? (cur.tts_on ? 1 : 0) : req.body.tts_on ? 1 : 0;
+      const ttsMode = req.body?.tts_mode === undefined ? (cur.tts_mode || '') : req.body.tts_mode === 'all' ? 'all' : 'drive';
+      db.prepare('INSERT INTO agent_prefs (owner,name,voice,precise,look,tts_on,tts_mode,updated_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(owner) DO UPDATE SET name=excluded.name, voice=excluded.voice, precise=excluded.precise, look=excluded.look, tts_on=excluded.tts_on, tts_mode=excluded.tts_mode, updated_at=excluded.updated_at').run(prefKey(w), name, voice, precise, look, ttsOn, ttsMode, now());
       res.json(statusFor(w));
+    }));
+    /** naturalny głos: tekst → mowa z ElevenLabs (mp3); why: car (tryb jazdy), read („przeczytaj na głos”), auto (pozostałe czytanie) */
+    app.post(`${base}/tts`, guard, wrap(async (req, res) => {
+      const w = W(req); const owner = prefKey(w); const C = cfg(); const t = ttsOf(owner, C); const pr = prefsOf(w);
+      if (!t.ready) throw new HttpError(409, t.why);
+      if (!pr.tts_on) throw new HttpError(409, 'Naturalny głos wyłączony w Twoich ustawieniach');
+      const why = ['car', 'read'].includes(req.body?.why) ? req.body.why : 'auto';
+      if (why === 'auto' && pr.tts_mode !== 'all') throw new HttpError(409, 'Naturalny głos tylko w trybie jazdy i po „przeczytaj na głos”');
+      let text = str(req.body?.text, 2500).replace(/\s+/g, ' ').trim();
+      if (!text) throw new HttpError(400, 'Brak tekstu');
+      if (t.limit > 0) { const left = t.limit - t.used; if (left <= 0) throw new HttpError(409, t.why); if (text.length > left) text = text.slice(0, left); }
+      const M = EL_MODELS[C.tts_model]; const voice = ttsRow(owner).voice || C.tts_voice;
+      const ac = new AbortController(); res.on('close', () => ac.abort());
+      let r;
+      try {
+        r = await fetch(`${EL_BASE}/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_64`, {
+          method: 'POST', signal: AbortSignal.any([ac.signal, AbortSignal.timeout(30000)]),
+          headers: { 'xi-api-key': EL_KEY, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+          body: JSON.stringify({ text, model_id: M.id, ...(M.lang ? { language_code: 'pl' } : {}) }),
+        });
+      } catch (e) { if (ac.signal.aborted) return; throw new HttpError(502, `ElevenLabs nie odpowiada (${e.cause?.code || e.message})`); }
+      if (!r.ok) {
+        const e = await r.text().catch(() => ''); console.error('[tts] ElevenLabs', r.status, e.slice(0, 300));
+        throw new HttpError(502, r.status === 401 ? 'ElevenLabs: zły klucz API' : r.status === 404 ? 'ElevenLabs: nie ma głosu o takim ID' : r.status === 429 ? 'ElevenLabs: limit konta wyczerpany albo za dużo naraz' : `ElevenLabs: błąd ${r.status}`);
+      }
+      const buf = Buffer.from(await r.arrayBuffer());
+      try { db.prepare('INSERT INTO agent_tts_usage (owner,who_name,at,chars,model) VALUES (?,?,?,?,?)').run(owner, whoLabel(w), now(), text.length, M.id); } catch (e) { console.error('tts zużycie', e.message); }
+      res.set('Cache-Control', 'no-store').type('audio/mpeg').send(buf);
     }));
     /** ustawienia Krisa dla całej firmy – tylko administrator panelu */
     if (panel) {
@@ -1114,15 +1172,19 @@ Zmiany:
         const m = new Map();
         for (const r of db.prepare("SELECT owner, MAX(at) last FROM agent_usage WHERE owner NOT LIKE 'panel:0' GROUP BY owner ORDER BY last DESC LIMIT 300").all()) m.set(r.owner, {});
         for (const r of db.prepare('SELECT owner FROM agent_limits').all()) m.set(r.owner, {});
+        for (const r of db.prepare('SELECT owner FROM agent_tts UNION SELECT DISTINCT owner FROM agent_tts_usage').all()) if (r.owner !== 'panel:0') m.set(r.owner, {});
         return [...m.keys()].map((owner) => {
           const u = db.prepare('SELECT COALESCE(SUM(usd),0) usd, COALESCE(SUM(inp+outp+cache_r+cache_w),0) tok FROM agent_usage WHERE owner=? AND at>=? AND at<?').get(owner, from, to);
-          const name = db.prepare('SELECT who_name FROM agent_usage WHERE owner=? ORDER BY at DESC LIMIT 1').get(owner)?.who_name || db.prepare('SELECT who_name FROM agent_limits WHERE owner=?').get(owner)?.who_name || owner;
+          const name = db.prepare('SELECT who_name FROM agent_usage WHERE owner=? ORDER BY at DESC LIMIT 1').get(owner)?.who_name || db.prepare('SELECT who_name FROM agent_limits WHERE owner=?').get(owner)?.who_name
+            || db.prepare('SELECT who_name FROM agent_tts_usage WHERE owner=? ORDER BY at DESC LIMIT 1').get(owner)?.who_name || owner;
           const l = limitFor(owner, C);
-          return { owner, name, used: Math.round(u.usd * 10000) / 10000, tokens: u.tok, limit: l.usd, custom: l.custom };
+          const t = ttsOf(owner, C);
+          return { owner, name, used: Math.round(u.usd * 10000) / 10000, tokens: u.tok, limit: l.usd, custom: l.custom,
+            tts: { allowed: t.allowed, customAllowed: t.customAllowed, used: t.used, limit: t.limit, custom: t.custom, voice: t.voice } };
         }).sort((a, b) => b.used - a.used);
       };
       const autoUsed = () => { const { from, to } = periodOf(cfg().limit_period); return db.prepare("SELECT COALESCE(SUM(usd),0) usd FROM agent_usage WHERE owner='panel:0' AND at>=? AND at<?").get(from, to).usd; };
-      const view = () => ({ ...cfg(), def: SET_DEF, model: MODEL, modelFast: MODEL_FAST, people: people(), autoUsed: autoUsed(), pln: USD_PLN, ...periodOf(cfg().limit_period) });
+      const view = () => ({ ...cfg(), def: SET_DEF, ttsKey: !!EL_KEY, ttsModels: EL_MODELS, model: MODEL, modelFast: MODEL_FAST, people: people(), autoUsed: autoUsed(), pln: USD_PLN, ...periodOf(cfg().limit_period) });
       app.get(`${base}/admin-settings`, guard, wrap((req, res) => { adm(req); res.json(view()); }));
       app.post(`${base}/admin-settings`, guard, wrap((req, res) => {
         const w = adm(req); const b = req.body || {};
@@ -1131,8 +1193,9 @@ Zmiany:
           if (b.reset) { db.prepare('DELETE FROM agent_settings').run(); return; }
           for (const k of Object.keys(SET_KIND)) {
             if (b[k] === undefined) continue;
-            const v = ['n', 'usd'].includes(SET_KIND[k]) ? Number(b[k]) : b[k];
-            if (!setOk(k, v)) throw new HttpError(400, k === 'effort' ? 'Staranność: low, medium albo high' : k === 'routing' ? 'Wybór modelu: tak albo nie' : k === 'limit_period' ? 'Okres limitu: dzień, tydzień albo miesiąc' : k === 'limit_usd' ? 'Limit kosztu: kwota od 0 do 10000 USD' : 'Limity: liczba od 1 do 30');
+            const v = ['n', 'usd', 'chars'].includes(SET_KIND[k]) ? Number(b[k]) : SET_KIND[k] === 'voice' ? String(b[k]).trim() : b[k];
+            if (!setOk(k, v)) throw new HttpError(400, k === 'effort' ? 'Staranność: low, medium albo high' : k === 'routing' ? 'Wybór modelu: tak albo nie' : k === 'limit_period' ? 'Okres limitu: dzień, tydzień albo miesiąc' : k === 'limit_usd' ? 'Limit kosztu: kwota od 0 do 10000 USD'
+              : k === 'tts_voice' ? 'ID głosu ElevenLabs: same litery i cyfry (10–40 znaków)' : k === 'tts_chars' ? 'Limit znaków: liczba od 0 do 2 000 000' : k === 'tts_model' ? 'Model głosu: flash albo multi' : SET_KIND[k] === 'bool' ? 'Wartość: tak albo nie' : 'Limity: liczba od 1 do 30');
             up.run(k, JSON.stringify(v), w.login || String(w.uid), now());
           }
         });
@@ -1151,6 +1214,23 @@ Zmiany:
           db.prepare('INSERT INTO agent_limits (owner,who_name,usd,updated_at) VALUES (?,?,?,?) ON CONFLICT(owner) DO UPDATE SET usd=excluded.usd, updated_at=excluded.updated_at').run(owner, name, v, now());
         }
         res.json(view());
+      }));
+    }
+    if (panel) {
+      /** naturalny głos jednej osoby: allowed (true/false/null = domyślnie), chars (liczba/null = domyślny limit), voice (ID/'' = głos firmy) */
+      app.post(`${base}/admin-tts`, guard, wrap((req, res) => {
+        const w = W(req); if (!w.admin) throw new HttpError(403, 'Tylko administrator panelu');
+        const b = req.body || {}; const owner = str(b.owner, 40);
+        if (!/^[a-z]+:\d+$/.test(owner) || owner === 'panel:0') throw new HttpError(400, 'Nieprawidłowa osoba');
+        const cur = db.prepare('SELECT * FROM agent_tts WHERE owner=?').get(owner) || { allowed: null, chars: null, voice: '' };
+        const allowed = b.allowed === undefined ? cur.allowed : b.allowed === null ? null : b.allowed ? 1 : 0;
+        let chars = cur.chars;
+        if (b.chars !== undefined) { if (b.chars === null || b.chars === '') chars = null; else { chars = Number(b.chars); if (!Number.isInteger(chars) || chars < 0 || chars > 2000000) throw new HttpError(400, 'Limit znaków: liczba od 0 do 2 000 000'); } }
+        let voice = cur.voice;
+        if (b.voice !== undefined) { voice = String(b.voice || '').trim(); if (voice && !/^[A-Za-z0-9]{10,40}$/.test(voice)) throw new HttpError(400, 'ID głosu ElevenLabs: same litery i cyfry (10–40 znaków)'); }
+        const name = db.prepare('SELECT who_name FROM agent_usage WHERE owner=? ORDER BY at DESC LIMIT 1').get(owner)?.who_name || cur.who_name || '';
+        db.prepare('INSERT INTO agent_tts (owner,who_name,allowed,chars,voice,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(owner) DO UPDATE SET allowed=excluded.allowed, chars=excluded.chars, voice=excluded.voice, updated_at=excluded.updated_at').run(owner, name, allowed, chars, voice, now());
+        res.json({ ok: true });
       }));
     }
     app.get(`${base}/convs`, guard, (req, res) => {

@@ -108,6 +108,30 @@ Hasła, sesje i tokeny w CRM-ach są dla asystenta niedostępne, a zapis do baz 
 5. W panelu kliknij „✨ Asystent” (prawy dolny róg) albo Ctrl+K. Na telefonie działa mikrofon 🎤.
    Historia rozmów: ☰ w oknie asystenta. Dziennik wykonanych akcji: ☰ → „Dziennik wykonanych akcji”.
 
+NATURALNY GŁOS KRISA – ELEVENLABS (od panelu v1.47)
+------------------------------------------------------------
+Kris może czytać odpowiedzi naturalnym, ludzkim głosem z ElevenLabs. Bez tego czyta
+bezpłatnym głosem telefonu lub komputera.
+
+1. elevenlabs.io → załóż konto firmowe i wybierz plan z dostępem do API.
+2. Developers → API Keys → Create → zaznacz uprawnienie „Text to Speech” → skopiuj klucz.
+3. Voices → wybierz polski głos (albo sklonuj swój) → „Copy voice ID”.
+4. Na serwerze:  nano /opt/panel-centralny/.env  i dopisz:
+     ELEVENLABS_API_KEY=<klucz>
+     ELEVENLABS_VOICE_ID=<ID głosu>
+   Zapisz i uruchom panel:  cd /opt/panel-centralny && docker compose up -d --force-recreate
+5. Panel → okno Krisa → ☰ → Ustawienia administratora → „Naturalny głos (ElevenLabs)”:
+   włącznik dla firmy, „Dla wszystkich” albo tylko wybrane osoby, model (Flash / Multilingual),
+   ID głosu firmy, miesięczny limit znaków na osobę. Niżej lista osób: dostęp (Tak / Nie / wg firmy),
+   własny limit i własny głos (np. sklonowany głos tej osoby – tylko za jej zgodą).
+6. Każdy użytkownik: okno Krisa → Ustawienia → „Naturalny głos”: wł./wył. oraz kiedy:
+   „Tryb jazdy i przeczytaj na głos” (taniej) albo „Zawsze, gdy czytam na głos”.
+
+Koszt: ok. 0,05 USD (Flash) albo 0,10 USD (Multilingual) za 1000 znaków ≈ 1 minuta mowy.
+Płacisz tylko za to, co Kris przeczyta naturalnym głosem. Po wyczerpaniu limitu Kris
+do końca miesiąca czyta głosem urządzenia. Tekst czytanych odpowiedzi trafia do ElevenLabs.
+Serwer łączy się z api.elevenlabs.io (ruch wychodzący, port 443).
+
 KONEKTOR DLA CLAUDE – KRS, CEIDG, PRZETARGI (od panelu v1.40)
 ------------------------------------------------------------
 Zwykły Claude (claude.ai, aplikacja Claude na telefonie i komputerze, plan Team) może szukać nowych firm

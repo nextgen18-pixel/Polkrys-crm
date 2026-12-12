@@ -88,7 +88,7 @@ module.exports = function kris({ app, db, auth, wrap, HttpError, isAdmin }) {
     res.json({ ...st, level: req.krisLevel, canManage });
   }));
 
-  app.all(/^\/api\/kris\/(convs(\/\d+)?|chat|prefs|jobs(\/\d+)?|memory\/\d+|files(\/\d+)?|actions\/\d+\/(run|cancel))$/, auth, gate, (req, res, next) => (req.method === 'POST' && req.path === '/api/kris/files' ? rawUpload(req, res, next) : next()), wrap(async (req, res) => {
+  app.all(/^\/api\/kris\/(convs(\/\d+)?|chat|prefs|tts|jobs(\/\d+)?|memory\/\d+|files(\/\d+)?|actions\/\d+\/(run|cancel))$/, auth, gate, (req, res, next) => (req.method === 'POST' && req.path === '/api/kris/files' ? rawUpload(req, res, next) : next()), wrap(async (req, res) => {
     if (req.krisLevel === 'none') throw new HttpError(403, 'Nie masz dostępu do asystenta – poproś administratora CRM-u');
     if (!on()) throw new HttpError(503, 'CRM nie jest połączony z Panelem centralnym (brak HUB_KEY)');
     if (!['GET', 'POST', 'DELETE'].includes(req.method)) throw new HttpError(405, 'Niedozwolone');
