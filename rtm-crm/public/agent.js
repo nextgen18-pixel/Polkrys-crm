@@ -221,6 +221,8 @@
       }
     };
     fab.addEventListener('pointerdown', start);
+    // pierwsze dotknięcie gdziekolwiek odblokowuje odtwarzacz naturalnego głosu
+    for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => unlockSpeech(), { once: true, capture: true });
     fab.addEventListener('pointermove', move);
     fab.addEventListener('pointerup', end); fab.addEventListener('pointercancel', (e) => { clearTimeout(timer); if (st0 && e.pointerId === st0.id) { st0 = null; fab.classList.remove('ag-drag'); } });
     fab.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -366,6 +368,7 @@
     let active = j.company || mine[0]?.id || '';
     let expr = Number.isInteger(j.expr) ? j.expr : 50; let emo = j.emotions !== false;
     const exTxt = (n) => (n < 25 ? 'Spokojny – równy, rzeczowy ton' : n < 70 ? 'Naturalny – lekkie emocje' : 'Żywy – wyraźne emocje i charakter');
+    const keep = () => body().querySelectorAll('[data-vrow]').forEach((r) => { const m = mine.find((x) => x.id === r.dataset.vrow); if (m) m.name = r.querySelector('[data-vname]').value.trim() || m.name; });
     const draw = () => {
       const rest = j.el.filter((v) => !mine.some((m) => m.id === v.id));
       body().innerHTML = `<div class="ag-set">
@@ -374,7 +377,7 @@
       <h4>Moje głosy (${mine.length} z ${j.max})</h4>
       ${mine.length ? mine.map((v) => `<div class="ag-vo ${active === v.id ? 'cur' : ''}" data-vrow="${esc(v.id)}" style="flex-wrap:wrap;gap:8px">
         <input type="radio" name="agCompany" value="${esc(v.id)}" ${active === v.id ? 'checked' : ''} aria-label="Używany głos">
-        <span style="flex:1;min-width:150px"><input data-vname value="${esc(v.name)}" maxlength="40" style="width:100%;font-weight:600"><small>${active === v.id ? 'używany teraz · ' : ''}${esc(v.id)}</small></span>
+        <span style="flex:1;min-width:150px"><input data-vname value="${esc(v.name)}" maxlength="40" style="width:100%;font-weight:600"><small>${j.company === v.id ? 'używany teraz · ' : active === v.id ? 'wybrany – zapisuję… · ' : ''}${esc(v.id)}</small></span>
         <button type="button" class="ag-btn sec" data-vtry="${esc(v.id)}">Posłuchaj</button>
         <button type="button" class="ag-ib" data-vdel="${esc(v.id)}" title="Usuń z moich głosów">${ic('trash')}</button></div>`).join('') : '<p class="ag-hello">Nie masz jeszcze zapisanych głosów – dodaj je niżej.</p>'}
       <h4>Ekspresja głosu</h4>
@@ -383,16 +386,16 @@
         <input type="range" id="agExpr" min="0" max="100" step="5" value="${expr}" aria-label="Ekspresja głosu" style="width:100%;accent-color:var(--ag-acc,#1f3b73);height:28px">
         <div style="display:flex;justify-content:space-between;font-size:12px;opacity:.7"><span>spokojny</span><span>naturalny</span><span>żywy</span></div></div>
       <label class="ag-vo ${emo ? 'cur' : ''}" style="margin-top:6px"><input type="checkbox" id="agEmo" ${emo ? 'checked' : ''}><span><b>Automatyczne emocje</b><small>${j.tags ? 'ton dopasowany do treści: radośnie przy „gotowe, zapisane”, z troską przy zaległościach i problemach, ciepło przy powitaniu' : 'wymaga modelu v4, v4 Turbo albo v3 (ustawienia administratora → model głosu)'}</small></span></label>
-      <p class="ag-hello" style="padding:2px 0 6px">„Posłuchaj” pokazuje głos z wybraną ekspresją – jeszcze przed zapisem.</p>
+      <p class="ag-hello" style="padding:2px 0 6px">Zmiany głosu, suwaka i emocji zapisują się od razu. „Posłuchaj” gra głos z ustawioną ekspresją.</p>
       <label class="ag-adm" style="display:block;margin-top:10px"><span><b>Dodaj głos po ID</b><small>„nazwa: ID”, np. „Oskar – ciepły męski: AbCd1234EfGh5678IjKl” (ElevenLabs → ⋯ → „Kopiuj ID głosu”).</small></span><div style="display:flex;gap:8px"><input id="agVadd" placeholder="nazwa: ID" maxlength="90" autocapitalize="off" spellcheck="false" style="flex:1"><button type="button" class="ag-btn sec" id="agVaddBt">Dodaj</button></div></label>
       <div class="ag-row" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"><button class="ag-btn" id="agVsave">Zapisz</button></div>
       ${rest.length ? `<h4>Z konta ElevenLabs („Moje Głosy”)</h4>${rest.map((v) => `<div class="ag-vo" style="flex-wrap:wrap;gap:8px"><span style="flex:1;min-width:150px"><b>${esc(v.name)}</b><small>${esc(info(v) || v.id)}</small></span>
         <button type="button" class="ag-btn sec" data-vtry="${esc(v.id)}" data-vnm="${esc(v.name)}">Posłuchaj</button><button type="button" class="ag-btn sec" data-vpick="${esc(v.id)}">Dodaj</button></div>`).join('')}` : ''}
     </div>`;
-      const keep = () => body().querySelectorAll('[data-vrow]').forEach((r) => { const m = mine.find((x) => x.id === r.dataset.vrow); if (m) m.name = r.querySelector('[data-vname]').value.trim() || m.name; });
-      body().querySelectorAll('input[name=agCompany]').forEach((r) => r.addEventListener('change', () => { keep(); active = r.value; draw(); }));
+      body().querySelectorAll('input[name=agCompany]').forEach((r) => r.addEventListener('change', () => { keep(); active = r.value; draw(); save(); }));
+      $('#agExpr').addEventListener('change', () => save());
       $('#agExpr').addEventListener('input', (e) => { expr = Number(e.target.value); $('#agExprT').textContent = exTxt(expr); $('#agExprN').textContent = `${expr}%`; });
-      $('#agEmo').addEventListener('change', (e) => { emo = e.target.checked; e.target.closest('label').classList.toggle('cur', emo); });
+      $('#agEmo').addEventListener('change', (e) => { emo = e.target.checked; e.target.closest('label').classList.toggle('cur', emo); save(); });
       body().querySelectorAll('[data-vdel]').forEach((bt) => bt.addEventListener('click', (e) => { e.preventDefault(); keep(); const i = mine.findIndex((x) => x.id === bt.dataset.vdel); if (i >= 0) mine.splice(i, 1); if (active === bt.dataset.vdel) active = mine[0]?.id || ''; draw(); }));
       body().querySelectorAll('[data-vpick]').forEach((bt) => bt.addEventListener('click', (e) => {
         e.preventDefault(); keep(); if (mine.length >= j.max) { flash(`Najwyżej ${j.max} głosów`); return; }
@@ -412,13 +415,15 @@
         say(`Dzień dobry, tu ${nm.split(/[–-]/)[0].trim() || 'Kris'}. Gotowe, oferta zapisana! Uwaga, jeden klient ma fakturę po terminie. Czy przypomnieć mu o płatności?`, null, () => { st.elTry = null; st.elExpr = null; }, 'read');
         setTimeout(() => { st.elTry = null; st.elExpr = null; }, 15000);
       }));
-      $('#agVsave').onclick = async () => {
-        keep(); if (!active) { flash('Dodaj i zaznacz głos'); return; }
-        try {
-          await api('/api/agent/admin-voices', { method: 'POST', body: JSON.stringify({ list: mine, company: active, expr, emotions: emo }) });
-          st.status = await api('/api/agent/status'); flash('Zapisano – Kris mówi teraz tym głosem'); showVoices();
-        } catch (x) { flash(x.message); }
-      };
+      $('#agVsave').onclick = () => save();
+    };
+    const save = async () => {
+      keep(); if (!active) { flash('Dodaj i zaznacz głos'); return; }
+      try {
+        await api('/api/agent/admin-voices', { method: 'POST', body: JSON.stringify({ list: mine, company: active, expr, emotions: emo }) });
+        st.status = await api('/api/agent/status'); j.company = active; j.list = mine.map((x) => ({ ...x }));
+        flash(`Zapisano – Kris mówi teraz głosem: ${mine.find((x) => x.id === active)?.name || 'wybranym'}`); const y = body().scrollTop; draw(); body().scrollTop = y;
+      } catch (x) { flash(x.message); }
     };
     draw();
   }
@@ -634,7 +639,8 @@
   const sbar = (on) => { const b = $('#agSbar'); if (b) b.hidden = !on; };
   const SILENT = 'data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YUAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
   /** czy czytać naturalnym głosem (ElevenLabs): why = car (tryb jazdy) | read („przeczytaj na głos”, przycisk Czytaj) | auto */
-  const natural = (why) => { const t = st.status?.tts; if (st.elTry && st.view === 'voices' && st.status?.voiceAdmin && st.au) return true; return !!(t && t.ready && t.on && st.au && (why !== 'auto' || t.mode === 'all')); };
+  // naturalny głos zawsze, gdy włączony i gotowy – jeden głos dla wszystkich (bez głosu urządzenia przy autoczytaniu)
+  const natural = () => { const t = st.status?.tts; if (st.elTry && st.view === 'voices' && st.status?.voiceAdmin) return true; return !!(t && t.ready && t.on); };
   const speaking = () => ('speechSynthesis' in window && speechSynthesis.speaking) || !!(st.au && !st.au.paused && st.au.src !== SILENT);
   /** tekst do czytania: bez znaczników, linków i tabel; dzielony na zdania (długie wypowiedzi przeglądarki ucinają) */
   function say(t, p = preset(), then = null, why = 'auto') {
@@ -651,6 +657,7 @@
     const chunks = []; let cur = '';
     for (const x of plain.split(/(?<=[.!?…;:])\s+/)) { if ((cur + ' ' + x).length > 1800 && cur) { chunks.push(cur); cur = x; } else cur = cur ? `${cur} ${x}` : x; }
     if (cur) chunks.push(cur);
+    if (!st.au) unlockSpeech();
     const tok = (st.sayTok = (st.sayTok || 0) + 1); const au = st.au;
     const get = (txt) => fetch(`${BASE}/tts`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: txt, why, ...(st.elTry ? { voice: st.elTry, ...(st.elExpr || {}) } : {}) }) })
       .then(async (r) => { if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.error || `Błąd ${r.status}`), { status: r.status }); } return URL.createObjectURL(await r.blob()); });
@@ -663,7 +670,8 @@
         if (k + 1 < chunks.length) next = get(chunks[k + 1]);
         au.onended = () => { URL.revokeObjectURL(url); if (k + 1 < chunks.length) play(k + 1); else done(); };
         au.onerror = () => { URL.revokeObjectURL(url); fallback(k, new Error('Nie udało się odtworzyć nagrania')); };
-        au.src = url; au.play().catch((e) => fallback(k, new Error(e.name === 'NotAllowedError' ? 'Dotknij ekranu, żeby włączyć dźwięk' : e.message)));
+        // przeglądarka blokuje dźwięk przed pierwszym dotknięciem – nie przełączaj na inny głos, tylko poproś o dotknięcie
+        au.src = url; au.play().catch((e) => { if (e.name === 'NotAllowedError') { URL.revokeObjectURL(url); flash('Dotknij ekranu, żeby włączyć dźwięk'); done(); } else fallback(k, e); });
       }).catch((e) => fallback(k, e));
     };
     sbar(true); play(0);
@@ -719,7 +727,6 @@
     loadJobs();
     $('#agSttOn')?.addEventListener('change', (e) => savePrefs({ stt_on: e.target.checked }, e.target.checked ? 'Dokładne rozpoznawanie mowy włączone' : 'Dyktowanie przez telefon'));
     $('#agTtsOn')?.addEventListener('change', (e) => { unlockSpeech(); savePrefs({ tts_on: e.target.checked }, e.target.checked ? 'Naturalny głos włączony' : 'Naturalny głos wyłączony – czytam głosem urządzenia'); });
-    body().querySelectorAll('input[name=agTtsMode]').forEach((r) => r.addEventListener('change', () => savePrefs({ tts_mode: r.value }, r.value === 'all' ? 'Naturalny głos przy każdym czytaniu' : 'Naturalny głos: tryb jazdy i „przeczytaj na głos”')));
     $('#agTtsTry')?.addEventListener('click', (e) => { e.preventDefault(); unlockSpeech(); say(`Cześć${st.status?.user?.first ? `, ${st.status.user.first}` : ''}! Tak brzmi mój naturalny głos.`, preset(), null, 'read'); });
     body().querySelectorAll('input[name=agLook]').forEach((r) => r.addEventListener('change', () => { applyLook(r.value); savePrefs({ look: r.value }, 'Wygląd zapisany'); }));
     $('#agName')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveName(); } });
@@ -758,9 +765,6 @@
     if (!t.allowed) return `<h4>Naturalny głos</h4><p class="ag-hello">${esc(t.why)}. Do tej pory czytam głosem urządzenia.</p>`;
     return `<h4>Naturalny głos (ElevenLabs)</h4>
       <label class="ag-vo ${t.on ? 'cur' : ''}"><input type="checkbox" id="agTtsOn" ${t.on ? 'checked' : ''}><span><b>Naturalny głos</b><small>brzmi jak człowiek; wyłączony – czytam bezpłatnym głosem urządzenia</small></span><button type="button" class="ag-btn sec" id="agTtsTry">Posłuchaj</button></label>
-      ${t.on ? `<div class="ag-vos">
-        <label class="ag-vo ${t.mode !== 'all' ? 'cur' : ''}"><input type="radio" name="agTtsMode" value="drive" ${t.mode !== 'all' ? 'checked' : ''}><span><b>Tryb jazdy i „przeczytaj na głos”</b><small>taniej: naturalny głos tylko w rozmowie bez rąk, po poleceniu „przeczytaj” i przycisku Czytaj</small></span></label>
-        <label class="ag-vo ${t.mode === 'all' ? 'cur' : ''}"><input type="radio" name="agTtsMode" value="all" ${t.mode === 'all' ? 'checked' : ''}><span><b>Zawsze, gdy czytam na głos</b><small>także odpowiedzi na pytania głosowe i z włączonym głośnikiem</small></span></label></div>` : ''}
       <div class="ag-use ${t.limit > 0 && pct >= 100 ? 'full' : pct >= 80 ? 'warn' : ''}"><div class="ag-use-t"><b>Wykorzystane w tym miesiącu</b><span>${n(t.used)}${t.limit > 0 ? ` z ${n(t.limit)}` : ''} znaków</span></div>
         ${t.limit > 0 ? `<div class="ag-use-bar"><i style="width:${pct}%"></i></div>` : ''}
         <div class="ag-use-s"><span>ok. ${min(t.used)} min mowy${t.limit > 0 ? ` z ${min(t.limit)} min` : ' · bez limitu'}</span><span>limit odnowi się ${until}</span></div></div>

@@ -137,8 +137,8 @@ bezpłatnym głosem telefonu lub komputera.
    Znaczniki emocji liczą się do znaków ElevenLabs (kilka–kilkanaście znaków na odpowiedź).
    Domyślnie w .env: ELEVENLABS_EXPRESSION=50 (0–100; albo calm / natural / lively), ELEVENLABS_AUTO_EMOTIONS=1.
    Gdy ElevenLabs nie działa, Kris czyta najlepszym polskim głosem urządzenia (dobieranym samo).
-6. Każdy użytkownik: okno Krisa → Ustawienia → „Naturalny głos”: wł./wył. oraz kiedy:
-   „Tryb jazdy i przeczytaj na głos” (taniej) albo „Zawsze, gdy czytam na głos”.
+6. Każdy użytkownik: okno Krisa → Ustawienia → „Naturalny głos”: wł./wył. Od v1.55 włączony naturalny głos
+   czyta zawsze (także autoczytanie z głośnika w nagłówku) – bez przełączania na głos telefonu.
 
 Koszt: ok. 0,04 USD (v4 Turbo) albo 0,08 USD (v4) za 1000 znaków ≈ 1 minuta mowy. Plan Creator: 550 000 znaków
 na v4 Turbo w cenie (pula dla całej firmy) – ustaw limit na osobę tak, żeby suma się w niej zmieściła.

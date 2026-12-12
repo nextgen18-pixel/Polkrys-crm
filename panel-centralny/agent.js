@@ -1320,7 +1320,6 @@ Zmiany:
       if (!t.ready && !adminTry) throw new HttpError(409, t.why);
       if (!pr.tts_on && !adminTry) throw new HttpError(409, 'Naturalny głos wyłączony w Twoich ustawieniach');
       const why = ['car', 'read'].includes(req.body?.why) ? req.body.why : 'auto';
-      if (why === 'auto' && pr.tts_mode !== 'all') throw new HttpError(409, 'Naturalny głos tylko w trybie jazdy i po „przeczytaj na głos”');
       let text = str(req.body?.text, 2500).replace(/\s+/g, ' ').trim();
       if (!text) throw new HttpError(400, 'Brak tekstu');
       if (t.limit > 0) { const left = t.limit - t.used; if (left <= 0) throw new HttpError(409, t.why); if (text.length > left) text = text.slice(0, left); }
