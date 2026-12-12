@@ -204,8 +204,10 @@ wewnętrznej (ten sam HUB_KEY co do połączenia z panelem). Nic dodatkowego nie
                     notatki, e-maile do klientów. Internet, media społecznościowe, KRS/CEIDG, przetargi
                     i Google Maps – tylko do szukania i sprawdzania klientów. Na inne tematy (pogoda,
                     wiadomości, sprawy prywatne) uprzejmie odmawia. Bez drugiej firmy i bez panelu,
-     Rozszerzony  – jak zwykły czat AI: rozmowa na każdy temat, a w sprawach firmy cały ten CRM
-                    (tylko ta firma), pliki, internet (dla kierownictwa).
+     Rozszerzony  – jak zwykły czat AI: rozmowa na każdy temat, internet, pliki (dla kierownictwa).
+   Od v1.56 na OBU poziomach Kris w CRM-ie widzi dane tylko według uprawnień tej osoby w CRM-ie –
+   także u administratora CRM-u. Zestawienia pracy zespołu (kto miał spotkania, notatki, trasy)
+   robi tylko Kris w Panelu centralnym.
    Na obu poziomach Kris może zaproponować: nowego klienta (domyślnie potencjalnego), notatkę,
    przypomnienie, spotkanie w kalendarzu, wiadomość na czacie i e-mail – zawsze w imieniu tej osoby.
    W Polkrys CRM Kris może też przygotować prawdziwą ofertę (sekcja Oferty, z numerem) – po „Wykonaj”
