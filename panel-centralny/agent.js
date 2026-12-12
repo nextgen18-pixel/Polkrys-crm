@@ -88,6 +88,7 @@ const EL_MODELS = {
 /** model głosu po ID (dawne „flash”/„multi” z wcześniejszych wersji też działają); nieznane ID – cena ostrożnie 0,08 USD, bez wymuszania języka */
 const elModel = (id) => { const k = id === 'flash' ? 'eleven_flash_v2_5' : id === 'multi' ? 'eleven_multilingual_v2' : id; return { id: k, ...(EL_MODELS[k] || { name: k, usd: 0.08, lang: false }) }; };
 /** zrozumiały komunikat z błędu ElevenLabs (status + treść) */
+const elErrorMsg = (status, body) => elError(status, body);
 function elError(status, body) {
   const b = String(body || '');
   if (/quota_exceeded|quota|credits|character_limit|insufficient/i.test(b)) return 'ElevenLabs: wyczerpane kredyty (minuty) planu – doładuj plan albo poczekaj na odnowienie. Do tego czasu czytam głosem urządzenia.';
@@ -204,6 +205,8 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
     return { configured: !!EL_KEY && !!C.tts_enabled, allowed, ready: !why, why, used, limit, custom: r.chars !== null && r.chars !== undefined, customAllowed: r.allowed !== null && r.allowed !== undefined, voice: r.voice || '', to,
       usdPer1k: elModel(C.tts_model).usd };
   }
+  /** kto zarządza głosami ElevenLabs: administrator panelu albo administrator Polkrys CRM */
+  const canVoices = (w) => !!EL_KEY && ((w.kind === 'panel' && !!w.admin) || (w.kind === 'crm' && w.co === 'pk' && !!w.isAdmin));
   /** głos ElevenLabs osoby: głos ustawiony jej przez administratora → głos wybrany przez nią z listy → głos firmy */
   function elVoiceOf(owner, C = cfg()) {
     const r = ttsRow(owner); if (r.voice) return r.voice;
@@ -1161,7 +1164,7 @@ Zmiany:
   function statusFor(who) {
     const first = firstName(who.name);
     const pr = prefsOf(who);
-    const base = { enabled: hasKey(), model: MODEL, modelFast: cfg().routing ? MODEL_FAST : '', adminSettings: who.kind === 'panel' && !!who.admin, usage: usageOf(who), precise: !!pr.precise, look: pr.look || 'a', tts: (() => { const t = ttsOf(prefKey(who)); const C = cfg(); const fixed = !!t.voice; return { ...t, voice: undefined, on: !!pr.tts_on, mode: pr.tts_mode === 'all' ? 'all' : 'drive', voices: fixed ? [] : (C.tts_voices || []).map((x) => ({ id: x.id, name: x.name })), myVoice: (C.tts_voices || []).some((x) => x.id === pr.el_voice) ? pr.el_voice : '', fixedVoice: fixed }; })(), stt: { ...sttOf(prefKey(who)), on: !!pr.stt_on }, unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
+    const base = { enabled: hasKey(), model: MODEL, modelFast: cfg().routing ? MODEL_FAST : '', adminSettings: who.kind === 'panel' && !!who.admin, voiceAdmin: canVoices(who), usage: usageOf(who), precise: !!pr.precise, look: pr.look || 'a', tts: (() => { const t = ttsOf(prefKey(who)); const C = cfg(); const fixed = !!t.voice; return { ...t, voice: undefined, on: !!pr.tts_on, mode: pr.tts_mode === 'all' ? 'all' : 'drive', voices: fixed ? [] : (C.tts_voices || []).map((x) => ({ id: x.id, name: x.name })), myVoice: (C.tts_voices || []).some((x) => x.id === pr.el_voice) ? pr.el_voice : '', fixedVoice: fixed }; })(), stt: { ...sttOf(prefKey(who)), on: !!pr.stt_on }, unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
     if (who.kind !== 'crm') return { ...base, sub: 'Polkrys · RTM · panel · internet', intro: 'Widzę oba CRM-y (Polkrys i RTM), dane panelu, pliki i internet. Mogę też przygotować zadanie, ogłoszenie, spotkanie, wiadomość czy e-mail – wykonam je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.panel,
       directorEmail: DIRECTOR_EMAIL ? DIRECTOR_EMAIL.replace(/^(.).*(@.*)$/, '$1…$2') : '', report: true, log: true, readOnly: !!who.view };
     if (who.level === 'full') return { ...base, sub: `${coName(who.co)} CRM · internet · każdy temat`, intro: `Widzę cały ${coName(who.co)} CRM (klienci, notatki, oferty, pliki) i internet – i mogę rozmawiać na każdy temat.`+' Mogę dodać klienta, notatkę, przypomnienie, spotkanie, wiadomość czy e-mail – zapiszę je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.full };
@@ -1287,8 +1290,10 @@ Zmiany:
     /** naturalny głos: tekst → mowa z ElevenLabs (mp3); why: car (tryb jazdy), read („przeczytaj na głos”), auto (pozostałe czytanie) */
     app.post(`${base}/tts`, guard, wrap(async (req, res) => {
       const w = W(req); const owner = prefKey(w); const C = cfg(); const t = ttsOf(owner, C); const pr = prefsOf(w);
-      if (!t.ready) throw new HttpError(409, t.why);
-      if (!pr.tts_on) throw new HttpError(409, 'Naturalny głos wyłączony w Twoich ustawieniach');
+      // administrator odsłuchuje głos na stronie „Głosy ElevenLabs” – działa też, zanim ustawi głos firmy albo gdy sam ma wyłączony naturalny głos
+      const adminTry = canVoices(w) && /^[A-Za-z0-9]{10,40}$/.test(req.body?.voice || '') && !!C.tts_enabled && !(t.limit > 0 && t.used >= t.limit);
+      if (!t.ready && !adminTry) throw new HttpError(409, t.why);
+      if (!pr.tts_on && !adminTry) throw new HttpError(409, 'Naturalny głos wyłączony w Twoich ustawieniach');
       const why = ['car', 'read'].includes(req.body?.why) ? req.body.why : 'auto';
       if (why === 'auto' && pr.tts_mode !== 'all') throw new HttpError(409, 'Naturalny głos tylko w trybie jazdy i po „przeczytaj na głos”');
       let text = str(req.body?.text, 2500).replace(/\s+/g, ' ').trim();
@@ -1297,7 +1302,7 @@ Zmiany:
       const M = elModel(C.tts_model);
       // „Posłuchaj” przy głosie z listy administratora – tylko głosy z tej listy
       const pick = !ttsRow(owner).voice && req.body?.voice;
-      const voice = pick === 'company' && C.tts_voice ? C.tts_voice : pick && (C.tts_voices || []).some((x) => x.id === pick) ? pick : elVoiceOf(owner, C);
+      const voice = pick === 'company' && C.tts_voice ? C.tts_voice : pick && ((C.tts_voices || []).some((x) => x.id === pick) || (canVoices(w) && /^[A-Za-z0-9]{10,40}$/.test(pick))) ? pick : elVoiceOf(owner, C);
       const ac = new AbortController(); res.on('close', () => ac.abort());
       let r;
       try {
@@ -1314,6 +1319,33 @@ Zmiany:
       const buf = Buffer.from(await r.arrayBuffer());
       try { db.prepare('INSERT INTO agent_tts_usage (owner,who_name,at,chars,model) VALUES (?,?,?,?,?)').run(owner, whoLabel(w), now(), text.length, M.id); } catch (e) { console.error('tts zużycie', e.message); }
       res.set('Cache-Control', 'no-store').type('audio/mpeg').send(buf);
+    }));
+    /** głosy ElevenLabs: lista z konta ElevenLabs + głos firmy + głosy do wyboru (administrator panelu albo Polkrys CRM) */
+    app.get(`${base}/admin-voices`, guard, wrap(async (req, res) => {
+      const w = W(req); if (!canVoices(w)) throw new HttpError(403, 'Tylko administrator');
+      const C = cfg(); let el = []; let elError = '';
+      try {
+        const r = await fetch(`${EL_BASE}/v1/voices`, { headers: { 'xi-api-key': EL_KEY }, signal: AbortSignal.timeout(15000) });
+        if (!r.ok) { const e = await r.text().catch(() => ''); elError = /permission/i.test(e) ? 'Klucz ElevenLabs nie ma uprawnienia „Voices” – ustaw je na „Przeczytane”, wtedy pokażę Twoje głosy' : elError || elErrorMsg(r.status, e); }
+        else el = ((await r.json()).voices || []).map((v) => ({ id: v.voice_id, name: v.name || v.voice_id, category: v.category || '', gender: v.labels?.gender || '', lang: v.labels?.language || v.labels?.accent || '', desc: v.labels?.description || v.labels?.descriptive || '' })).filter((v) => /^[A-Za-z0-9]{10,40}$/.test(v.id)).slice(0, 200);
+      } catch (e) { elError = `ElevenLabs nie odpowiada (${e.cause?.code || e.message})`; }
+      res.json({ company: C.tts_voice, list: C.tts_voices || [], el, elError, max: 12 });
+    }));
+    app.post(`${base}/admin-voices`, guard, wrap((req, res) => {
+      const w = W(req); if (!canVoices(w)) throw new HttpError(403, 'Tylko administrator');
+      const b = req.body || {}; const up = db.prepare('INSERT INTO agent_settings (key,value,updated_by,updated_at) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_by=excluded.updated_by, updated_at=excluded.updated_at');
+      const by = whoLabel(w);
+      if (b.list !== undefined) {
+        const list = Array.isArray(b.list) ? b.list.map((x) => ({ id: String(x?.id || '').trim(), name: String(x?.name || '').replace(/\s+/g, ' ').trim().slice(0, 40) })) : null;
+        if (!setOk('tts_voices', list)) throw new HttpError(400, 'Głosy do wyboru: najwyżej 12, każdy z nazwą (do 40 znaków), bez powtórzeń');
+        up.run('tts_voices', JSON.stringify(list), by, now());
+      }
+      if (b.company !== undefined) {
+        const v = String(b.company || '').trim();
+        if (!setOk('tts_voice', v)) throw new HttpError(400, 'ID głosu ElevenLabs: same litery i cyfry (10–40 znaków)');
+        up.run('tts_voice', JSON.stringify(v), by, now());
+      }
+      const C = cfg(); res.json({ company: C.tts_voice, list: C.tts_voices || [] });
     }));
     /** rozpoznawanie mowy ElevenLabs: jednorazowy bilet na połączenie WebSocket …/stt-ws (ważny 60 s) */
     app.post(`${base}/stt-start`, guard, wrap(async (req, res) => {

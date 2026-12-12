@@ -320,6 +320,7 @@
       wrap.innerHTML = `${usageHtml(st.status?.usage, true)}<button class="ag-c" data-ag="new">${ic('plus')}<span>Nowa rozmowa</span></button>
         <button class="ag-c" data-ag="settings">${ic('gear')}<span>Ustawienia: imię, głos, tryb jazdy, zadania, pamięć</span></button>
         ${st.status?.adminSettings ? `<button class="ag-c" data-ag="admin">${ic('gear')}<span>Ustawienia administratora: model, limity wyszukiwań</span></button>` : ''}
+        ${st.status?.voiceAdmin ? `<button class="ag-c" data-ag="voices">${ic('gear')}<span>Głosy ElevenLabs: głos firmy i głosy do wyboru</span></button>` : ''}
         ${st.status?.canManage ? `<button class="ag-c" data-ag="access">${ic('users')}<span>Dostęp do asystenta (kto i jaki poziom)</span></button>` : ''}
         ${st.status?.log ? `<button class="ag-c" data-ag="log">${ic('book')}<span>Dziennik wykonanych akcji</span></button>` : ''}
         ${st.status?.email && st.status?.report && !st.status?.readOnly ? `<button class="ag-c" data-ag="report">${ic('chart')}<span>Raport tygodniowy teraz (e-mail)</span></button>` : ''}
@@ -352,6 +353,46 @@
   }
 
   /** administrator panelu: ustawienia Krisa dla całej firmy (panel i oba CRM-y) */
+  /* Głosy ElevenLabs (administrator panelu albo Polkrys CRM): głos firmy + głosy, z których każdy wybiera swój */
+  async function showVoices() {
+    $('.ag-list')?.remove(); st.view = 'voices'; setTitle('Głosy ElevenLabs');
+    body().innerHTML = '<div class="ag-think"><i></i><i></i><i></i></div>';
+    let j;
+    try { j = await api('/api/agent/admin-voices'); } catch (x) { body().innerHTML = `<div class="ag-set"><p class="ag-hello">${esc(x.message)}</p></div>`; return; }
+    const on = new Map((j.list || []).map((x) => [x.id, x.name]));
+    const all = [...j.el]; (j.list || []).forEach((x) => { if (!all.some((v) => v.id === x.id)) all.push({ id: x.id, name: x.name, category: 'z listy' }); });
+    if (j.company && !all.some((v) => v.id === j.company)) all.push({ id: j.company, name: 'Głos firmy (obecny)', category: '' });
+    const info = (v) => [v.gender === 'male' ? 'męski' : v.gender === 'female' ? 'damski' : '', v.lang, v.desc, v.category === 'premade' ? 'gotowy' : v.category === 'cloned' ? 'sklonowany' : v.category === 'professional' ? 'profesjonalny' : v.category === 'generated' ? 'wygenerowany' : ''].filter(Boolean).join(' · ');
+    body().innerHTML = `<div class="ag-set">
+      <div class="ag-hello" style="padding-bottom:4px">Głosy z Twojego konta ElevenLabs („Moje Głosy”). Zaznacz te, z których użytkownicy mają wybierać (najwyżej ${j.max}) i ustaw głos firmy – domyślny dla wszystkich. Nazwę widoczną dla użytkowników możesz zmienić. Nowe głosy dodasz w ElevenLabs: Głosy → Odkrywaj → głos → Dodaj do moich głosów.</div>
+      ${j.elError ? `<p class="ag-hello" style="color:var(--err,#b42318)">${esc(j.elError)}</p>` : ''}
+      ${all.length ? all.map((v) => `<div class="ag-vo ${on.has(v.id) ? 'cur' : ''}" data-vrow="${esc(v.id)}" style="flex-wrap:wrap;gap:8px">
+        <input type="checkbox" data-von ${on.has(v.id) ? 'checked' : ''} aria-label="Do wyboru dla użytkowników">
+        <span style="flex:1;min-width:160px"><input data-vname value="${esc(on.get(v.id) || v.name)}" maxlength="40" style="width:100%;font-weight:600"><small>${esc(info(v) || v.id)}</small></span>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px"><input type="radio" name="agCompany" value="${esc(v.id)}" ${j.company === v.id ? 'checked' : ''}>głos firmy</label>
+        <button type="button" class="ag-btn sec" data-vtry="${esc(v.id)}">Posłuchaj</button></div>`).join('')
+        : '<p class="ag-hello">Na koncie ElevenLabs nie ma jeszcze głosów. Dodaj je w ElevenLabs do „Moich Głosów” i otwórz tę stronę ponownie.</div>'}
+      <label class="ag-adm" style="display:block;margin-top:10px"><span><b>Dodaj głos po ID</b><small>Gdy głosu nie ma na liście wyżej: „nazwa: ID”.</small></span><input id="agVadd" placeholder="np. Oskar – ciepły męski: AbCd1234EfGh5678IjKl" style="width:100%;margin-top:6px" autocapitalize="off" spellcheck="false"></label>
+      <div class="ag-row" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"><button class="ag-btn" id="agVsave">Zapisz</button></div></div>`;
+    body().querySelectorAll('[data-von]').forEach((c) => c.addEventListener('change', () => c.closest('[data-vrow]').classList.toggle('cur', c.checked)));
+    body().querySelectorAll('[data-vtry]').forEach((bt) => bt.addEventListener('click', (e) => {
+      e.preventDefault(); unlockSpeech(); shush(); st.elTry = bt.dataset.vtry;
+      const nm = bt.closest('[data-vrow]').querySelector('[data-vname]').value;
+      say(`Dzień dobry, tu ${nm.split(/[–-]/)[0].trim()}. Tak brzmię jako asystent Kris.`, preset(), () => { st.elTry = null; }, 'read');
+      setTimeout(() => { st.elTry = null; }, 15000);
+    }));
+    $('#agVsave').onclick = async () => {
+      const list = [...body().querySelectorAll('[data-vrow]')].filter((r) => r.querySelector('[data-von]').checked).map((r) => ({ id: r.dataset.vrow, name: r.querySelector('[data-vname]').value.trim() || 'Głos' }));
+      const add = $('#agVadd').value.trim();
+      if (add) { const m = add.match(/^(.*?)[\s:=|–-]+([A-Za-z0-9]{10,40})$/); if (!m || !m[1].trim()) { flash('Dodaj głos jako „nazwa: ID”'); return; } if (!list.some((x) => x.id === m[2])) list.push({ id: m[2], name: m[1].trim().slice(0, 40) }); }
+      if (list.length > j.max) { flash(`Najwyżej ${j.max} głosów do wyboru`); return; }
+      const company = body().querySelector('input[name=agCompany]:checked')?.value;
+      try {
+        await api('/api/agent/admin-voices', { method: 'POST', body: JSON.stringify({ list, ...(company ? { company } : {}) }) });
+        st.status = await api('/api/agent/status'); flash('Głosy zapisane'); showVoices();
+      } catch (x) { flash(x.message); }
+    };
+  }
   async function showAdmin() {
     $('.ag-list')?.remove(); st.view = 'admin'; setTitle('Ustawienia administratora');
     body().innerHTML = '<div class="ag-think"><i></i><i></i><i></i></div>';
@@ -566,7 +607,7 @@
   const sbar = (on) => { const b = $('#agSbar'); if (b) b.hidden = !on; };
   const SILENT = 'data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YUAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
   /** czy czytać naturalnym głosem (ElevenLabs): why = car (tryb jazdy) | read („przeczytaj na głos”, przycisk Czytaj) | auto */
-  const natural = (why) => { const t = st.status?.tts; return !!(t && t.ready && t.on && st.au && (why !== 'auto' || t.mode === 'all')); };
+  const natural = (why) => { const t = st.status?.tts; if (st.elTry && st.view === 'voices' && st.status?.voiceAdmin && st.au) return true; return !!(t && t.ready && t.on && st.au && (why !== 'auto' || t.mode === 'all')); };
   const speaking = () => ('speechSynthesis' in window && speechSynthesis.speaking) || !!(st.au && !st.au.paused && st.au.src !== SILENT);
   /** tekst do czytania: bez znaczników, linków i tabel; dzielony na zdania (długie wypowiedzi przeglądarki ucinają) */
   function say(t, p = preset(), then = null, why = 'auto') {
@@ -955,6 +996,7 @@
     else if (a === 'log') showLog();
     else if (a === 'access') showAccess();
     else if (a === 'admin') showAdmin();
+    else if (a === 'voices') showVoices();
     else if (a === 'settings') showSettings();
     else if (a === 'savename') saveName();
     else if (a === 'shush') shush();

@@ -130,6 +130,9 @@ bezpłatnym głosem telefonu lub komputera.
    Każdy wybiera potem swój głos w ustawieniach Krisa i może go odsłuchać („Posłuchaj”).
    Głosy najpierw dodaj w ElevenLabs do „Moich Głosów” (Głosy → głos → Dodaj; ID: ⋯ → Kopiuj ID głosu).
    Głos ustawiony osobie przez administratora (lista osób niżej) ma pierwszeństwo przed jej wyborem.
+   Prościej (od v1.50): okno Krisa → ☰ → „Głosy ElevenLabs” – w panelu albo w Polkrys CRM (administrator CRM-u).
+   Lista głosów pobiera się z konta ElevenLabs („Moje Głosy”; klucz z uprawnieniem Voices = Przeczytane):
+   zaznacz głosy do wyboru, popraw nazwy, wybierz głos firmy, „Posłuchaj”, Zapisz.
 6. Każdy użytkownik: okno Krisa → Ustawienia → „Naturalny głos”: wł./wył. oraz kiedy:
    „Tryb jazdy i przeczytaj na głos” (taniej) albo „Zawsze, gdy czytam na głos”.
 
