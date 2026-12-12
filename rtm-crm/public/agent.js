@@ -359,36 +359,57 @@
     body().innerHTML = '<div class="ag-think"><i></i><i></i><i></i></div>';
     let j;
     try { j = await api('/api/agent/admin-voices'); } catch (x) { body().innerHTML = `<div class="ag-set"><p class="ag-hello">${esc(x.message)}</p></div>`; return; }
-    const all = [...j.el];
-    if (j.company && !all.some((v) => v.id === j.company)) all.push({ id: j.company, name: 'Głos firmy (obecny)', category: '' });
     const info = (v) => [v.gender === 'male' ? 'męski' : v.gender === 'female' ? 'damski' : '', v.lang, v.desc, v.category === 'premade' ? 'gotowy' : v.category === 'cloned' ? 'sklonowany' : v.category === 'professional' ? 'profesjonalny' : v.category === 'generated' ? 'wygenerowany' : ''].filter(Boolean).join(' · ');
-    body().innerHTML = `<div class="ag-set">
-      <div class="ag-hello" style="padding-bottom:4px">Wybierz <b>jeden głos</b> – Kris mówi nim do wszystkich (panel, Polkrys, RTM). Użytkownicy nie wybierają głosu. Lista to Twoje „Moje Głosy” w ElevenLabs.</div>
+    // moje głosy = zapisana lista administratora (+ obecny głos, jeśli go na niej nie ma)
+    const mine = (j.list || []).map((x) => ({ ...x }));
+    if (j.company && !mine.some((v) => v.id === j.company)) mine.unshift({ id: j.company, name: (j.el.find((v) => v.id === j.company)?.name) || 'Obecny głos' });
+    let active = j.company || mine[0]?.id || '';
+    const draw = () => {
+      const rest = j.el.filter((v) => !mine.some((m) => m.id === v.id));
+      body().innerHTML = `<div class="ag-set">
+      <div class="ag-hello" style="padding-bottom:4px">Kris mówi do wszystkich <b>jednym głosem</b> – tym zaznaczonym. Trzymaj tu kilka swoich głosów i przełączaj między nimi, kiedy chcesz. Użytkownicy nie wybierają głosu.</div>
       ${j.elError ? `<p class="ag-hello" style="color:var(--err,#b42318)">${esc(j.elError)}</p>` : ''}
-      ${all.length ? all.map((v) => `<label class="ag-vo ${j.company === v.id ? 'cur' : ''}" data-vrow="${esc(v.id)}">
-        <input type="radio" name="agCompany" value="${esc(v.id)}" ${j.company === v.id ? 'checked' : ''}>
-        <span><b data-vname>${esc(v.name)}</b><small>${esc(info(v) || v.id)}</small></span>
-        <button type="button" class="ag-btn sec" data-vtry="${esc(v.id)}">Posłuchaj</button></label>`).join('')
-        : '<p class="ag-hello">Na koncie ElevenLabs nie ma jeszcze głosów. Dodaj je w ElevenLabs do „Moich Głosów” i otwórz tę stronę ponownie.</div>'}
-      <label class="ag-adm" style="display:block;margin-top:10px"><span><b>Albo wpisz ID głosu</b><small>Gdy głosu nie ma na liście wyżej (ElevenLabs → ⋯ → „Kopiuj ID głosu”).</small></span><input id="agVadd" placeholder="np. AbCd1234EfGh5678IjKl" maxlength="40" autocapitalize="off" spellcheck="false" style="width:100%"></label>
-      <div class="ag-row" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"><button class="ag-btn" id="agVsave">Zapisz</button></div></div>`;
-    body().querySelectorAll('input[name=agCompany]').forEach((r) => r.addEventListener('change', () => body().querySelectorAll('[data-vrow]').forEach((x) => x.classList.toggle('cur', x.dataset.vrow === r.value))));
-    body().querySelectorAll('[data-vtry]').forEach((bt) => bt.addEventListener('click', (e) => {
-      e.preventDefault(); e.stopPropagation(); unlockSpeech(); shush(); st.elTry = bt.dataset.vtry;
-      const nm = bt.closest('[data-vrow]').querySelector('[data-vname]').textContent;
-      say(`Dzień dobry, tu ${nm.split(/[–-]/)[0].trim()}. Tak brzmię jako asystent Kris.`, preset(), () => { st.elTry = null; }, 'read');
-      setTimeout(() => { st.elTry = null; }, 15000);
-    }));
-    $('#agVsave').onclick = async () => {
-      const add = $('#agVadd').value.trim();
-      if (add && !/^[A-Za-z0-9]{10,40}$/.test(add)) { flash('ID głosu: same litery i cyfry (10–40 znaków)'); return; }
-      const company = add || body().querySelector('input[name=agCompany]:checked')?.value;
-      if (!company) { flash('Wybierz głos'); return; }
-      try {
-        await api('/api/agent/admin-voices', { method: 'POST', body: JSON.stringify({ list: [], company }) });
-        st.status = await api('/api/agent/status'); flash('Głos zapisany'); showVoices();
-      } catch (x) { flash(x.message); }
+      <h4>Moje głosy (${mine.length} z ${j.max})</h4>
+      ${mine.length ? mine.map((v) => `<div class="ag-vo ${active === v.id ? 'cur' : ''}" data-vrow="${esc(v.id)}" style="flex-wrap:wrap;gap:8px">
+        <input type="radio" name="agCompany" value="${esc(v.id)}" ${active === v.id ? 'checked' : ''} aria-label="Używany głos">
+        <span style="flex:1;min-width:150px"><input data-vname value="${esc(v.name)}" maxlength="40" style="width:100%;font-weight:600"><small>${active === v.id ? 'używany teraz · ' : ''}${esc(v.id)}</small></span>
+        <button type="button" class="ag-btn sec" data-vtry="${esc(v.id)}">Posłuchaj</button>
+        <button type="button" class="ag-ib" data-vdel="${esc(v.id)}" title="Usuń z moich głosów">${ic('trash')}</button></div>`).join('') : '<p class="ag-hello">Nie masz jeszcze zapisanych głosów – dodaj je niżej.</p>'}
+      <label class="ag-adm" style="display:block;margin-top:10px"><span><b>Dodaj głos po ID</b><small>„nazwa: ID”, np. „Oskar – ciepły męski: AbCd1234EfGh5678IjKl” (ElevenLabs → ⋯ → „Kopiuj ID głosu”).</small></span><div style="display:flex;gap:8px"><input id="agVadd" placeholder="nazwa: ID" maxlength="90" autocapitalize="off" spellcheck="false" style="flex:1"><button type="button" class="ag-btn sec" id="agVaddBt">Dodaj</button></div></label>
+      <div class="ag-row" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"><button class="ag-btn" id="agVsave">Zapisz</button></div>
+      ${rest.length ? `<h4>Z konta ElevenLabs („Moje Głosy”)</h4>${rest.map((v) => `<div class="ag-vo" style="flex-wrap:wrap;gap:8px"><span style="flex:1;min-width:150px"><b>${esc(v.name)}</b><small>${esc(info(v) || v.id)}</small></span>
+        <button type="button" class="ag-btn sec" data-vtry="${esc(v.id)}" data-vnm="${esc(v.name)}">Posłuchaj</button><button type="button" class="ag-btn sec" data-vpick="${esc(v.id)}">Dodaj</button></div>`).join('')}` : ''}
+    </div>`;
+      const keep = () => body().querySelectorAll('[data-vrow]').forEach((r) => { const m = mine.find((x) => x.id === r.dataset.vrow); if (m) m.name = r.querySelector('[data-vname]').value.trim() || m.name; });
+      body().querySelectorAll('input[name=agCompany]').forEach((r) => r.addEventListener('change', () => { keep(); active = r.value; draw(); }));
+      body().querySelectorAll('[data-vdel]').forEach((bt) => bt.addEventListener('click', (e) => { e.preventDefault(); keep(); const i = mine.findIndex((x) => x.id === bt.dataset.vdel); if (i >= 0) mine.splice(i, 1); if (active === bt.dataset.vdel) active = mine[0]?.id || ''; draw(); }));
+      body().querySelectorAll('[data-vpick]').forEach((bt) => bt.addEventListener('click', (e) => {
+        e.preventDefault(); keep(); if (mine.length >= j.max) { flash(`Najwyżej ${j.max} głosów`); return; }
+        const v = j.el.find((x) => x.id === bt.dataset.vpick); mine.push({ id: v.id, name: v.name.slice(0, 40) }); if (!active) active = v.id; draw(); flash('Dodano – kliknij Zapisz');
+      }));
+      $('#agVaddBt').onclick = (e) => {
+        e.preventDefault(); keep(); const add = $('#agVadd').value.trim();
+        const m = add.match(/^(.*?)[\s:=|–-]+([A-Za-z0-9]{10,40})$/) || (add.match(/^([A-Za-z0-9]{10,40})$/) && ['', 'Głos', add]);
+        if (!m) { flash('Wpisz „nazwa: ID”'); return; }
+        if (mine.some((x) => x.id === m[2])) { flash('Ten głos już jest'); return; }
+        if (mine.length >= j.max) { flash(`Najwyżej ${j.max} głosów`); return; }
+        mine.push({ id: m[2], name: (m[1].trim() || 'Głos').slice(0, 40) }); if (!active) active = m[2]; draw(); flash('Dodano – kliknij Zapisz');
+      };
+      body().querySelectorAll('[data-vtry]').forEach((bt) => bt.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation(); unlockSpeech(); shush(); st.elTry = bt.dataset.vtry;
+        const nm = bt.dataset.vnm || bt.closest('[data-vrow]')?.querySelector('[data-vname]')?.value || '';
+        say(`Dzień dobry, tu ${nm.split(/[–-]/)[0].trim() || 'Kris'}. Tak brzmię jako asystent ${aname()}.`, null, () => { st.elTry = null; }, 'read');
+        setTimeout(() => { st.elTry = null; }, 15000);
+      }));
+      $('#agVsave').onclick = async () => {
+        keep(); if (!active) { flash('Dodaj i zaznacz głos'); return; }
+        try {
+          await api('/api/agent/admin-voices', { method: 'POST', body: JSON.stringify({ list: mine, company: active }) });
+          st.status = await api('/api/agent/status'); flash('Zapisano – Kris mówi teraz tym głosem'); showVoices();
+        } catch (x) { flash(x.message); }
+      };
     };
+    draw();
   }
   async function showAdmin() {
     $('.ag-list')?.remove(); st.view = 'admin'; setTitle('Ustawienia administratora');

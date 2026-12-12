@@ -127,8 +127,10 @@ bezpłatnym głosem telefonu lub komputera.
    i własny limit znaków.
    Od v1.51 Kris ma JEDEN głos dla wszystkich – użytkownicy nie wybierają głosu, nie ma stylów
    ani wyboru głosu urządzenia. Głos ustawiasz: okno Krisa → ☰ → „Głos Krisa” (w panelu albo
-   w Polkrys CRM jako administrator). Lista pobiera się z „Moich Głosów” w ElevenLabs
-   (klucz z uprawnieniem Voices = Przeczytane): zaznacz jeden głos, „Posłuchaj”, Zapisz.
+   w Polkrys CRM jako administrator). Od v1.52 trzymasz tam listę „Moje głosy” (do 12):
+   dodajesz je z konta ElevenLabs („Dodaj”, klucz z uprawnieniem Voices = Przeczytane) albo po ID
+   („nazwa: ID”), zaznaczasz ten, którym Kris ma mówić, i klikasz Zapisz. Zmienić głos możesz
+   w każdej chwili – zaznacz inny z listy i Zapisz.
    Gdy ElevenLabs nie działa, Kris czyta najlepszym polskim głosem urządzenia (dobieranym samo).
 6. Każdy użytkownik: okno Krisa → Ustawienia → „Naturalny głos”: wł./wył. oraz kiedy:
    „Tryb jazdy i przeczytaj na głos” (taniej) albo „Zawsze, gdy czytam na głos”.
