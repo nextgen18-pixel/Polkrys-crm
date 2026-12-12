@@ -208,11 +208,8 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
   /** kto zarządza głosami ElevenLabs: administrator panelu albo administrator Polkrys CRM */
   const canVoices = (w) => !!EL_KEY && ((w.kind === 'panel' && !!w.admin) || (w.kind === 'crm' && w.co === 'pk' && !!w.isAdmin));
   /** głos ElevenLabs osoby: głos ustawiony jej przez administratora → głos wybrany przez nią z listy → głos firmy */
-  function elVoiceOf(owner, C = cfg()) {
-    const r = ttsRow(owner); if (r.voice) return r.voice;
-    const mine = db.prepare('SELECT el_voice FROM agent_prefs WHERE owner=?').get(owner)?.el_voice || '';
-    return mine && (C.tts_voices || []).some((x) => x.id === mine) ? mine : C.tts_voice;
-  }
+  /** jeden głos dla wszystkich – głos firmy (bez wyboru przez użytkowników) */
+  function elVoiceOf(owner, C = cfg()) { return C.tts_voice; }
   /** stan rozpoznawania mowy ElevenLabs dla osoby: dostęp, miesięczny limit minut, zużycie (sekundy) */
   function sttOf(owner, C = cfg()) {
     const r = ttsRow(owner); const { to } = periodOf('month');
@@ -1164,7 +1161,7 @@ Zmiany:
   function statusFor(who) {
     const first = firstName(who.name);
     const pr = prefsOf(who);
-    const base = { enabled: hasKey(), model: MODEL, modelFast: cfg().routing ? MODEL_FAST : '', adminSettings: who.kind === 'panel' && !!who.admin, voiceAdmin: canVoices(who), usage: usageOf(who), precise: !!pr.precise, look: pr.look || 'a', tts: (() => { const t = ttsOf(prefKey(who)); const C = cfg(); const fixed = !!t.voice; return { ...t, voice: undefined, on: !!pr.tts_on, mode: pr.tts_mode === 'all' ? 'all' : 'drive', voices: fixed ? [] : (C.tts_voices || []).map((x) => ({ id: x.id, name: x.name })), myVoice: (C.tts_voices || []).some((x) => x.id === pr.el_voice) ? pr.el_voice : '', fixedVoice: fixed }; })(), stt: { ...sttOf(prefKey(who)), on: !!pr.stt_on }, unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
+    const base = { enabled: hasKey(), model: MODEL, modelFast: cfg().routing ? MODEL_FAST : '', adminSettings: who.kind === 'panel' && !!who.admin, voiceAdmin: canVoices(who), usage: usageOf(who), precise: !!pr.precise, look: pr.look || 'a', tts: (() => { const t = ttsOf(prefKey(who)); const C = cfg(); const fixed = !!t.voice; return { ...t, voice: undefined, on: !!pr.tts_on, mode: pr.tts_mode === 'all' ? 'all' : 'drive', voices: [], myVoice: '', fixedVoice: fixed }; })(), stt: { ...sttOf(prefKey(who)), on: !!pr.stt_on }, unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
     if (who.kind !== 'crm') return { ...base, sub: 'Polkrys · RTM · panel · internet', intro: 'Widzę oba CRM-y (Polkrys i RTM), dane panelu, pliki i internet. Mogę też przygotować zadanie, ogłoszenie, spotkanie, wiadomość czy e-mail – wykonam je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.panel,
       directorEmail: DIRECTOR_EMAIL ? DIRECTOR_EMAIL.replace(/^(.).*(@.*)$/, '$1…$2') : '', report: true, log: true, readOnly: !!who.view };
     if (who.level === 'full') return { ...base, sub: `${coName(who.co)} CRM · internet · każdy temat`, intro: `Widzę cały ${coName(who.co)} CRM (klienci, notatki, oferty, pliki) i internet – i mogę rozmawiać na każdy temat.`+' Mogę dodać klienta, notatkę, przypomnienie, spotkanie, wiadomość czy e-mail – zapiszę je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.full };
@@ -1300,9 +1297,9 @@ Zmiany:
       if (!text) throw new HttpError(400, 'Brak tekstu');
       if (t.limit > 0) { const left = t.limit - t.used; if (left <= 0) throw new HttpError(409, t.why); if (text.length > left) text = text.slice(0, left); }
       const M = elModel(C.tts_model);
-      // „Posłuchaj” przy głosie z listy administratora – tylko głosy z tej listy
-      const pick = !ttsRow(owner).voice && req.body?.voice;
-      const voice = pick === 'company' && C.tts_voice ? C.tts_voice : pick && ((C.tts_voices || []).some((x) => x.id === pick) || (canVoices(w) && /^[A-Za-z0-9]{10,40}$/.test(pick))) ? pick : elVoiceOf(owner, C);
+      // jeden głos firmy; tylko administrator głosów może odsłuchać inny głos przy wyborze
+      const pick = req.body?.voice;
+      const voice = pick && canVoices(w) && /^[A-Za-z0-9]{10,40}$/.test(pick) ? pick : elVoiceOf(owner, C);
       const ac = new AbortController(); res.on('close', () => ac.abort());
       let r;
       try {

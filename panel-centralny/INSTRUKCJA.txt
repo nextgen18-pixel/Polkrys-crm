@@ -123,16 +123,13 @@ bezpłatnym głosem telefonu lub komputera.
    Zapisz i uruchom panel:  cd /opt/panel-centralny && docker compose up -d --force-recreate
 5. Panel → okno Krisa → ☰ → Ustawienia administratora → „Naturalny głos (ElevenLabs)”:
    włącznik dla firmy, „Dla wszystkich” albo tylko wybrane osoby, ID modelu (domyślnie eleven_v4_turbo; z listy albo wpisane),
-   ID głosu firmy, miesięczny limit znaków na osobę. Niżej lista osób: dostęp (Tak / Nie / wg firmy),
-   własny limit i własny głos (np. sklonowany głos tej osoby – tylko za jej zgodą).
-   „Głosy do wyboru dla użytkowników” (od v1.49): jeden głos w linii „nazwa: ID”, np.
-     Oskar – ciepły męski: <ID głosu>
-   Każdy wybiera potem swój głos w ustawieniach Krisa i może go odsłuchać („Posłuchaj”).
-   Głosy najpierw dodaj w ElevenLabs do „Moich Głosów” (Głosy → głos → Dodaj; ID: ⋯ → Kopiuj ID głosu).
-   Głos ustawiony osobie przez administratora (lista osób niżej) ma pierwszeństwo przed jej wyborem.
-   Prościej (od v1.50): okno Krisa → ☰ → „Głosy ElevenLabs” – w panelu albo w Polkrys CRM (administrator CRM-u).
-   Lista głosów pobiera się z konta ElevenLabs („Moje Głosy”; klucz z uprawnieniem Voices = Przeczytane):
-   zaznacz głosy do wyboru, popraw nazwy, wybierz głos firmy, „Posłuchaj”, Zapisz.
+   ID głosu firmy, miesięczny limit znaków na osobę. Niżej lista osób: dostęp (Tak / Nie / wg firmy)
+   i własny limit znaków.
+   Od v1.51 Kris ma JEDEN głos dla wszystkich – użytkownicy nie wybierają głosu, nie ma stylów
+   ani wyboru głosu urządzenia. Głos ustawiasz: okno Krisa → ☰ → „Głos Krisa” (w panelu albo
+   w Polkrys CRM jako administrator). Lista pobiera się z „Moich Głosów” w ElevenLabs
+   (klucz z uprawnieniem Voices = Przeczytane): zaznacz jeden głos, „Posłuchaj”, Zapisz.
+   Gdy ElevenLabs nie działa, Kris czyta najlepszym polskim głosem urządzenia (dobieranym samo).
 6. Każdy użytkownik: okno Krisa → Ustawienia → „Naturalny głos”: wł./wył. oraz kiedy:
    „Tryb jazdy i przeczytaj na głos” (taniej) albo „Zawsze, gdy czytam na głos”.
 

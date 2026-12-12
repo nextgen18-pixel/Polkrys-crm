@@ -320,7 +320,7 @@
       wrap.innerHTML = `${usageHtml(st.status?.usage, true)}<button class="ag-c" data-ag="new">${ic('plus')}<span>Nowa rozmowa</span></button>
         <button class="ag-c" data-ag="settings">${ic('gear')}<span>Ustawienia: imię, głos, tryb jazdy, zadania, pamięć</span></button>
         ${st.status?.adminSettings ? `<button class="ag-c" data-ag="admin">${ic('gear')}<span>Ustawienia administratora: model, limity wyszukiwań</span></button>` : ''}
-        ${st.status?.voiceAdmin ? `<button class="ag-c" data-ag="voices">${ic('gear')}<span>Głosy ElevenLabs: głos firmy i głosy do wyboru</span></button>` : ''}
+        ${st.status?.voiceAdmin ? `<button class="ag-c" data-ag="voices">${ic('gear')}<span>Głos Krisa (ElevenLabs)</span></button>` : ''}
         ${st.status?.canManage ? `<button class="ag-c" data-ag="access">${ic('users')}<span>Dostęp do asystenta (kto i jaki poziom)</span></button>` : ''}
         ${st.status?.log ? `<button class="ag-c" data-ag="log">${ic('book')}<span>Dziennik wykonanych akcji</span></button>` : ''}
         ${st.status?.email && st.status?.report && !st.status?.readOnly ? `<button class="ag-c" data-ag="report">${ic('chart')}<span>Raport tygodniowy teraz (e-mail)</span></button>` : ''}
@@ -355,41 +355,38 @@
   /** administrator panelu: ustawienia Krisa dla całej firmy (panel i oba CRM-y) */
   /* Głosy ElevenLabs (administrator panelu albo Polkrys CRM): głos firmy + głosy, z których każdy wybiera swój */
   async function showVoices() {
-    $('.ag-list')?.remove(); st.view = 'voices'; setTitle('Głosy ElevenLabs');
+    $('.ag-list')?.remove(); st.view = 'voices'; setTitle('Głos Krisa');
     body().innerHTML = '<div class="ag-think"><i></i><i></i><i></i></div>';
     let j;
     try { j = await api('/api/agent/admin-voices'); } catch (x) { body().innerHTML = `<div class="ag-set"><p class="ag-hello">${esc(x.message)}</p></div>`; return; }
-    const on = new Map((j.list || []).map((x) => [x.id, x.name]));
-    const all = [...j.el]; (j.list || []).forEach((x) => { if (!all.some((v) => v.id === x.id)) all.push({ id: x.id, name: x.name, category: 'z listy' }); });
+    const all = [...j.el];
     if (j.company && !all.some((v) => v.id === j.company)) all.push({ id: j.company, name: 'Głos firmy (obecny)', category: '' });
     const info = (v) => [v.gender === 'male' ? 'męski' : v.gender === 'female' ? 'damski' : '', v.lang, v.desc, v.category === 'premade' ? 'gotowy' : v.category === 'cloned' ? 'sklonowany' : v.category === 'professional' ? 'profesjonalny' : v.category === 'generated' ? 'wygenerowany' : ''].filter(Boolean).join(' · ');
     body().innerHTML = `<div class="ag-set">
-      <div class="ag-hello" style="padding-bottom:4px">Głosy z Twojego konta ElevenLabs („Moje Głosy”). Zaznacz te, z których użytkownicy mają wybierać (najwyżej ${j.max}) i ustaw głos firmy – domyślny dla wszystkich. Nazwę widoczną dla użytkowników możesz zmienić. Nowe głosy dodasz w ElevenLabs: Głosy → Odkrywaj → głos → Dodaj do moich głosów.</div>
+      <div class="ag-hello" style="padding-bottom:4px">Wybierz <b>jeden głos</b> – Kris mówi nim do wszystkich (panel, Polkrys, RTM). Użytkownicy nie wybierają głosu. Lista to Twoje „Moje Głosy” w ElevenLabs.</div>
       ${j.elError ? `<p class="ag-hello" style="color:var(--err,#b42318)">${esc(j.elError)}</p>` : ''}
-      ${all.length ? all.map((v) => `<div class="ag-vo ${on.has(v.id) ? 'cur' : ''}" data-vrow="${esc(v.id)}" style="flex-wrap:wrap;gap:8px">
-        <input type="checkbox" data-von ${on.has(v.id) ? 'checked' : ''} aria-label="Do wyboru dla użytkowników">
-        <span style="flex:1;min-width:160px"><input data-vname value="${esc(on.get(v.id) || v.name)}" maxlength="40" style="width:100%;font-weight:600"><small>${esc(info(v) || v.id)}</small></span>
-        <label style="display:flex;align-items:center;gap:6px;font-size:13px"><input type="radio" name="agCompany" value="${esc(v.id)}" ${j.company === v.id ? 'checked' : ''}>głos firmy</label>
-        <button type="button" class="ag-btn sec" data-vtry="${esc(v.id)}">Posłuchaj</button></div>`).join('')
+      ${all.length ? all.map((v) => `<label class="ag-vo ${j.company === v.id ? 'cur' : ''}" data-vrow="${esc(v.id)}">
+        <input type="radio" name="agCompany" value="${esc(v.id)}" ${j.company === v.id ? 'checked' : ''}>
+        <span><b data-vname>${esc(v.name)}</b><small>${esc(info(v) || v.id)}</small></span>
+        <button type="button" class="ag-btn sec" data-vtry="${esc(v.id)}">Posłuchaj</button></label>`).join('')
         : '<p class="ag-hello">Na koncie ElevenLabs nie ma jeszcze głosów. Dodaj je w ElevenLabs do „Moich Głosów” i otwórz tę stronę ponownie.</div>'}
-      <label class="ag-adm" style="display:block;margin-top:10px"><span><b>Dodaj głos po ID</b><small>Gdy głosu nie ma na liście wyżej: „nazwa: ID”.</small></span><input id="agVadd" placeholder="np. Oskar – ciepły męski: AbCd1234EfGh5678IjKl" style="width:100%;margin-top:6px" autocapitalize="off" spellcheck="false"></label>
+      <label class="ag-adm" style="display:block;margin-top:10px"><span><b>Albo wpisz ID głosu</b><small>Gdy głosu nie ma na liście wyżej (ElevenLabs → ⋯ → „Kopiuj ID głosu”).</small></span><input id="agVadd" placeholder="np. AbCd1234EfGh5678IjKl" maxlength="40" autocapitalize="off" spellcheck="false" style="width:100%"></label>
       <div class="ag-row" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"><button class="ag-btn" id="agVsave">Zapisz</button></div></div>`;
-    body().querySelectorAll('[data-von]').forEach((c) => c.addEventListener('change', () => c.closest('[data-vrow]').classList.toggle('cur', c.checked)));
+    body().querySelectorAll('input[name=agCompany]').forEach((r) => r.addEventListener('change', () => body().querySelectorAll('[data-vrow]').forEach((x) => x.classList.toggle('cur', x.dataset.vrow === r.value))));
     body().querySelectorAll('[data-vtry]').forEach((bt) => bt.addEventListener('click', (e) => {
-      e.preventDefault(); unlockSpeech(); shush(); st.elTry = bt.dataset.vtry;
-      const nm = bt.closest('[data-vrow]').querySelector('[data-vname]').value;
+      e.preventDefault(); e.stopPropagation(); unlockSpeech(); shush(); st.elTry = bt.dataset.vtry;
+      const nm = bt.closest('[data-vrow]').querySelector('[data-vname]').textContent;
       say(`Dzień dobry, tu ${nm.split(/[–-]/)[0].trim()}. Tak brzmię jako asystent Kris.`, preset(), () => { st.elTry = null; }, 'read');
       setTimeout(() => { st.elTry = null; }, 15000);
     }));
     $('#agVsave').onclick = async () => {
-      const list = [...body().querySelectorAll('[data-vrow]')].filter((r) => r.querySelector('[data-von]').checked).map((r) => ({ id: r.dataset.vrow, name: r.querySelector('[data-vname]').value.trim() || 'Głos' }));
       const add = $('#agVadd').value.trim();
-      if (add) { const m = add.match(/^(.*?)[\s:=|–-]+([A-Za-z0-9]{10,40})$/); if (!m || !m[1].trim()) { flash('Dodaj głos jako „nazwa: ID”'); return; } if (!list.some((x) => x.id === m[2])) list.push({ id: m[2], name: m[1].trim().slice(0, 40) }); }
-      if (list.length > j.max) { flash(`Najwyżej ${j.max} głosów do wyboru`); return; }
-      const company = body().querySelector('input[name=agCompany]:checked')?.value;
+      if (add && !/^[A-Za-z0-9]{10,40}$/.test(add)) { flash('ID głosu: same litery i cyfry (10–40 znaków)'); return; }
+      const company = add || body().querySelector('input[name=agCompany]:checked')?.value;
+      if (!company) { flash('Wybierz głos'); return; }
       try {
-        await api('/api/agent/admin-voices', { method: 'POST', body: JSON.stringify({ list, ...(company ? { company } : {}) }) });
-        st.status = await api('/api/agent/status'); flash('Głosy zapisane'); showVoices();
+        await api('/api/agent/admin-voices', { method: 'POST', body: JSON.stringify({ list: [], company }) });
+        st.status = await api('/api/agent/status'); flash('Głos zapisany'); showVoices();
       } catch (x) { flash(x.message); }
     };
   }
@@ -422,8 +419,7 @@
         <label class="ag-vo ${j.tts_all ? 'cur' : ''}"><input type="checkbox" data-k="tts_all" ${j.tts_all ? 'checked' : ''}><span><b>Dla wszystkich</b><small>Wyłączone: tylko osoby, którym włączysz go na liście niżej.</small></span></label>
         <label class="ag-adm"><span><b>Model głosu (ID)</b><small>Wybierz z listy albo wpisz ID nowego modelu z ElevenLabs (Docs → Models). Teraz: ${esc(j.ttsModel.name)}, ok. ${String(j.ttsModel.usd).replace('.', ',')} USD / 1000 znaków.</small></span>
           <input data-k="tts_model" list="agTtsModels" value="${esc(j.ttsModel.id)}" maxlength="60" autocapitalize="off" spellcheck="false" style="width:180px"><datalist id="agTtsModels">${Object.entries(j.ttsModels).map(([id, m]) => `<option value="${id}">${esc(m.name)} · ${String(m.usd).replace('.', ',')} USD</option>`).join('')}</datalist></label>
-        <label class="ag-adm"><span><b>ID głosu firmy</b><small>ElevenLabs → Voices → głos → „Copy voice ID”. Osoba z listy może mieć własny głos (np. swój sklonowany).</small></span><input data-k="tts_voice" value="${esc(j.tts_voice)}" placeholder="np. 21m00Tcm4TlvDq8ikWAM" maxlength="40" autocapitalize="off" spellcheck="false"></label>
-        <label class="ag-adm" style="display:block"><span><b>Głosy do wyboru dla użytkowników</b><small>Każdy wybiera swój w ustawieniach Krisa. Jeden głos w linii: „nazwa: ID”, np. „Oskar – ciepły męski: AbCd1234EfGh5678IjKl”. Najwyżej 12. Puste = wszyscy mają głos firmy. Głosy najpierw dodaj w ElevenLabs do „Moich Głosów”.</small></span><textarea data-k="tts_voices" data-vlist="1" rows="4" style="width:100%;margin-top:6px" autocapitalize="off" spellcheck="false">${esc((j.tts_voices || []).map((x) => `${x.name}: ${x.id}`).join('\n'))}</textarea></label>
+        <label class="ag-adm"><span><b>ID głosu firmy</b><small>ElevenLabs → Voices → głos → „Copy voice ID”. Jeden głos dla wszystkich – wygodniej wybrać go w menu ☰ → „Głos Krisa”.</small></span><input data-k="tts_voice" value="${esc(j.tts_voice)}" placeholder="np. 21m00Tcm4TlvDq8ikWAM" maxlength="40" autocapitalize="off" spellcheck="false"></label>
         <label class="ag-adm"><span><b>Miesięczny limit znaków na osobę</b><small>Domyślny dla każdego. 100 000 znaków ≈ 100 minut mowy ≈ ${(100 * j.ttsModel.usd).toFixed(0)} USD. 0 = bez limitu.</small></span><input type="number" min="0" max="2000000" step="1000" data-k="tts_chars" data-chars="1" value="${j.tts_chars}" inputmode="numeric" style="width:120px"></label>`
         : '<div class="ag-hello" style="padding:0 0 4px">Wyłączony: w pliku .env panelu nie ma ELEVENLABS_API_KEY. Instrukcja w INSTRUKCJA.txt (rozdział „Naturalny głos”).</div>'}
         ${j.ttsKey ? `<h4>Rozpoznawanie mowy (ElevenLabs Scribe)</h4>
@@ -439,10 +435,9 @@
         ${j.people.length ? `<table class="ag-log ag-ppl"><tr><th>Osoba</th><th>Zużyte</th><th>Własny limit</th></tr>${j.people.map((u) => `<tr><td><b>${esc(u.name)}</b><br><small style="color:var(--mut)">${tokTxt(u.tokens)} tokenów</small></td><td style="white-space:nowrap">${u.used.toFixed(2).replace('.', ',')} USD${u.limit > 0 ? `<br><small style="color:var(--mut)">z ${u.limit.toFixed(2).replace('.', ',')}</small>` : ''}</td><td><input type="number" min="0" max="10000" step="0.5" inputmode="decimal" data-own="${esc(u.owner)}" value="${u.custom ? u.limit : ''}" placeholder="domyślny"></td></tr>`).join('')}</table>
         <div class="ag-hello" style="padding:4px 0">Własny limit zapisuje się po wyjściu z pola. Puste pole = limit domyślny. Osoba pojawia się tu po pierwszym pytaniu do asystenta.</div>` : '<div class="ag-hello">Nikt jeszcze nie korzystał z asystenta w tym okresie.</div>'}
         ${j.ttsKey && j.people.length ? `<h4>Naturalny głos – osoby (w tym miesiącu)</h4>
-        <table class="ag-log ag-ppl"><tr><th>Osoba</th><th>Głos</th><th>Limit znaków</th><th>ID głosu</th></tr>${j.people.map((u) => `<tr><td><b>${esc(u.name)}</b><br><small style="color:var(--mut)">${u.tts.used.toLocaleString('pl-PL')} znaków${u.tts.limit > 0 ? ` z ${u.tts.limit.toLocaleString('pl-PL')}` : ''}</small></td>
+        <table class="ag-log ag-ppl"><tr><th>Osoba</th><th>Głos</th><th>Limit znaków</th></tr>${j.people.map((u) => `<tr><td><b>${esc(u.name)}</b><br><small style="color:var(--mut)">${u.tts.used.toLocaleString('pl-PL')} znaków${u.tts.limit > 0 ? ` z ${u.tts.limit.toLocaleString('pl-PL')}` : ''}</small></td>
           <td><select data-tts-allow="${esc(u.owner)}" style="width:108px"><option value="" ${!u.tts.customAllowed ? 'selected' : ''}>Wg firmy</option><option value="1" ${u.tts.customAllowed && u.tts.allowed ? 'selected' : ''}>Tak</option><option value="0" ${u.tts.customAllowed && !u.tts.allowed ? 'selected' : ''}>Nie</option></select></td>
-          <td><input type="number" min="0" max="2000000" step="1000" data-tts-chars="${esc(u.owner)}" value="${u.tts.custom ? u.tts.limit : ''}" placeholder="${j.tts_chars}" inputmode="numeric" style="width:88px"></td>
-          <td><input data-tts-voice="${esc(u.owner)}" value="${esc(u.tts.voice)}" placeholder="głos firmy" maxlength="40" autocapitalize="off" spellcheck="false" style="width:100px"></td></tr>`).join('')}</table>
+          <td><input type="number" min="0" max="2000000" step="1000" data-tts-chars="${esc(u.owner)}" value="${u.tts.custom ? u.tts.limit : ''}" placeholder="${j.tts_chars}" inputmode="numeric" style="width:88px"></td></tr>`).join('')}</table>
         <div class="ag-hello" style="padding:4px 0">„Wg firmy” = ${j.tts_all ? 'tak (dla wszystkich)' : 'nie (tylko osoby z „Tak”)'}. Zmiany zapisują się po wyjściu z pola. Puste pole = wartość domyślna. Osoba pojawia się tu po pierwszym pytaniu do asystenta.</div>` : ''}
         ${j.ttsKey && j.people.length ? `<h4>Rozpoznawanie mowy – osoby (w tym miesiącu)</h4>
         <table class="ag-log ag-ppl"><tr><th>Osoba</th><th>Dostęp</th><th>Limit minut</th></tr>${j.people.map((u) => `<tr><td><b>${esc(u.name)}</b><br><small style="color:var(--mut)">${Math.round(u.stt.used / 60)} min${u.stt.limit > 0 ? ` z ${u.stt.limit}` : ''}</small></td>
@@ -591,10 +586,10 @@
   const FEMALE = /zosia|ewa|paulina|agnieszka|zofia|maja|female|kobiet|afb|oda|zfg|\bf\d\b/i;
   const plVoices = () => ('speechSynthesis' in window ? speechSynthesis.getVoices().filter((x) => /^pl/i.test(x.lang)) : []);
   const good = (vs) => vs.find((x) => /enhanced|premium|natural|neural|rozszerz/i.test(x.name)) || vs.find((x) => /google/i.test(x.name)) || vs[0];
-  const preset = () => VOICES.find((v) => v.k === st.status?.voice) || null;
+  const preset = () => null; // jeden standardowy głos – bez stylów
   /** głos urządzenia + wysokość/tempo dla wybranego profilu */
   function voiceFor(p) {
-    const vs = plVoices(); const dev = localStorage.getItem('ag_dev_voice');
+    const vs = plVoices(); const dev = null; try { localStorage.removeItem('ag_dev_voice'); } catch { /* prywatny tryb */ }
     const pick = dev && vs.find((x) => x.voiceURI === dev);
     if (pick) return { v: pick, pitch: p?.pitch ?? 1, rate: p?.rate ?? 1.05 };
     if (!p) return { v: good(vs), pitch: 1, rate: 1.05 };
@@ -665,10 +660,7 @@
   /* ---------- ustawienia: imię i głos ---------- */
   function showSettings() {
     $('.ag-list')?.remove(); st.view = 'settings'; setTitle('Ustawienia asystenta');
-    const s = st.status || {}; const cur = s.voice || '';
-    const row = (v) => `<label class="ag-vo ${cur === v.k ? 'cur' : ''}"><input type="radio" name="agVoice" value="${v.k}" ${cur === v.k ? 'checked' : ''}><span><b>${esc(v.n)}</b><small>${esc(v.d)}</small></span><button type="button" class="ag-btn sec" data-try="${v.k}">${ic('play')}<span>Posłuchaj</span></button></label>`;
-    const grp = (t, list) => `<h4>${t}</h4><div class="ag-vos">${list.map(row).join('')}</div>`;
-    const dev = plVoices(); const devSel = localStorage.getItem('ag_dev_voice') || '';
+    const s = st.status || {};
     body().innerHTML = `<div class="ag-set">
       ${s.usage ? `<h4>Zużycie i limit</h4>${usageHtml(s.usage)}<p class="ag-hello">Koszt liczony według cennika AI (w dolarach). Limit ustawia administrator panelu.</p>` : ''}
       <h4>Wygląd okna</h4>
@@ -677,13 +669,6 @@
       <h4>Imię asystenta</h4>
       ${s.customNames === false ? `<p class="ag-hello">Administrator ustawił wspólne imię: <b>${esc(s.defaultName)}</b>.</p>` : `<div class="ag-row"><input id="agName" maxlength="20" value="${esc(s.name && s.name !== s.defaultName ? s.name : '')}" placeholder="${esc(s.defaultName || 'Kris')}" autocomplete="off"><button type="button" class="ag-btn" data-ag="savename">Zapisz</button></div>
       <p class="ag-hello">Tylko dla Ciebie – inni widzą swoje imię asystenta. Puste pole = ${esc(s.defaultName || 'Kris')}.</p>`}
-      ${grp('Głosy damskie', VOICES.filter((v) => v.k.startsWith('f-')))}
-      ${grp('Głosy męskie', VOICES.filter((v) => v.k.startsWith('m-')))}
-      ${grp('Zabawne', VOICES.filter((v) => v.k.startsWith('x-')))}
-      <label class="ag-vo ${cur === '' ? 'cur' : ''}"><input type="radio" name="agVoice" value="" ${cur === '' ? 'checked' : ''}><span><b>Domyślny</b><small>najlepszy polski głos tego urządzenia</small></span><button type="button" class="ag-btn sec" data-try="">${ic('play')}<span>Posłuchaj</span></button></label>
-      <h4>Głos urządzenia (opcjonalnie)</h4>
-      <select id="agDev"><option value="">Dobierz automatycznie (damski / męski)</option>${dev.map((v) => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === devSel ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>
-      <p class="ag-hello">${dev.length ? `Polskie głosy na tym urządzeniu: ${dev.length}.` : 'To urządzenie nie ma polskiego głosu – zainstaluj go w ustawieniach telefonu.'} Brzmienie zależy od głosów zainstalowanych w telefonie lub komputerze. iPhone: Ustawienia → Dostępność → Treść mówiona → Głosy → Polski (np. „Zosia – rozszerzony”, „Krzysztof”). Android: Ustawienia → Zamiana tekstu na mowę → Google → Polski.</p>
       ${ttsHtml()}
       ${sttHtml()}
       ${st.status?.modelFast ? `<h4>Model AI</h4>
@@ -703,18 +688,8 @@
     $('#agSttOn')?.addEventListener('change', (e) => savePrefs({ stt_on: e.target.checked }, e.target.checked ? 'Dokładne rozpoznawanie mowy włączone' : 'Dyktowanie przez telefon'));
     $('#agTtsOn')?.addEventListener('change', (e) => { unlockSpeech(); savePrefs({ tts_on: e.target.checked }, e.target.checked ? 'Naturalny głos włączony' : 'Naturalny głos wyłączony – czytam głosem urządzenia'); });
     body().querySelectorAll('input[name=agTtsMode]').forEach((r) => r.addEventListener('change', () => savePrefs({ tts_mode: r.value }, r.value === 'all' ? 'Naturalny głos przy każdym czytaniu' : 'Naturalny głos: tryb jazdy i „przeczytaj na głos”')));
-    body().querySelectorAll('input[name=agElVoice]').forEach((r) => r.addEventListener('change', () => savePrefs({ el_voice: r.value }, 'Głos zapisany')));
-    body().querySelectorAll('[data-el-try]').forEach((bt) => bt.addEventListener('click', (e) => {
-      e.preventDefault(); e.stopPropagation(); unlockSpeech(); shush();
-      const nm = bt.closest('label')?.querySelector('b')?.textContent || '';
-      st.elTry = bt.dataset.elTry || 'company';
-      say(`Cześć${st.status?.user?.first ? `, ${st.status.user.first}` : ''}! Tak brzmi głos ${nm}.`, preset(), () => { st.elTry = null; }, 'read');
-      setTimeout(() => { st.elTry = null; }, 15000);
-    }));
     $('#agTtsTry')?.addEventListener('click', (e) => { e.preventDefault(); unlockSpeech(); say(`Cześć${st.status?.user?.first ? `, ${st.status.user.first}` : ''}! Tak brzmi mój naturalny głos.`, preset(), null, 'read'); });
     body().querySelectorAll('input[name=agLook]').forEach((r) => r.addEventListener('change', () => { applyLook(r.value); savePrefs({ look: r.value }, 'Wygląd zapisany'); }));
-    body().querySelectorAll('input[name=agVoice]').forEach((r) => r.addEventListener('change', () => savePrefs({ voice: r.value }, 'Głos zapisany')));
-    $('#agDev').addEventListener('change', (e) => { if (e.target.value) localStorage.setItem('ag_dev_voice', e.target.value); else localStorage.removeItem('ag_dev_voice'); unlockSpeech(); say('Tak będę brzmieć na tym urządzeniu.'); });
     $('#agName')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveName(); } });
   }
   async function loadJobs() {
@@ -754,7 +729,6 @@
       ${t.on ? `<div class="ag-vos">
         <label class="ag-vo ${t.mode !== 'all' ? 'cur' : ''}"><input type="radio" name="agTtsMode" value="drive" ${t.mode !== 'all' ? 'checked' : ''}><span><b>Tryb jazdy i „przeczytaj na głos”</b><small>taniej: naturalny głos tylko w rozmowie bez rąk, po poleceniu „przeczytaj” i przycisku Czytaj</small></span></label>
         <label class="ag-vo ${t.mode === 'all' ? 'cur' : ''}"><input type="radio" name="agTtsMode" value="all" ${t.mode === 'all' ? 'checked' : ''}><span><b>Zawsze, gdy czytam na głos</b><small>także odpowiedzi na pytania głosowe i z włączonym głośnikiem</small></span></label></div>` : ''}
-      ${t.on && t.voices?.length ? `<div class="ag-vos">${[{ id: '', name: 'Głos firmy' }, ...t.voices].map((x) => `<label class="ag-vo ${(t.myVoice || '') === x.id ? 'cur' : ''}"><input type="radio" name="agElVoice" value="${esc(x.id)}" ${(t.myVoice || '') === x.id ? 'checked' : ''}><span><b>${esc(x.name)}</b><small>${x.id ? 'głos ElevenLabs' : 'domyślny, ustawiony przez administratora'}</small></span><button type="button" class="ag-btn sec" data-el-try="${esc(x.id)}">Posłuchaj</button></label>`).join('')}</div>` : ''}
       <div class="ag-use ${t.limit > 0 && pct >= 100 ? 'full' : pct >= 80 ? 'warn' : ''}"><div class="ag-use-t"><b>Wykorzystane w tym miesiącu</b><span>${n(t.used)}${t.limit > 0 ? ` z ${n(t.limit)}` : ''} znaków</span></div>
         ${t.limit > 0 ? `<div class="ag-use-bar"><i style="width:${pct}%"></i></div>` : ''}
         <div class="ag-use-s"><span>ok. ${min(t.used)} min mowy${t.limit > 0 ? ` z ${min(t.limit)} min` : ' · bez limitu'}</span><span>limit odnowi się ${until}</span></div></div>
