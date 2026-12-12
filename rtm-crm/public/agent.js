@@ -825,7 +825,8 @@
   async function micHold() {
     clearTimeout(holdT);
     if (!IOS || !navigator.mediaDevices?.getUserMedia) return;
-    if (hold && hold.getAudioTracks().some((t) => t.readyState === 'live')) return;
+    if (hold && hold.getAudioTracks().some((t) => t.readyState === 'live' && !t.muted && t.enabled)) return;
+    hold?.getTracks().forEach((t) => t.stop()); hold = null;
     try { hold = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { hold = null; }
   }
   function micRelease(now) {
@@ -880,18 +881,20 @@
     const j = await api('/api/agent/stt-start', { method: 'POST', body: '{}' });
     if (vs !== v) return;
     let stream = null; let own = false;
-    if (IOS && hold && hold.getAudioTracks().some((t) => t.readyState === 'live')) stream = hold;
+    if (IOS && hold && hold.getAudioTracks().some((t) => t.readyState === 'live' && !t.muted && t.enabled)) stream = hold;
     else { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); own = true; }
     if (vs !== v) { if (own) stream.getTracks().forEach((t) => t.stop()); return; }
     const ctx = st.actx; try { await ctx.resume(); } catch { /* bez wznowienia */ }
+    v.lastFrame = 0; v.peak = 0; v.readyAt = 0;
     const src = ctx.createMediaStreamSource(stream);
     const proc = ctx.createScriptProcessor(4096, 1, 1);
     const ws = new WebSocket(`${location.origin.replace(/^http/, 'ws')}${BASE}/stt-ws?t=${encodeURIComponent(j.ticket)}`); ws.binaryType = 'arraybuffer';
     v.sc = { ws, proc, src, stream, own };
     const ratio = ctx.sampleRate / 16000;
     proc.onaudioprocess = (e) => {
-      if (ws.readyState !== 1) return;
-      const inp = e.inputBuffer.getChannelData(0); const n = Math.floor(inp.length / ratio); const out = new Int16Array(n);
+      const inp = e.inputBuffer.getChannelData(0);
+      v.lastFrame = Date.now(); for (let i = 0; i < inp.length; i += 16) { const a = Math.abs(inp[i]); if (a > v.peak) v.peak = a; }
+      if (ws.readyState !== 1) return; const n = Math.floor(inp.length / ratio); const out = new Int16Array(n);
       for (let i = 0; i < n; i++) {
         const a = Math.floor(i * ratio); const b = Math.min(inp.length, Math.floor((i + 1) * ratio)); let sum = 0;
         for (let k = a; k < b; k++) sum += inp[k];
@@ -903,7 +906,7 @@
     const show = () => { $('#agIn').value = `${v.base}${v.acc}${v.cur}`.replace(/\s+/g, ' ').trimStart(); grow(); vbar(); };
     ws.onmessage = (ev) => {
       if (vs !== v) return; let o; try { o = JSON.parse(ev.data); } catch { return; }
-      if (o.type === 'ready') { v.ready = true; vbar(); } else if (o.type === 'partial') { if (o.text.trim()) { v.heard = true; v.last = Date.now(); } v.cur = o.text; show(); } else if (o.type === 'final') {
+      if (o.type === 'ready') { v.ready = true; v.readyAt = Date.now(); vbar(); } else if (o.type === 'partial') { if (o.text.trim()) { v.heard = true; v.last = Date.now(); } v.cur = o.text; show(); } else if (o.type === 'final') {
         if (o.text.trim()) { v.acc += `${o.text.trim()} `; v.heard = true; v.last = Date.now(); v.final = Date.now(); }
         v.cur = ''; show();
       } else if (o.type === 'error') v.scErr = o.error;
@@ -929,6 +932,7 @@
     const sc = useScribe();
     if (!sc && !SR()) { flash('Ta przeglądarka nie obsługuje dyktowania – użyj Chrome albo Safari'); return; }
     // dźwięk dla ElevenLabs: jeden „odblokowany” dotknięciem kontekst audio na całą sesję (iPhone wymaga gestu)
+    if (sc && st.actx && (st.actx.state === 'closed' || st.actx.state === 'interrupted')) { try { st.actx.close().catch(() => {}); } catch { /* już zamknięty */ } st.actx = null; }
     if (sc && !st.actx) { try { st.actx = new ACtx(); } catch { /* bez dźwięku */ } }
     if (sc && st.actx) st.actx.resume().catch(() => {});
     unlockSpeech();
@@ -943,6 +947,9 @@
     vs.iv = setInterval(() => {
       if (!vs) return;
       const idle = Date.now() - (vs.last || vs.t0);
+      if (vs.scribe && vs.ready && !vs.heard && vs.readyAt && Date.now() - vs.readyAt > 3000 && (!vs.lastFrame || Date.now() - vs.lastFrame > 1500 || vs.peak < 1e-5)) {
+        const me = vs; me.retry = (me.retry || 0) + 1; scribeFail(me, null); flash('Mikrofon nie podawał dźwięku – słucham przez telefon'); return;
+      }
       if (!vs.heard && idle > 12000) { flash('Nic nie usłyszałem – dotknij „Mów” i powiedz jeszcze raz'); stopVoice(false); return; }
       // ElevenLabs zakończył zdanie (cisza ok. 1,5 s) i nic nowego nie słychać → wysyłam
       if (vs.scribe && vs.final && !vs.cur.trim() && Date.now() - vs.last >= 700) { stopVoice(true); return; }
