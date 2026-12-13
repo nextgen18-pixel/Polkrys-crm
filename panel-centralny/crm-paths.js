@@ -10,7 +10,7 @@ const W = [
   /^projects$/, /^projects\/\d+$/, /^projects\/\d+\/(files|task-report)$/, /^projects\/\d+\/ideas$/, /^ideas\/\d+(\/comments)?$/,
   /^routes$/, /^routes\/\d+$/, /^routes\/\d+\/(duplicate|start|finish)$/, /^routes\/\d+\/stops\/\d+$/,
   /^offers$/, /^offers\/\d+$/, /^offers\/pricelist\/preview$/,
-  /^files$/, /^files\/\d+\/share$/, /^places\/(search|add)$/, /^clients\/\d+\/sms$/, /^list-items\/\d+\/files$/, /^lists\/\d+\/files$/, /^ws\/\d+\/meetings$/, /^ws\/\d+\/clients$/, /^map\/clients\/\d+$/, /^absences$/,
+  /^files$/, /^files\/\d+\/share$/, /^places\/(search|add)$/, /^clients\/\d+\/sms$/, /^list-items\/\d+\/files$/, /^lists\/\d+\/files$/, /^ws\/\d+\/meetings$/, /^board$/, /^board\/\d+$/, /^ws\/\d+\/clients$/, /^map\/clients\/\d+$/, /^absences$/,
   /^sections\/[A-Za-z0-9_-]{1,40}\/members$/, // ręczne listy klientów: dopisz { ids:[…] } albo usuń { ids:[…], remove:true }
 ];
 const DEL = [/^lists\/\d+$/, /^reminders\/\d+$/, /^list-items\/\d+$/, /^checklist\/\d+$/];

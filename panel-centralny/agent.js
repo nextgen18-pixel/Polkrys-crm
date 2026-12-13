@@ -140,6 +140,16 @@ const MAX_RESULT = 60000;          // maks. znaków wyniku jednego narzędzia
 const MAX_CONV_BYTES = 1.5e6;      // dłuższa rozmowa → agent prosi o nową (historii się nie przycina)
 const MAX_DOC_BYTES = 20 * 1024 * 1024;
 const WZ = 'Europe/Warsaw';
+/** daty tego i przyszłego tygodnia (pn–nd) – żeby „wtorek przyszłego tygodnia” liczyć jak w Polsce */
+function weekMap(t) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: WZ, year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short' }).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  const dow = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(p.weekday);
+  const mon = Date.UTC(+p.year, +p.month - 1, +p.day - dow);
+  const N = ['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd'];
+  const d = (k) => { const x = new Date(mon + k * 864e5); return `${N[k % 7]} ${x.getUTCDate()}.${String(x.getUTCMonth() + 1).padStart(2, '0')}`; };
+  const row = (a) => Array.from({ length: 7 }, (_, i) => d(a + i)).join(', ');
+  return `Tydzień liczony od poniedziałku do niedzieli. Ten tydzień: ${row(0)}. Przyszły tydzień: ${row(7)}. Za dwa tygodnie: ${row(14)}.`;
+}
 const AGENT_NAME = (process.env.AGENT_NAME || 'Kris').trim();
 const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 const CONFIRM_RE = /^\s*(tak|ok|okej|okay|wykonaj|potwierdzam|zgoda|dawaj|zrób to|wyślij)\b[\s!.]*$/i;
@@ -1072,6 +1082,7 @@ Styl i głos:
 Co możesz w CRM-ie:
 - Możesz zrobić w CRM-ie wszystko, co może osoba, z którą rozmawiasz (jej uprawnienia): czytać wszystko, co ona widzi (crm_read), i proponować każdą zmianę (crm_action) – np. edycję danych klienta, przeniesienie lub odwołanie spotkania, oznaczenie zadania lub przypomnienia jako zrobione, edycję albo kopię oferty, ofertę z cennika Excel, reklamacje, trasy, listy, projekty, zapis pliku w Plikach CRM lub w załącznikach klienta. Gdy nie znasz pól – najpierw crm_api_doc. Nie mów, że czegoś w CRM-ie nie umiesz, zanim sprawdzisz crm_api_doc.
 - Gotowe akcje (add_client, add_reminder, add_meeting, add_client_note, create_offer…) mają pierwszeństwo, gdy pasują; crm_action do wszystkiego innego.
+- Tablica (karteczki): crm_action POST board { scope: private|public, title, body, dueAt, assigneeId, pinned }, zmiana PATCH board/<id> – według uprawnień osoby do tablicy. Karteczka nie przyjmuje plików: plik zapisz w Plikach CRM-u (POST files) i wpisz jego nazwę w treści karteczki.
 - Spotkania to pozycje list, nie przypomnienia: odwołanie/usunięcie spotkania = crm_action DELETE lists/<id spotkania>, przeniesienie = PATCH lists/<id>. Id spotkania podaje add_meeting albo crm_read calendar (wpis type meeting). Nigdy DELETE reminders/<id> dla spotkania.
 - Ręczne listy klientów w menu (np. „Klienci od Kasi”, „Klienci Agent”, własne listy użytkownika): crm_read sections/lists (id, nazwa, can_edit, client_ids). Dopisanie klienta: crm_action POST sections/<id>/members { ids: [id klienta] }; usunięcie z listy: { ids: […], remove: true }; przeniesienie z listy na listę = dopisz do nowej i usuń ze starej (jedna propozycja na każdy krok). Nowy klient na liście: jedna akcja add_client z polem list. Nowy klient z osobą kontaktową (imię i nazwisko, telefon, stanowisko): jedna akcja add_client z polem contacts – nigdy nie odsyłaj użytkownika, żeby najpierw dodał klienta. Listę dobieraj po nazwie podanej przez użytkownika; gdy pasuje kilka – zapytaj. Lista to tylko zakładka – etap (potencjalny/klient) zmienia się osobno, w danych klienta.
 - Link bez polecenia (sam adres firmy/profilu): open_link, krótko powiedz, co to za firma, sprawdź, czy jest w CRM-ie, i od razu zaproponuj dodanie jako potencjalnego klienta. Linki z Facebooka/Instagrama i skrócone: najpierw open_link (adres docelowy, nazwa, opis), potem web_search po nazwie i miejscowości (strona www, telefon, adres) oraz rejestry (KRS/CEIDG – NIP).
@@ -1178,11 +1189,12 @@ Zmiany:
     else if (who?.name) st.push(`Rozmawiasz z: ${who.name} (konto panelu „${who.login}”${who.view ? ', konto „Tylko podgląd” – nie proponuj żadnych zmian' : ''}). Zwracaj się tylko po imieniu: ${firstName(who.name)} (bez nazwiska)`);
     if (!scoped(who)) for (const co of (who?.kind === 'crm' ? [who.co] : COS)) { const s = await getSnap(co); st.push(s.data ? `${coName(co)} CRM: dane z ${fmt(s.at)}` : `${coName(co)} CRM: BRAK POŁĄCZENIA (${s.err || '?'})`); }
     const wd = new Intl.DateTimeFormat('pl-PL', { timeZone: WZ, weekday: 'long' }).format(new Date(t));
+    const weeks = weekMap(t);
     // akcje zatwierdzone / odrzucone od ostatniej wiadomości
     const done = db.prepare("SELECT * FROM agent_actions WHERE conv_id=? AND status<>'pending' AND reported=0").all(cid);
     db.prepare("UPDATE agent_actions SET reported=1 WHERE conv_id=? AND status<>'pending'").run(cid);
     const acts = done.map((a) => `Akcja #${a.id} (${a.tool}): ${a.status === 'done' ? `WYKONANA – ${a.result}` : a.status === 'error' ? `BŁĄD – ${a.result}` : 'ODRZUCONA'}`);
-    return [`[Kontekst systemowy] Teraz: ${wd}, ${fmt(t)} (Europe/Warsaw), znacznik ms: ${t}. ${st.join('; ')}.`, ...(who ? JOBS.contextFor(who) : []), ...(who?.kind !== 'crm' && SALES.contextLine() ? [SALES.contextLine()] : []), ...acts, ...extra].join('\n');
+    return [`[Kontekst systemowy] Teraz: ${wd}, ${fmt(t)} (Europe/Warsaw), znacznik ms: ${t}. ${weeks} ${st.join('; ')}.`, ...(who ? JOBS.contextFor(who) : []), ...(who?.kind !== 'crm' && SALES.contextLine() ? [SALES.contextLine()] : []), ...acts, ...extra].join('\n');
   }
 
   const busy = new Set();
