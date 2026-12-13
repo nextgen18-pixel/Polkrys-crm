@@ -42,7 +42,11 @@ const MODEL_FAST = process.env.AGENT_MODEL_FAST || 'claude-sonnet-5-5';
 // domyślne wartości z .env – administrator panelu może je zmienić w oknie Krisa (Ustawienia administratora), wtedy wygrywa zapis w bazie
 const ROUTING_ENV = process.env.AGENT_ROUTING !== '0';
 // pytania, które warto oddać mocniejszemu modelowi
-const HARD_RE = /analiz|porówn|zestawi|raport|zaproponuj|dobierz|co (mu|jej|im) (za)?oferować|strateg|planu|zaplanuj|podsumuj|podsumowan|prognoz|trend|wzrost|spad|dlaczego|wyjaśnij|uzasadnij|excel|tabel|wylicz|kalkul|policz|rabat|marż|cennik|negocj|reklamac|umow|pismo|przetłumacz|dokładn|przemyśl|szczegółow|krok po kroku/i;
+// wyliczenia z kalkulatora i cennika (ceny, marża BOBST, średnie) robi szybszy model – liczy kalkulator CRM-u i narzędzie stats;
+// mocniejszy model tylko, gdy chodzi o ofertę, rabat albo negocjacje
+const CALC_RE = /wylicz|kalkul|policz|marż|marz[ay]|cennik|średni|sredni/i;
+const OFFER_CALC_RE = /ofert|rabat|negocj|upust/i;
+const HARD_RE = /analiz|porówn|zestawi|raport|zaproponuj|dobierz|co (mu|jej|im) (za)?oferować|strateg|planu|zaplanuj|podsumuj|podsumowan|prognoz|trend|wzrost|spad|dlaczego|wyjaśnij|uzasadnij|excel|tabel|rabat|negocj|reklamac|umow|pismo|przetłumacz|dokładn|przemyśl|szczegółow|krok po kroku/i;
 // szukanie i czytanie (internet, rejestry, media społecznościowe, przetargi, nowe firmy) robi szybszy model;
 // po tylu krokach z narzędziami oddaje pracę mocniejszemu (zadanie okazało się trudne)
 const MAX_FAST_STEPS = 8;
@@ -533,6 +537,15 @@ Zasady:
     : { name: 'Grupa Polkrys', sub: 'Polkrys · RTM Opakowania' });
   /** klienci do dopasowania nazwy: własny CRM – to, co osoba widzi; drugi CRM i panel – migawka (gdy CRM udostępnia nazwy) */
   /** cena kartonów z kalkulatora Polkrys – liczy CRM (te same formuły co kalkulator), Kris niczego nie dolicza sam */
+  READ.stats = async ({ values, labels }) => {
+    const v = (Array.isArray(values) ? values : []).map(Number);
+    if (!v.length || v.length > 5000 || v.some((x) => !Number.isFinite(x))) throw new HttpError(400, 'values: od 1 do 5000 liczb');
+    const lb = Array.isArray(labels) ? labels.map((x) => str(x, 120)) : [];
+    const r4 = (x) => Math.round(x * 10000) / 10000;
+    const sum = v.reduce((a, b) => a + b, 0); const so = [...v].sort((a, b) => a - b); const h = so.length >> 1;
+    const iMin = v.indexOf(so[0]); const iMax = v.indexOf(so[so.length - 1]);
+    return out({ liczba: v.length, suma: r4(sum), srednia: r4(sum / v.length), mediana: r4(so.length % 2 ? so[h] : (so[h - 1] + so[h]) / 2), min: r4(so[0]), min_pozycja: lb[iMin] || undefined, max: r4(so[so.length - 1]), max_pozycja: lb[iMax] || undefined });
+  };
   READ.carton_price = async ({ text, codes }, who) => {
     const t = str(text, 3000).trim();
     const c = (Array.isArray(codes) ? codes : []).map((x) => str(x, 120).trim()).filter(Boolean).slice(0, 50);
@@ -960,6 +973,8 @@ Zasady:
   }
   // pliki do pobrania i dopasowanie nazw – na każdym poziomie
   const FILE_TOOLS = [
+    { name: 'stats', description: 'Dokładne liczenie zestawu liczb: suma, średnia, mediana, minimum, maksimum (z etykietami). ZAWSZE używaj zamiast liczyć w pamięci, gdy podajesz średnią, sumę albo min/max kilku wartości (np. średnia marża BOBST z wyników kalkulatora, suma zamówień).',
+      input_schema: S({ values: { type: 'array', items: { type: 'number' }, description: 'liczby (kropka dziesiętna)' }, labels: { type: 'array', items: { type: 'string' }, description: 'opcjonalnie: nazwy pozycji w tej samej kolejności' } }, ['values']) },
     { name: 'create_file', description: 'Tworzy plik do pobrania i pokazuje użytkownikowi przycisk „Pobierz” (działa na telefonie i komputerze). To JEDYNY sposób na przekazanie pliku: nigdy nie wpisuj sam linków do plików i nie pisz, że plik powstał, jeśli nie wywołałeś tego narzędzia (albo create_offer). format: pdf – dokument z treści w markdown (nagłówki, listy, tabele, pogrubienia), z nagłówkiem firmy, datą i stopką; xlsx – arkusz Excel (sheets: pierwszy wiersz = nagłówki; liczby jako liczby); csv; txt; md; html. Word niedostępny – zamiast niego pdf. Do zestawień, raportów, list klientów, notatek ze spotkania, ofert poglądowych (w Polkrys CRM prawdziwą ofertę z numerem tworzy create_offer).',
       input_schema: S({ format: { type: 'string', enum: ['pdf', 'xlsx', 'csv', 'txt', 'md', 'html'] }, filename: { type: 'string', description: 'nazwa pliku bez rozszerzenia, np. „Oferta Bagstar – kartony 32 cm”' }, title: { type: 'string' },
         content: { type: 'string', description: 'treść (markdown) – dla pdf, html, txt, md' },
@@ -1147,7 +1162,7 @@ Zmiany:
     if (prefsOf(who).precise) return 'strong';
     if (db.prepare('SELECT tier FROM agent_conv WHERE id=?').get(cid)?.tier === 'strong') return 'strong'; // rozmowa już trudna – zostaje na mocniejszym
     const t = String(opts.prompt || '');
-    if (opts.att || t.length > 400 || HARD_RE.test(t)) return 'strong';
+    if (opts.att || t.length > 400 || HARD_RE.test(t) || (CALC_RE.test(t) && OFFER_CALC_RE.test(t))) return 'strong';
     return 'fast';
   }
   async function runAgent(cid, emit, opts = {}) {
@@ -1197,7 +1212,7 @@ Zmiany:
     return final.trim();
   }
   const LABELS = { get_snapshot: '📊 Sprawdzam dane CRM', crm_schema: '🗂️ Sprawdzam strukturę bazy', crm_query: '🔎 Przeszukuję bazę CRM', get_client: '👤 Czytam kartę klienta', search: '🔎 Szukam',
-    panel_data: '📋 Sprawdzam dane panelu', create_file: '📄 Tworzę plik', offer_pdf: '📄 Pobieram PDF oferty z CRM-u', find_client: '🔎 Szukam podobnej nazwy klienta', carton_price: '🧮 Liczę cenę w kalkulatorze', lita_price: '🧮 Liczę tacki w kalkulatorze lita', crm_get: '📊 Sprawdzam dane w CRM', social_search: '📱 Szukam w mediach społecznościowych', list_files: '📁 Przeglądam pliki', read_file: '📄 Czytam plik', ...LEADS.LABELS };
+    panel_data: '📋 Sprawdzam dane panelu', create_file: '📄 Tworzę plik', stats: 'Liczę średnią', offer_pdf: '📄 Pobieram PDF oferty z CRM-u', find_client: '🔎 Szukam podobnej nazwy klienta', carton_price: '🧮 Liczę cenę w kalkulatorze', lita_price: '🧮 Liczę tacki w kalkulatorze lita', crm_get: '📊 Sprawdzam dane w CRM', social_search: '📱 Szukam w mediach społecznościowych', list_files: '📁 Przeglądam pliki', read_file: '📄 Czytam plik', ...LEADS.LABELS };
   const toolLabel = (n) => LABELS[n] || (ACT[n] ? `${ACT[n].icon} Przygotowuję: ${ACT[n].label.charAt(0).toLowerCase()}${ACT[n].label.slice(1)}` : n);
 
   async function runTool(cid, u, emit, opts) {
