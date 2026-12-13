@@ -1160,8 +1160,9 @@ Zmiany:
     if (!cfg().routing || opts.tier === 'strong') return 'strong';
     if (opts.tier === 'fast') return 'fast';
     if (prefsOf(who).precise) return 'strong';
-    if (db.prepare('SELECT tier FROM agent_conv WHERE id=?').get(cid)?.tier === 'strong') return 'strong'; // rozmowa już trudna – zostaje na mocniejszym
     const t = String(opts.prompt || '');
+    // model wybierany co pytanie: po trudnym pytaniu łatwe wraca na szybszy model; mocniejszy zostaje tylko przy „dalej / rozwiń…” trudnej odpowiedzi
+    if (db.prepare('SELECT tier FROM agent_conv WHERE id=?').get(cid)?.tier === 'strong' && /^\s*(dalej|kontynuuj|rozwiń|rozwin|więcej|wiecej|szczegół|szczegol|a reszta|pokaż resztę|pokaz reszte|dokończ|dokoncz)/i.test(t)) return 'strong';
     if (opts.att || t.length > 400 || HARD_RE.test(t) || (CALC_RE.test(t) && OFFER_CALC_RE.test(t))) return 'strong';
     return 'fast';
   }
@@ -1175,6 +1176,7 @@ Zmiany:
     let retries = 0; let final = '';
     // ten sam Kris, te same wiadomości, prompt i narzędzia – zmienia się tylko model, który odpowiada
     let tier = pickTier(cid, who, opts);
+    db.prepare('UPDATE agent_conv SET tier=? WHERE id=?').run(tier, cid);
     for (let step = 0; step < MAX_STEPS; step++) {
       if (tier === 'fast' && step >= MAX_FAST_STEPS) { tier = 'strong'; db.prepare("UPDATE agent_conv SET tier='strong' WHERE id=?").run(cid); }
       const stream = api().beta.messages.stream({
