@@ -66,17 +66,35 @@ module.exports = function agentJobs({ db, now, str, HttpError, out, S, prefKey, 
   }
   const jobOf = (id, who) => { const j = db.prepare('SELECT * FROM agent_jobs WHERE id=?').get(Number(id)); if (!j || j.owner !== prefKey(who)) throw new HttpError(404, 'Nie ma takiego zadania'); return j; };
   const memOf = (who) => db.prepare('SELECT id, text FROM agent_memory WHERE owner=? ORDER BY id').all(prefKey(who));
-  function remember(who, text) {
-    const t = str(text, 400).trim();
+  // wiedza firmowa: zasady dla wszystkich w danej firmie (np. słownik surowców, oznaczenia kartonów); zapisuje administrator CRM-u albo panel
+  const MEM_LEN = 2000; const MAX_CO_MEM = 80;
+  const coMemOf = (co) => db.prepare('SELECT id, text FROM agent_memory WHERE owner=? ORDER BY id').all(`co:${co}`);
+  const cosOf = (who) => (who?.kind === 'crm' ? [who.co] : ['pk', 'rtm']);
+  const canCompany = (who) => (who?.kind === 'panel' && !!who.admin) || (who?.kind === 'crm' && !!who.isAdmin);
+  function remember(who, text, company) {
+    const raw = String(text || '').trim();
+    if (raw.length > MEM_LEN) throw new HttpError(400, `text: najwyżej ${MEM_LEN} znaków (podano ${raw.length}) – podziel na kilka wpisów`);
+    const t = str(raw, MEM_LEN).trim();
     if (!t) throw new HttpError(400, 'text: co zapamiętać');
+    if (company) {
+      if (!canCompany(who)) throw new HttpError(403, 'Wiedzę firmową zapisuje tylko administrator – zapisz to w swojej pamięci (bez company)');
+      const co = who.kind === 'crm' ? who.co : company;
+      if (!['pk', 'rtm'].includes(co)) throw new HttpError(400, 'company: pk albo rtm');
+      if (coMemOf(co).length >= MAX_CO_MEM) throw new HttpError(400, `Wiedza firmowa jest pełna (${MAX_CO_MEM} wpisów) – usuń coś (forget)`);
+      return Number(db.prepare('INSERT INTO agent_memory (owner,text,created_at) VALUES (?,?,?)').run(`co:${co}`, t, now()).lastInsertRowid);
+    }
     if (memOf(who).length >= MAX_MEM) throw new HttpError(400, `Pamięć jest pełna (${MAX_MEM} wpisów) – usuń coś (forget)`);
     return Number(db.prepare('INSERT INTO agent_memory (owner,text,created_at) VALUES (?,?,?)').run(prefKey(who), t, now()).lastInsertRowid);
   }
 
   /* ---------- narzędzia ---------- */
   const READ = {
-    async remember({ text }, who) { const id = remember(who, text); return `Zapamiętane (#${id}). Użytkownik widzi i usuwa pamięć w ustawieniach asystenta.`; },
-    async forget({ id }, who) { const r = db.prepare('DELETE FROM agent_memory WHERE id=? AND owner=?').run(Number(id), prefKey(who)); return r.changes ? `Usunięte #${id}` : `Nie ma wpisu #${id}`; },
+    async remember({ text, company }, who) { const id = remember(who, text, company); return company ? `Zapisane w wiedzy firmowej (#${id}) – stosujesz to w rozmowach z każdym w tej firmie.` : `Zapamiętane (#${id}). Użytkownik widzi i usuwa pamięć w ustawieniach asystenta.`; },
+    async forget({ id }, who) {
+      let r = db.prepare('DELETE FROM agent_memory WHERE id=? AND owner=?').run(Number(id), prefKey(who));
+      if (!r.changes && canCompany(who)) r = db.prepare(`DELETE FROM agent_memory WHERE id=? AND owner IN (${cosOf(who).map(() => '?').join(',')})`).run(Number(id), ...cosOf(who).map((c) => `co:${c}`));
+      return r.changes ? `Usunięte #${id}` : `Nie ma wpisu #${id}`;
+    },
     async list_scheduled({}, who) { return out(myJobs(who).map(jobShape)); },
   };
   const ACT = {
@@ -96,7 +114,7 @@ module.exports = function agentJobs({ db, now, str, HttpError, out, S, prefKey, 
     },
   };
   const TOOLS = [
-    { name: 'remember', description: 'Zapamiętuje na stałe (między rozmowami) fakt lub preferencję tej osoby, np. „Bagstar zawsze dostaje 5% rabatu”, „pisz krótko”, „moje miasto: Olsztyn”. Używaj, gdy ktoś prosi „zapamiętaj” albo poda trwałą preferencję. Nie zapisuj haseł ani danych wrażliwych.', input_schema: S({ text: { type: 'string' } }, ['text']) },
+    { name: 'remember', description: 'company (tylko administrator): zapis w WIEDZY FIRMOWEJ, którą stosujesz w rozmowach z każdym w firmie – np. słownik surowców i oznaczeń („karton biały = EBSK, surowiec z białym testlinerem …”), zasady wycen; użyj, gdy administrator mówi „zapamiętaj dla wszystkich / dla firmy”. Bez company: ' + 'Zapamiętuje na stałe (między rozmowami) fakt lub preferencję tej osoby, np. „Bagstar zawsze dostaje 5% rabatu”, „pisz krótko”, „moje miasto: Olsztyn”. Używaj, gdy ktoś prosi „zapamiętaj” albo poda trwałą preferencję. Nie zapisuj haseł ani danych wrażliwych.', input_schema: S({ text: { type: 'string', description: 'do 2000 znaków' }, company: { type: 'string', enum: ['pk', 'rtm'], description: 'tylko administrator: zapis w wiedzy firmowej tej firmy (w oknie CRM-u – firma tego CRM-u)' } }, ['text']) },
     { name: 'forget', description: 'Usuwa wpis z pamięci (id z listy „Pamięć” w kontekście).', input_schema: S({ id: { type: 'integer' } }, ['id']) },
     { name: 'list_scheduled', description: 'Lista zadań cyklicznych tej osoby (co, kiedy, najbliższe uruchomienie).', input_schema: S({}) },
     { name: 'schedule_task', description: 'AKCJA (wymaga zatwierdzenia): zadanie cykliczne albo jednorazowe – o podanej porze wykonasz polecenie prompt w imieniu tej osoby i dasz znać (rozmowa „Zadanie: …”, w CRM-ie powiadomienie push). Np. „codziennie o 8:00 znajdź 3 nowe pizzerie w Olsztynie i zaproponuj dodanie ich jako potencjalnych klientów”, „w dni robocze o 7:30 poranny brief: spotkania z kalendarza, zaległe przypomnienia, oferty bez odpowiedzi”, „przed spotkaniami: karta klienta”. prompt pisz jako pełne, samodzielne polecenie. Czas polski.',
@@ -107,7 +125,9 @@ module.exports = function agentJobs({ db, now, str, HttpError, out, S, prefKey, 
   /** fragment kontekstu: pamięć i zadania tej osoby */
   function contextFor(who) {
     const m = memOf(who); const j = myJobs(who).filter((x) => x.active);
-    return [m.length ? `Pamięć (zapamiętane na prośbę tej osoby – stosuj): ${m.map((x) => `#${x.id} ${x.text}`).join(' | ')}` : '',
+    const kb = cosOf(who).map((co) => [co, coMemOf(co)]).filter(([, l]) => l.length);
+    return [...kb.map(([co, l]) => `Wiedza firmowa ${coName(co)} (zasady ustalone przez administratora – stosuj zawsze, mają pierwszeństwo przed Twoimi domysłami): ${l.map((x) => `#${x.id} ${x.text}`).join(' | ')}`),
+      m.length ? `Pamięć (zapamiętane na prośbę tej osoby – stosuj): ${m.map((x) => `#${x.id} ${x.text}`).join(' | ')}` : '',
       j.length ? `Zadania cykliczne tej osoby: ${j.map((x) => `#${x.id} ${x.title} (${when(x)})`).join('; ')}` : ''].filter(Boolean);
   }
 
@@ -145,7 +165,7 @@ module.exports = function agentJobs({ db, now, str, HttpError, out, S, prefKey, 
 
   /* ---------- API (ustawienia asystenta): lista, wstrzymanie, usunięcie; pamięć ---------- */
   function mount(app, base, guard, W, wrap) {
-    app.get(`${base}/jobs`, guard, (req, res) => res.json({ jobs: myJobs(W(req)).map(jobShape), memory: memOf(W(req)) }));
+    app.get(`${base}/jobs`, guard, (req, res) => res.json({ jobs: myJobs(W(req)).map(jobShape), memory: memOf(W(req)), company: canCompany(W(req)) ? cosOf(W(req)).flatMap((co) => coMemOf(co).map((x) => ({ ...x, co }))) : [] }));
     app.post(`${base}/jobs/:id`, guard, wrap((req, res) => {
       const w = W(req); const j = jobOf(req.params.id, w);
       if (req.body?.run) { if (w.view) throw new HttpError(403, 'Konto „Tylko podgląd”'); runJob(j); return res.json({ ok: true, started: true }); }
@@ -154,7 +174,7 @@ module.exports = function agentJobs({ db, now, str, HttpError, out, S, prefKey, 
       res.json({ ok: true });
     }));
     app.delete(`${base}/jobs/:id`, guard, wrap((req, res) => { const j = jobOf(req.params.id, W(req)); db.prepare('DELETE FROM agent_jobs WHERE id=?').run(j.id); res.json({ ok: true }); }));
-    app.delete(`${base}/memory/:id`, guard, wrap((req, res) => { db.prepare('DELETE FROM agent_memory WHERE id=? AND owner=?').run(Number(req.params.id), prefKey(W(req))); res.json({ ok: true }); }));
+    app.delete(`${base}/memory/:id`, guard, wrap((req, res) => { const w = W(req); const r = db.prepare('DELETE FROM agent_memory WHERE id=? AND owner=?').run(Number(req.params.id), prefKey(w)); if (!r.changes && canCompany(w)) db.prepare(`DELETE FROM agent_memory WHERE id=? AND owner IN (${cosOf(w).map(() => '?').join(',')})`).run(Number(req.params.id), ...cosOf(w).map((c) => `co:${c}`)); res.json({ ok: true }); }));
     // gotowe szablony (klik w ustawieniach = zatwierdzenie)
     app.post(`${base}/jobs`, guard, wrap((req, res) => {
       const w = W(req); if (w.view) throw new HttpError(403, 'Konto „Tylko podgląd”');
