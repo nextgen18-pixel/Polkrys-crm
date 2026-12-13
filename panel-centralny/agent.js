@@ -1191,6 +1191,8 @@ Zmiany:
     if (!scoped(who)) for (const co of (who?.kind === 'crm' ? [who.co] : COS)) { const s = await getSnap(co); st.push(s.data ? `${coName(co)} CRM: dane z ${fmt(s.at)}` : `${coName(co)} CRM: BRAK POŁĄCZENIA (${s.err || '?'})`); }
     const wd = new Intl.DateTimeFormat('pl-PL', { timeZone: WZ, weekday: 'long' }).format(new Date(t));
     const weeks = weekMap(t);
+    const cf = db.prepare('SELECT id, name FROM agent_files WHERE conv_id=? ORDER BY id DESC LIMIT 15').all(cid);
+    if (cf.length) st.push(`Pliki w tej rozmowie (file_id do crm_action, np. zapis w Plikach CRM-u: POST files z file_id i visibility me|all): ${cf.map((f) => `${f.id} „${f.name}”`).join(', ')}`);
     // akcje zatwierdzone / odrzucone od ostatniej wiadomości
     const done = db.prepare("SELECT * FROM agent_actions WHERE conv_id=? AND status<>'pending' AND reported=0").all(cid);
     db.prepare("UPDATE agent_actions SET reported=1 WHERE conv_id=? AND status<>'pending'").run(cid);
@@ -1278,7 +1280,7 @@ Zmiany:
         if (offerLike && allowed(who, 'create_offer')) return res('Ofert Polkrys nie tworzy się jako zwykły plik – użyj akcji create_offer (oferta z numerem w sekcji Oferty, w szablonie z CRM-u, PDF po zatwierdzeniu). Numer oferty nadaje CRM – nie wymyślaj go. Jeśli to oferta RTM albo coś innego niż oferta Polkrys, nazwij plik inaczej (np. „Kalkulacja …”, „Cennik poglądowy …”).', true);
         const f = await FILES.create(input, who, { conv: cid, toolUseId: u.id, brand: brandOf(who) });
         emit('file', FILES.shape(f));
-        return res(`Plik „${f.name}” (${Math.max(1, Math.round(f.size / 1024))} KB) jest gotowy – użytkownik widzi pod Twoją odpowiedzią przycisk „Pobierz”. Nie podawaj żadnego linku, napisz tylko krótko, co jest w pliku.`);
+        return res(`Plik „${f.name}” (${Math.max(1, Math.round(f.size / 1024))} KB, file_id ${f.id}) jest gotowy – użytkownik widzi pod Twoją odpowiedzią przycisk „Pobierz”. Ten file_id podajesz w crm_action, gdy plik ma trafić do CRM-u (POST files, załącznik klienta). Nie podawaj żadnego linku, napisz tylko krótko, co jest w pliku.`);
       }
       if (u.name === 'offer_pdf') {
         const h = who.kind === 'crm' ? { 'X-Kris-As': String(who.uid) } : {};
@@ -1298,7 +1300,7 @@ Zmiany:
         const nm = `Oferta ${String(meta?.number || id).replace(/\//g, '-')}${meta?.clientName ? ` ${meta.clientName}` : ''}`.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 110);
         const f = FILES.save({ who, conv: cid, kind: 'gen', name: `${nm}.${fmt}`, mime: fmt === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buf: Buffer.from(await pr.arrayBuffer()), toolUseId: u.id });
         emit('file', FILES.shape(f));
-        return res(`Plik „${f.name}” (szablon CRM-u) jest załączony – użytkownik widzi przycisk „Pobierz”. Napisz tylko krótko, że oferta jest poniżej.`);
+        return res(`Plik „${f.name}” (szablon CRM-u, file_id ${f.id}) jest załączony – użytkownik widzi przycisk „Pobierz”. Napisz tylko krótko, że oferta jest poniżej.`);
       }
       if ((scoped(who) || u.name === 'crm_get') && READ_BASIC[u.name]) return res(await READ_BASIC[u.name](input, who));
       if (READ[u.name]) return res(await READ[u.name](input, who));
