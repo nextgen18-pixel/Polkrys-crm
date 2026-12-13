@@ -1292,3 +1292,9 @@ li.flash, [data-litem].flash, [data-tagged].flash { border-radius: 8px; backgrou
 .att-chip.img .x { position: absolute; top: 2px; right: 2px; background: rgba(0,0,0,.55); color: #fff; border-radius: 50%; width: 20px; height: 20px; line-height: 18px; }
 .tasks li > .att-chips { flex-basis: 100%; margin: 4px 0 2px 30px; }
 .lfiles { margin-top: 10px; } .lfiles-h { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .lfiles-h .m { margin-right: auto; }
+
+/* Telefon: „Dodaj plik” jako stały przycisk (w przewijanym pasku był niewidoczny) */
+@media (max-width: 900px) {
+  .toolbar [data-file-up] { position: fixed; left: 14px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 55; padding: 13px 20px; font-size: 15px; border-radius: 999px; box-shadow: 0 8px 22px rgba(0, 20, 60, .35); }
+  body[data-view="files"] .view { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
+}
