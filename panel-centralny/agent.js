@@ -46,8 +46,6 @@ const ROUTING_ENV = process.env.AGENT_ROUTING !== '0';
 // mocniejszy model tylko, gdy chodzi o ofertę, rabat albo negocjacje
 const CALC_RE = /wylicz|kalkul|policz|marż|marz[ay]|cennik|średni|sredni/i;
 const OFFER_CALC_RE = /ofert|rabat|negocj|upust/i;
-// oferta z wyceną od surowca (BOBST, surowiec, gramatura, cennik dostawcy, transport, palety) – wieloetapowa, mocniejszy model
-const COSTING_RE = /bobst|surow|gsm|gramat|tektur|transport|palet|aquil|\bfal[aię]\b|indeks|m2|m²/i;
 const HARD_RE = /analiz|porówn|zestawi|raport|zaproponuj|dobierz|co (mu|jej|im) (za)?oferować|strateg|planu|zaplanuj|podsumuj|podsumowan|prognoz|trend|wzrost|spad|dlaczego|wyjaśnij|uzasadnij|excel|tabel|rabat|negocj|reklamac|umow|pismo|przetłumacz|dokładn|przemyśl|szczegółow|krok po kroku/i;
 // szukanie i czytanie (internet, rejestry, media społecznościowe, przetargi, nowe firmy) robi szybszy model;
 // po tylu krokach z narzędziami oddaje pracę mocniejszemu (zadanie okazało się trudne)
@@ -1200,7 +1198,7 @@ Zmiany:
     const t = String(opts.prompt || '');
     // model wybierany co pytanie: po trudnym pytaniu łatwe wraca na szybszy model; mocniejszy zostaje tylko przy „dalej / rozwiń…” trudnej odpowiedzi
     if (db.prepare('SELECT tier FROM agent_conv WHERE id=?').get(cid)?.tier === 'strong' && /^\s*(dalej|kontynuuj|rozwiń|rozwin|więcej|wiecej|szczegół|szczegol|a reszta|pokaż resztę|pokaz reszte|dokończ|dokoncz)/i.test(t)) return 'strong';
-    if (opts.att || t.length > 400 || HARD_RE.test(t) || (CALC_RE.test(t) && OFFER_CALC_RE.test(t)) || (/ofert/i.test(t) && COSTING_RE.test(t))) return 'strong';
+    if (opts.att || t.length > 400 || HARD_RE.test(t) || (CALC_RE.test(t) && OFFER_CALC_RE.test(t))) return 'strong';
     return 'fast';
   }
   async function runAgent(cid, emit, opts = {}) {
