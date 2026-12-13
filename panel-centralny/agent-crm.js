@@ -116,6 +116,7 @@ module.exports = function agentCrm({ crm, HttpError, str, out, coOf, coName, inv
         if (/^(clients|notes)\/\d+$/.test(b) && method === 'DELETE') throw new HttpError(400, 'Asystent nigdy nie usuwa klientów ani notatek');
         if (!P.writeOk(method, b)) throw new HttpError(400, `Tej zmiany asystent nie może zrobić: ${method} ${b}. Nie wolno: usuwać klientów i notatek, zmieniać użytkowników, haseł, uprawnień i ustawień firmy. Dozwolone trasy: crm_api_doc.`);
         let body = i.body;
+        if (/^offers\/\d+$/.test(b) && ['PUT', 'PATCH'].includes(method) && (typeof body !== 'object' || body === null || Array.isArray(body?.items))) throw new HttpError(400, 'Pozycje istniejącej oferty dopisujesz akcją create_offer z add_to_offer = numer oferty (dopisuje bez kasowania reszty oferty). PUT offers/<id> zastępuje całą treść oferty.');
         if (typeof body === 'string') { try { body = JSON.parse(body); } catch { throw new HttpError(400, 'body: obiekt JSON'); } }
         if (body !== undefined && body !== null && typeof body !== 'object') throw new HttpError(400, 'body: obiekt JSON');
         // oferta trafia do klienta: bez kosztów i wyliczeń w treści

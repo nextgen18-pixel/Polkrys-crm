@@ -809,13 +809,39 @@ Zasady:
         const forClient = (t) => String(t || '').split(/(?<=[.!?;])\s+|\n+/).filter((z) => {
           if (!INTERNAL_RX.test(z)) return true; cut.push(z.trim()); return false;
         }).join(' ').replace(/\s+/g, ' ').trim();
-        const items = (Array.isArray(i.items) ? i.items : []).slice(0, 80).map((x) => ({
+        const MAX_ITEMS = 300;
+        if (Array.isArray(i.items) && i.items.length > MAX_ITEMS) throw new HttpError(400, `items: najwyżej ${MAX_ITEMS} pozycji naraz (podano ${i.items.length}) – utwórz ofertę z pierwszymi ${MAX_ITEMS}, a resztę dopisz: create_offer z add_to_offer = numer tej oferty`);
+        const items = (Array.isArray(i.items) ? i.items : []).map((x) => ({
           name: str(x?.name, 300).trim(), price: x?.price === undefined || x?.price === null || x?.price === '' ? null : Number(x.price),
           unit: UNITS[x?.unit] ? x.unit : 'szt', qty: Number(x?.qty) > 0 ? Number(x.qty) : null, note: forClient(str(x?.note, 120)),
           ...(Number(x?.pack) >= 1 ? { pack: Math.round(Number(x.pack)) } : {}), ...(Number(x?.carton) >= 1 ? { carton: Math.round(Number(x.carton)) } : {}),
         })).filter((x) => x.name);
         if (!items.length) throw new HttpError(400, 'items: co najmniej jeden produkt (name, price, unit, qty)');
         if (items.some((x) => x.price !== null && !(x.price >= 0))) throw new HttpError(400, 'items[].price: cena netto jako liczba');
+        if (i.add_to_offer) {
+          const hh = panel ? {} : asUser(who);
+          const q = String(i.add_to_offer).trim(); let oid = /^\d+$/.test(q) ? Number(q) : 0;
+          if (!oid) {
+            const norm = (x) => String(x || '').replace(/\s+/g, '').toUpperCase();
+            const list = await crm('pk', 'GET', 'offers', undefined, hh);
+            const f = (Array.isArray(list) ? list : []).find((x) => norm(x.number) === norm(q));
+            if (!f) throw new HttpError(400, `Nie znalazłem oferty „${q}”`);
+            oid = Number(f.id);
+          }
+          const o = await crm('pk', 'GET', `offers/${oid}`, undefined, hh);
+          const old = Array.isArray(o?.data?.items) ? o.data.items : [];
+          const key = (x) => String(x?.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+          const have = new Set(old.map(key));
+          const add = items.filter((x) => !have.has(key(x)));
+          const dup = items.length - add.length;
+          if (!add.length) throw new HttpError(400, `Wszystkie ${items.length} pozycje są już w ofercie ${o.number} (ma ${old.length} pozycji)`);
+          const money = (n) => n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+          const list = add.slice(0, 40).map((x) => `• ${x.name}${x.price !== null ? ` – ${money(x.price)} zł netto / ${UNITS[x.unit]}` : ''}${x.qty ? ` × ${x.qty}` : ''}`);
+          const summary = [`Dopisanie ${add.length} pozycji do oferty ${o.number} (${o.clientName || ''}) – było ${old.length}, będzie ${old.length + add.length}`,
+            ...list, add.length > 40 && `… i ${add.length - 40} pozycji więcej`, dup && `Pominięte (już są w ofercie): ${dup}`,
+            cut.length && `Pominięte w uwagach (dane wewnętrzne): ${[...new Set(cut)].join(' ')}`, 'Pozostała treść oferty (bloki, uwagi, dodatki) bez zmian; po zatwierdzeniu nowy PDF.'].filter(Boolean).join('\n');
+          return { input: { as: panel ? null : who.uid, offerId: oid, add }, summary };
+        }
         let client = null;
         if (i.client_id) client = await crm('pk', 'GET', `clients/${Number(i.client_id)}`, undefined, panel ? {} : asUser(who)).catch(() => { throw new HttpError(400, `Nie masz dostępu do klienta o id ${i.client_id} albo go nie ma`); });
         const clientName = client ? client.name : str(i.client_name, 200).trim();
@@ -833,7 +859,9 @@ Zasady:
         const sum = withQty ? items.reduce((a, x) => a + (x.price !== null && x.qty ? (x.price * x.qty) / (x.unit === 'k' ? 1000 : 1) : 0), 0) : 0;
         const money = (n) => n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
         const summary = [`Klient: ${clientName}${client ? '' : ' (wpisany ręcznie – nie ma go w CRM)'}`, body.title && `Tytuł: ${body.title}`,
-          ...items.map((x) => `• ${x.name}${x.price !== null ? ` – ${money(x.price)} zł netto / ${UNITS[x.unit]}` : ''}${x.qty ? ` × ${x.qty}` : ''}${x.note ? ` (${x.note})` : ''}`),
+          `Pozycji: ${items.length}`,
+          ...items.slice(0, 60).map((x) => `• ${x.name}${x.price !== null ? ` – ${money(x.price)} zł netto / ${UNITS[x.unit]}` : ''}${x.qty ? ` × ${x.qty}` : ''}${x.note ? ` (${x.note})` : ''}`),
+          items.length > 60 && `… i ${items.length - 60} pozycji więcej (wszystkie trafią do oferty)`,
           withQty && `Razem netto: ${money(Math.round(sum * 100) / 100)} zł`, body.note && `Uwagi: ${body.note}`, body.validUntil && `Ważna do: ${body.validUntil}`,
           cut.length && `Pominięte w ofercie (dane wewnętrzne, klient ich nie zobaczy): ${[...new Set(cut)].join(' ')}`,
           `Po zatwierdzeniu: oferta z numerem w sekcji Oferty Polkrys CRM${panel ? ` (autor: ${rep ? rep.name : who.name || 'konto panelu'})` : ' (Twoja)'} – w szablonie oferty z CRM-u – + PDF do pobrania.`].filter(Boolean).join('\n');
@@ -841,7 +869,14 @@ Zasady:
       },
       async run(i, ctx) {
         const h = i.as ? { headers: { 'X-Kris-As': String(i.as) } } : {};
-        const o = await crm('pk', 'POST', 'offers', i.body, h);
+        let o;
+        if (i.offerId) {
+          const cur = await crm('pk', 'GET', `offers/${i.offerId}`, undefined, h);
+          const d = cur.data || {};
+          const have = new Set((d.items || []).map((x) => String(x?.name || '').trim().toLowerCase().replace(/\s+/g, ' ')));
+          const add = (i.add || []).filter((x) => !have.has(String(x.name).trim().toLowerCase().replace(/\s+/g, ' ')));
+          o = await crm('pk', 'PUT', `offers/${i.offerId}`, { ...d, kind: cur.kind, clientId: cur.clientId, clientName: cur.clientName, title: cur.title, validUntil: cur.validUntil, items: [...(d.items || []), ...add] }, h);
+        } else o = await crm('pk', 'POST', 'offers', i.body, h);
         let note = '';
         try {
           const r = await crm('pk', 'GET', `offers/${o.id}/pdf`, undefined, { ...h, stream: true, timeout: 120000 });
@@ -850,7 +885,7 @@ Zasady:
           FILES.save({ who: ctx.who, conv: ctx.conv, kind: 'gen', name: `Oferta ${o.number.replace(/\//g, '-')} ${o.clientName || ''}`.trim().replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 110) + '.pdf', mime: 'application/pdf', buf, actionId: ctx.id });
         } catch (e) { note = ` – PDF nie powstał (${e.message}); pobierzesz go w sekcji Oferty`; }
         invalidate('pk');
-        return `Oferta ${o.number} zapisana w sekcji Oferty (id ${o.id})${note}`;
+        return `Oferta ${o.number} zapisana w sekcji Oferty (id ${o.id}, pozycji: ${(o.data?.items || []).length})${note}`;
       },
     },
   };
@@ -991,7 +1026,7 @@ Zasady:
   const OFFER_TOOL = { name: 'create_offer', description: 'AKCJA (wymaga zatwierdzenia, tylko Polkrys): JEDYNY sposób na ofertę Polkrys – prawdziwa oferta w sekcji Oferty Polkrys CRM, z numerem nadanym przez CRM, w szablonie ofert z CRM-u (nagłówek, znaczki, stopka, stałe okna treści) – i jej PDF do pobrania (przycisk pojawi się po zatwierdzeniu). Ofert Polkrys nie rób przez create_file i nie wymyślaj numerów ofert. Nazwy produktów bierz z katalogu (crm_get offer_products; w panelu: crm_query na tabeli offer_products w Polkrys), a klienta z CRM-u (client_id); gdy klienta nie ma w CRM – client_name. Cena netto w zł za jednostkę unit (szt = sztuka, op50 / op100 = opakowanie 50/100 szt., op = opakowanie, k = 1000 szt.). qty – opcjonalnie ilość (wtedy oferta ma sumę). Przed propozycją ustal ceny – nie zgaduj. Oferta trafia do klienta: w title, note i items[].note żadnych danych wewnętrznych (koszt, surowiec zł/m², transport, kalkulator, BOBST, użytki, marża, kurs) – wyliczenia pokaż tylko w rozmowie.',
     input_schema: S({ client_id: { type: 'integer' }, client_name: { type: 'string' }, title: { type: 'string' }, price_mode: { type: 'string', enum: ['szt', 'op'], description: 'jak pokazać ceny w PDF: za sztukę albo za opakowanie' },
       items: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, price: { type: 'number' }, unit: { type: 'string', enum: ['szt', 'op50', 'op100', 'op', 'k'] }, qty: { type: 'number' }, pack: { type: 'integer' }, carton: { type: 'integer' }, note: { type: 'string' } }, required: ['name'] } },
-      note: { type: 'string', description: 'uwagi WIDOCZNE DLA KLIENTA w ofercie (maks. 300 znaków), np. termin realizacji, minimum logistyczne, warunki płatności. Nigdy: koszty, cena surowca, transport, kalkulator, BOBST, użytki, marża, kurs, sposób wyliczenia ceny – to zostaje tylko w rozmowie.' }, as_user_id: { type: 'integer', description: 'tylko w Panelu centralnym: id handlowca Polkrys (get_snapshot users), na którego ma być oferta – on jest autorem i widzi ją u siebie' }, valid_until: { type: 'string', description: 'RRRR-MM-DD' } }, ['items']) };
+      note: { type: 'string', description: 'uwagi WIDOCZNE DLA KLIENTA w ofercie (maks. 300 znaków), np. termin realizacji, minimum logistyczne, warunki płatności. Nigdy: koszty, cena surowca, transport, kalkulator, BOBST, użytki, marża, kurs, sposób wyliczenia ceny – to zostaje tylko w rozmowie.' }, add_to_offer: { type: 'string', description: 'numer (OF/2026/12/018) albo id ISTNIEJĄCEJ oferty: items zostaną DOPISANE do niej (bez duplikatów), reszta oferty bez zmian – np. gdy brakuje pozycji; klienta wtedy nie podajesz' }, as_user_id: { type: 'integer', description: 'tylko w Panelu centralnym: id handlowca Polkrys (get_snapshot users), na którego ma być oferta – on jest autorem i widzi ją u siebie' }, valid_until: { type: 'string', description: 'RRRR-MM-DD' } }, ['items']) };
   const TOOLS_FULL = [
     ...FULL_READ.map(byName).map((t) => (['list_files', 'read_file'].includes(t.name) ? fixSrc(t) : t)),
     ...CRM_ACTS,
