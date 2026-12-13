@@ -299,6 +299,56 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
     if (typeof v === 'number' && v > 1e11 && v < 1e13 && TIME_KEY.test(key)) return fmt(v);
     return v;
   }
+  /** Excel/CSV w całości: filtr wierszy (query), arkusz, przewijanie (offset); wynik mieści się w MAX_RESULT */
+  const fold = (t) => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
+  const cellTxt = (v) => {
+    if (v === null || v === undefined) return '';
+    if (v instanceof Date) return v.toISOString().slice(0, 10);
+    if (typeof v === 'object') { if ('result' in v) return cellTxt(v.result); if (v.richText) return v.richText.map((x) => x.text).join(''); if (v.text) return String(v.text); if (v.hyperlink) return String(v.hyperlink); return ''; }
+    return String(v);
+  };
+  async function tableText(buf, name, { query, sheet, offset }) {
+    const sheets = [];
+    if (/\.csv$/i.test(name)) {
+      const t = buf.toString('utf8').replace(/^\uFEFF/, ''); const l0 = t.split('\n')[0];
+      const sep = (l0.match(/;/g) || []).length > (l0.match(/,/g) || []).length ? ';' : (l0.match(/\t/g) || []).length > (l0.match(/,/g) || []).length ? '\t' : ',';
+      sheets.push({ name: 'CSV', rows: t.split(/\r?\n/).map((l) => l.split(sep).map((x) => x.replace(/^"|"$/g, '').trim())) });
+    } else {
+      const ExcelJS = require('exceljs'); const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(buf);
+      for (const ws of wb.worksheets) {
+        if (sheet && fold(ws.name) !== fold(sheet)) continue;
+        const rows = [];
+        ws.eachRow({ includeEmpty: false }, (r, n) => { const a = []; r.eachCell({ includeEmpty: true }, (c, k) => { a[k - 1] = cellTxt(c.value).replace(/\s+/g, ' ').trim().slice(0, 300); }); rows[n - 1] = a; });
+        sheets.push({ name: ws.name, rows });
+      }
+      if (sheet && !sheets.length) return `Nie ma arkusza „${sheet}” (są: ${wb.worksheets.map((w) => w.name).join(', ')}).`;
+    }
+    const words = fold(query || '').split(/\s+/).filter(Boolean);
+    const from = Math.max(1, Number(offset) || 1);
+    const budget = MAX_RESULT - 2000; let used = 0; let shown = 0; let matched = 0; let next = 0;
+    const outp = [];
+    for (const sh of sheets) {
+      const all = Array.from(sh.rows, (r) => r || []);
+      const hi = all.findIndex((r) => r.some((x) => x));
+      if (hi < 0) continue;
+      const line = (n, r) => `${n}\t${Array.from(r, (x) => x || '').join('\t').replace(/\t+$/, '')}`;
+      const part = [`## Arkusz: ${sh.name} (${all.filter((r) => r.some((x) => x)).length} wierszy)`, `Nagłówek: ${line(hi + 1, all[hi])}`];
+      for (let i = hi + 1; i < all.length; i++) {
+        const r = all[i]; if (!r.some((x) => x)) continue;
+        if (words.length) { const f = fold(r.join(' ')); if (!words.every((w) => f.includes(w))) continue; }
+        matched++;
+        if (i + 1 < from || next) continue;
+        const ln = line(i + 1, r);
+        if (used + ln.length > budget) { next = i + 1; continue; }
+        part.push(ln); used += ln.length + 1; shown++;
+      }
+      outp.push(part.join('\n'));
+    }
+    const info = words.length ? `Filtr „${query}”: ${matched} pasujących wierszy, pokazano ${shown}.` : `Pokazano ${shown} wierszy${from > 1 ? ` od wiersza ${from}` : ''}.`;
+    const more = next ? ` Dalsza część: ten sam read_file z offset=${next}${words.length ? ' (i tym samym query)' : ''} albo zawęź query.` : ' To wszystkie pasujące wiersze.';
+    return `${info}${more} Pierwsza kolumna to numer wiersza w arkuszu, kolumny rozdzielone tabulatorem.\n\n${outp.join('\n\n')}`;
+  }
   const clip = (s) => (s.length > MAX_RESULT ? `${s.slice(0, MAX_RESULT)}\n…[wynik obcięty z ${s.length} znaków – zawęź zapytanie]` : s);
   const out = (v) => clip(typeof v === 'string' ? v : JSON.stringify(humanize(v)));
   const htmlText = (h) => String(h || '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<\/(td|th)>/gi, ' | ').replace(/<\/(tr|p|div|h\d|li)>|<br\s*\/?>/gi, '\n')
@@ -380,7 +430,7 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
       const co = coOf(source);
       return out(await crm(co, 'GET', 'files'));
     },
-    async read_file({ source, id, kind }, who) {
+    async read_file({ source, id, kind, query, sheet, offset }, who) {
       const fid = Number(id);
       if (source === 'panel' && who && who.kind !== 'panel') throw new HttpError(403, 'Pliki panelu są dostępne tylko w panelu centralnym');
       const hx = scoped(who) ? asUser(who) : {};
@@ -407,6 +457,20 @@ module.exports = function agent({ app, db, auth, wrap, HttpError, now, str, crm:
         }
       }
       const head = { type: 'text', text: `Plik: ${meta.filename} (źródło: ${source === 'panel' ? 'Pliki panelu' : coName(coOf(source))} CRM, id ${fid})` };
+      if (/\.(xlsx|xlsm|csv)$/i.test(meta.filename || '')) {
+        let tb = null;
+        try {
+          if (source === 'panel') tb = fs.readFileSync(path.join(UPLOAD_DIR, meta.stored_name));
+          else {
+            const base = kind === 'attachment' ? 'attachments' : 'files';
+            const r = await crm(coOf(source), 'GET', `${base}/${fid}`, undefined, { ...hx, stream: true, timeout: 120000 });
+            if (r.ok) tb = Buffer.from(await r.arrayBuffer());
+          }
+        } catch (e) { console.error('read_file tabela', e.message); }
+        if (tb && tb.length <= MAX_DOC_BYTES) {
+          try { return [head, { type: 'text', text: await tableText(tb, meta.filename, { query, sheet, offset }) }]; } catch (e) { console.error('read_file tabela', e.message); }
+        }
+      }
       if (pv.kind === 'pdf' && buf) return [head, { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: buf.toString('base64') }, title: meta.filename }];
       if (pv.kind === 'img' && buf) {
         const mt = /png/.test(meta.mime) ? 'image/png' : /gif/.test(meta.mime) ? 'image/gif' : /webp/.test(meta.mime) ? 'image/webp' : 'image/jpeg';
@@ -533,7 +597,7 @@ Zasady:
       if (b.id && !Number(id)) throw new HttpError(400, 'id: podaj id');
       return out({ company: coName(who.co), what, data: await crm(who.co, 'GET', b.p({ id, days, from, to }), undefined, asUser(who)) });
     },
-    async read_file({ id, kind }, who) { return READ.read_file({ source: who.co, id, kind }, who); },
+    async read_file({ id, kind, query, sheet, offset }, who) { return READ.read_file({ source: who.co, id, kind, query, sheet, offset }, who); },
   };
 
   /* ======================= narzędzia: akcje (tylko propozycje) ======================= */
@@ -838,8 +902,8 @@ Zasady:
       input_schema: S({ key: { type: 'string', enum: ['priv', 'mycl', 'proj', 'goals', 'tasks', 'board', 'my', 'chatg', 'notif', 'files'] } }, ['key']) },
     { name: 'list_files', description: 'Lista plików: panel (Pliki panelu – baza wiedzy dyrektora) albo pk / rtm (sekcja Pliki w CRM). Załączniki klientów są w get_client.',
       input_schema: S({ source: { type: 'string', enum: ['panel', 'pk', 'rtm'] } }, ['source']) },
-    { name: 'read_file', description: 'Odczyt zawartości pliku: PDF, zdjęcie, Excel (.xlsx), Word (.docx), tekst/CSV. source=panel → Pliki panelu; pk/rtm → plik CRM (kind=file) albo załącznik klienta (kind=attachment). Zawsze podawaj, z którego pliku pochodzi informacja.',
-      input_schema: S({ source: { type: 'string', enum: ['panel', 'pk', 'rtm'] }, id: { type: 'integer' }, kind: { type: 'string', enum: ['file', 'attachment'], description: 'tylko dla pk/rtm, domyślnie file' } }, ['source', 'id']) },
+    { name: 'read_file', description: 'Odczyt zawartości pliku: PDF, zdjęcie, Excel (.xlsx), Word (.docx), tekst/CSV. source=panel → Pliki panelu; pk/rtm → plik CRM (kind=file) albo załącznik klienta (kind=attachment). Duże Excele/CSV czytasz w całości: query filtruje wiersze w całym pliku (np. kontrahent, kod produktu), offset pokazuje dalsze wiersze. Zawsze podawaj, z którego pliku pochodzi informacja.',
+      input_schema: S({ source: { type: 'string', enum: ['panel', 'pk', 'rtm'] }, id: { type: 'integer' }, kind: { type: 'string', enum: ['file', 'attachment'], description: 'tylko dla pk/rtm, domyślnie file' }, query: { type: 'string', description: 'Excel/CSV: tylko wiersze zawierające wszystkie te słowa (np. GALPAK albo "GALPAK 32") – używaj przy dużych plikach' }, sheet: { type: 'string', description: 'Excel: nazwa arkusza (domyślnie wszystkie)' }, offset: { type: 'integer', description: 'Excel/CSV: od którego wiersza (dalsza część pliku)' } }, ['source', 'id']) },
     { name: 'social_search', description: 'Szukanie w mediach społecznościowych (LinkedIn, Facebook, Instagram, X/Twitter, YouTube, TikTok, Reddit, Wykop) – tylko treści publiczne, bez logowania. Np. co publikuje firma lub klient, nowe inwestycje i otwarcia, zmiany na stanowiskach, opinie o firmie, posty konkurencji, ogłoszenia o pracy. Zwraca zestawienie z linkami. Trwa do ok. minuty. Do zwykłych stron internetowych używaj web_search.',
       input_schema: S({ query: { type: 'string', description: 'czego szukać, np. „Pizzeria Roma Kraków – nowe lokale i posty z ostatnich 3 miesięcy”' },
         platforms: { type: 'array', items: { type: 'string', enum: ['all', 'linkedin', 'facebook', 'instagram', 'x', 'youtube', 'tiktok', 'reddit', 'wykop'] }, description: 'domyślnie all' },
@@ -920,8 +984,8 @@ Zasady:
     { name: 'crm_get', description: `Dane z Twojego CRM-u – dokładnie to, co ta osoba widzi w CRM-ie. what: ${Object.entries(BASIC_PATHS).map(([k, v]) => `${k} = ${v.d}`).join('; ')}.`,
       input_schema: S({ what: { type: 'string', enum: Object.keys(BASIC_PATHS) }, id: { type: 'integer', description: 'dla client i offer' }, days: { type: 'integer', description: 'dla dashboard' },
         from: { type: 'string', description: 'dla calendar, RRRR-MM-DD' }, to: { type: 'string', description: 'dla calendar, RRRR-MM-DD' } }, ['what']) },
-    { name: 'read_file', description: 'Odczyt pliku z CRM-u (PDF, zdjęcie, Excel, Word, tekst): kind=file – plik z sekcji Pliki (id z crm_get files), kind=attachment – załącznik klienta (id z karty klienta). Podawaj, z którego pliku jest informacja.',
-      input_schema: S({ id: { type: 'integer' }, kind: { type: 'string', enum: ['file', 'attachment'] } }, ['id']) },
+    { name: 'read_file', description: 'Odczyt pliku z CRM-u (PDF, zdjęcie, Excel, Word, tekst): kind=file – plik z sekcji Pliki (id z crm_get files), kind=attachment – załącznik klienta (id z karty klienta). Duże Excele/CSV: query filtruje wiersze w całym pliku (np. kontrahent, kod produktu), offset pokazuje dalsze wiersze – nie proś użytkownika o dzielenie pliku. Podawaj, z którego pliku jest informacja.',
+      input_schema: S({ id: { type: 'integer' }, kind: { type: 'string', enum: ['file', 'attachment'] }, query: { type: 'string', description: 'Excel/CSV: tylko wiersze zawierające wszystkie te słowa (np. GALPAK albo "GALPAK 32") – używaj przy dużych plikach' }, sheet: { type: 'string', description: 'Excel: nazwa arkusza (domyślnie wszystkie)' }, offset: { type: 'integer', description: 'Excel/CSV: od którego wiersza (dalsza część pliku)' } }, ['id']) },
     byName('social_search'),
     ...LEADS.TOOLS.filter((t) => READ[t.name]),
     ...CRM_ACTS,
