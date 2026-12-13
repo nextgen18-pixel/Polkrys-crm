@@ -1,24 +1,27 @@
 'use strict';
-/* Trasy CRM-ów, z których asystent może korzystać (zawsze jako zalogowana osoba albo konto panelu, z jej uprawnieniami).
-   Zmiany (POST/PATCH/PUT) tylko po zatwierdzeniu. Nigdy: usuwanie klientów i notatek, użytkownicy, hasła, uprawnienia,
-   bezpieczeństwo, ustawienia firmy, import masowy, dostęp do asystenta. */
-const W = [
-  /^clients$/, /^clients\/\d+$/, /^clients\/\d+\/(notes|reminders|checklist|goals-list|attachments)$/,
-  /^notes\/\d+$/, /^reminders\/\d+$/, /^checklist\/\d+$/, /^events\/(done|postpone)$/,
-  /^complaints$/, /^complaints\/\d+$/, /^complaints\/\d+\/files$/,
-  /^lists$/, /^lists\/\d+$/, /^lists\/\d+\/(items|to-client|rsvp|my-remind)$/, /^list-items\/\d+$/,
-  /^projects$/, /^projects\/\d+$/, /^projects\/\d+\/(files|task-report)$/, /^projects\/\d+\/ideas$/, /^ideas\/\d+(\/comments)?$/,
-  /^routes$/, /^routes\/\d+$/, /^routes\/\d+\/(duplicate|start|finish)$/, /^routes\/\d+\/stops\/\d+$/,
-  /^offers$/, /^offers\/\d+$/, /^offers\/pricelist\/preview$/,
-  /^files$/, /^files\/\d+\/share$/, /^places\/(search|add)$/, /^clients\/\d+\/sms$/, /^list-items\/\d+\/files$/, /^lists\/\d+\/files$/, /^ws\/\d+\/meetings$/, /^board$/, /^board\/\d+$/, /^ws\/\d+\/clients$/, /^map\/clients\/\d+$/, /^absences$/,
-  /^sections\/[A-Za-z0-9_-]{1,40}\/members$/, // ręczne listy klientów: dopisz { ids:[…] } albo usuń { ids:[…], remove:true }
+/* Trasy CRM-ów dla asystenta. Zasada: asystent może wszystko, co może zalogowana osoba (CRM sprawdza jej uprawnienia),
+   każda zmiana dopiero po zatwierdzeniu („Wykonaj”). Zablokowane jest tylko to, co niżej (lista zakazów):
+   usuwanie klientów i notatek, konta i hasła, uprawnienia, bezpieczeństwo i logowanie, ustawienia firmy,
+   dostęp do asystenta, połączenia z panelem (hub), import masowy, powiadomienia i połączenie z Google. */
+const NO_ANY = [
+  /^users(\/|$)/, /^pending-users$/, /^me\/password$/, /^security(\/|$)/, /^session(\/|$)/, /^(login|logout|register|setup)$/,
+  /^shares(\/|$)/, /^kris(\/|$)/, /^hub(\/|-|$)/, /^admin(\/|$)/, /^google(\/|$)/, /^push(\/|$)/, /^sms\/in(\/|$)/,
+  /^import(\/|$)/, /^ws\/\d+\/import$/, /^clients\/bulk$/, /^ws\/\d+\/settings$/,
+  /^categories$/, /^regions(\/|$)/, /^calc\/(global|reset)$/, /^lita\/fx$/, /^offers\/(settings|mockups)$/, /^routes\/settings$/,
+  /^me\/(menu|mine-first)$/, /^presence$/, /^config$/,
 ];
-const DEL = [/^lists\/\d+$/, /^reminders\/\d+$/, /^list-items\/\d+$/, /^checklist\/\d+$/];
-const R = [...W, /^calendar$/, /^dashboard$/, /^lists\/mine$/, /^offers\/products$/, /^offers\/blocks$/, /^offers\/settings$/, /^routes\/live$/, /^routes\/settings$/,
-  /^tagged-tasks$/, /^board$/, /^team$/, /^users\/lookup$/, /^client-directory$/, /^map\/clients$/, /^regions$/, /^complaints\/export$/, /^offers\/\d+\/(pdf|xlsx)$/, /^files\/\d+$/, /^nip\/\d+$/, /^integrations$/, /^sections\/lists$/];
+const NO_READ = [/^admin(\/|$)/, /^security(\/|$)/, /^users(\/\d+.*)?$/, /^pending-users$/, /^kris(\/|$)/, /^hub(\/|-|$)/, /^google(\/|$)/, /^push(\/|$)/, /^sms\/in(\/|$)/, /^shares$/, /^session(\/|$)/];
+const READ_OK_EXTRA = [/^users\/lookup$/];
+const NO_DELETE = [/^clients\/\d+$/, /^notes\/\d+$/];
 const bare = (p) => String(p || '').replace(/^\/?(api\/)?/, '').split('?')[0].replace(/\/+$/, '');
-const readOk = (p) => R.some((re) => re.test(bare(p)));
-const writeOk = (m, p) => (m === 'DELETE' ? DEL : ['POST', 'PATCH', 'PUT'].includes(m) ? W : []).some((re) => re.test(bare(p)));
-const MULTIPART = [/^clients\/\d+\/attachments$/, /^files$/, /^complaints\/\d+\/files$/, /^projects\/\d+\/files$/, /^offers\/pricelist\/preview$/, /^list-items\/\d+\/files$/, /^lists\/\d+\/files$/];
+const readOk = (p) => { const b = bare(p); return !!b && (READ_OK_EXTRA.some((re) => re.test(b)) || !NO_READ.some((re) => re.test(b))); };
+const writeOk = (m, p) => {
+  const b = bare(p);
+  if (!b || !['POST', 'PATCH', 'PUT', 'DELETE'].includes(m)) return false;
+  if (NO_ANY.some((re) => re.test(b))) return false;
+  if (m === 'DELETE' && NO_DELETE.some((re) => re.test(b))) return false;
+  return true;
+};
+const MULTIPART = [/^clients\/\d+\/attachments$/, /^files$/, /^complaints\/\d+\/files$/, /^projects\/\d+\/files$/, /^offers\/pricelist\/preview$/, /^list-items\/\d+\/files$/, /^lists\/\d+\/files$/, /^offers\/images$/, /^chat-upload$/, /^offers\/products\/import$/];
 const multipart = (p) => MULTIPART.some((re) => re.test(bare(p)));
 module.exports = { readOk, writeOk, multipart, bare };
