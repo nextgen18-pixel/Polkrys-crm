@@ -967,6 +967,8 @@ Zasady:
     { name: 'find_client', description: 'Szuka klienta po nazwie podobnej z brzmienia lub pisowni (np. nazwa podyktowana głosem i źle rozpoznana: „Baster” → „Bagstar”, „Wiszniewski” → „Wiśniewski”). Używaj ZAWSZE, gdy klienta o podanej nazwie nie ma albo nazwa mogła być źle rozpoznana. Zwraca najbardziej podobnych klientów z oceną podobieństwa.',
       input_schema: S({ name: { type: 'string' }, company: { type: 'string', enum: ['pk', 'rtm', 'all'] } }, ['name']) },
   ];
+  const OFFER_FILE_TOOL = { name: 'offer_pdf', description: 'Załącza w czacie plik istniejącej oferty Polkrys z sekcji Oferty – PDF (albo Excel) w szablonie CRM-u, z numerem. Używaj, gdy ktoś prosi o PDF/plik oferty, „wyślij mi ofertę”, „załącz ofertę”. offer = numer (np. OF/2026/12/015) albo id oferty. Użytkownik dostaje przycisk „Pobierz”.',
+    input_schema: S({ offer: { type: 'string', description: 'numer oferty (OF/2026/12/015) albo id' }, format: { type: 'string', enum: ['pdf', 'xlsx'], description: 'domyślnie pdf' } }, ['offer']) };
   const CALC_TOOL = { name: 'carton_price', description: 'Cena kartonów (pizza, pudełka) z kalkulatora Polkrys CRM – liczy CRM dokładnie tymi samymi formułami co kalkulator. ZAWSZE używaj go do cen kartonów; nie licz sam i nie sumuj kolumn z tabeli calc_rows. text = polecenie jak w szybkiej ofercie kalkulatora: kartony (np. „32/4 ebsk”, „26/4 ebsk”, „wszystkie 32”), opcjonalnie zmienione wartości („surowiec 0,92”, „fala E surowiec 0,97”, „bobst 0,40”, „transport 120”, „druk 1k 0,15”, „użytki 3”, „paleta 3000”, „format 1,2 x 0,6”) i wariant: „bez nadruku”, „1 kolor”, „2 kolory”. WARIANT: domyślnie BEZ NADRUKU (druk 1K/2K NIE jest doliczany); „1 kolor”/„2 kolory” dopisuj TYLKO, gdy użytkownik wyraźnie prosi o nadruk. Cena surowca podana przez użytkownika (np. „0,92 zł/m²”) to wartość pola Surowiec – NIE dodawaj do niej druku. Jeden wariant na wywołanie; gdy użytkownik chce kilka wariantów – wywołaj osobno. Pozycje bez rozmiaru pizzy (tektura falista: pudełka, torty, hamburgery, inne nazwy z kalkulatora) podaj w codes dokładnie albo słowami z nazwy (np. ["pudełko tort 30"]); text może wtedy zawierać tylko wariant i zmiany wartości. Dyktowane słowa: „bob/bost/bopst/popst/oby + kwota” = BOBST; litery kodu mówione osobno („e be es ka”) = EBSK; przekaż w text oryginalne słowa użytkownika – CRM sam je rozpozna. podobne_kody w wyniku (np. EBSK i ESSK tego samego rozmiaru) = przy poleceniu głosowym albo braku pewności ZAPYTAJ, który kod. Wynik: cena za sztukę netto po zaokrągleniu z kalkulatora, nazwa do oferty (offer_name), użyte wartości; ambiguous/unknown = dopytaj użytkownika.',
     input_schema: S({ text: { type: 'string' }, codes: { type: 'array', items: { type: 'string' }, description: 'nazwy/kody pozycji z kalkulatora (np. pudełka z tektury falistej)' } }, []) };
   const LITA_TOOL = { name: 'lita_price', description: 'Wycena tacek z tektury LITEJ (kalkulator lita w Polkrys CRM) – liczy CRM tymi samymi formułami co kalkulator, ceny NA 1000 SZT. ZAWSZE używaj do tacek/tektury litej; nie licz sam. query = słowa z nazwy produktu lub grupy (np. „T 10/16”, „tacka 12”); puste = wszystkie. overrides = zmienione wartości: mat (surowiec zł/kg), gsm, w (format m²), u (użytki), palQty (szt. na palecie), karton, etykieta, prac (pracownik), priceEur (cena € za 1000 szt.). margin_pct albo margin_zl (zł/1000 szt.) = policz cenę € z żądanej marży zamiast ceny z kalkulatora; rate = kurs EUR (domyślnie kurs z kalkulatora, NBP). Wynik: koszty składowe, suma kosztów, cena € i zł, marża zł i % – podawaj zawsze „za 1000 szt.” (cena za sztukę = /1000).',
@@ -998,7 +1000,7 @@ Zasady:
   /** zestaw narzędzi, prompt i nazwy według tego, kto pyta */
   function setFor(who, readOnly) {
     const pk = who.kind !== 'crm' || who.co === 'pk';
-    const offer = pk ? (readOnly ? [CALC_TOOL, LITA_TOOL] : [CALC_TOOL, LITA_TOOL, OFFER_TOOL]) : [];
+    const offer = pk ? (readOnly ? [CALC_TOOL, LITA_TOOL, OFFER_FILE_TOOL] : [CALC_TOOL, LITA_TOOL, OFFER_TOOL, OFFER_FILE_TOOL]) : [];
     if (who.kind !== 'crm') return { tools: readOnly ? [...READ_ONLY_TOOLS, ...offer, ...FILE_TOOLS, ...WEB()] : [...TOOLS, ...offer, ...FILE_TOOLS, ...WEB()], system: SYSTEM };
     if (who.level === 'full') return { tools: ownTools(readOnly ? [...TOOLS_BASIC.filter((t) => !ACT[t.name]), ...offer, ...FILE_TOOLS, ...WEB()] : [...TOOLS_BASIC, ...offer, ...FILE_TOOLS, ...WEB()]), system: SYSTEM_OWN(who.co) };
     return { tools: ownTools(readOnly ? [...TOOLS_BASIC.filter((t) => !ACT[t.name]), ...offer, ...FILE_TOOLS, ...WEB()] : [...TOOLS_BASIC, ...offer, ...FILE_TOOLS, ...WEB()]), system: SYSTEM_BASIC(who.co) };
@@ -1043,6 +1045,7 @@ Jak pracujesz:
 - Podajesz źródło: z którego CRM-u, pliku (nazwa) lub strony (link) pochodzi informacja.
 - Media społecznościowe (LinkedIn, Facebook, Instagram, X, YouTube, TikTok, Reddit, Wykop) przeszukujesz narzędziem social_search. Widzisz tylko treści publiczne – nie logujesz się na żadne konto. Gdy czegoś nie da się znaleźć publicznie, mówisz to wprost.
 ${LEADS.SYSTEM}
+- PDF lub Excel istniejącej oferty Polkrys (z numerem, w szablonie CRM-u) załączasz narzędziem offer_pdf – nigdy nie odsyłaj po niego do sekcji Oferty i nie rób zamiast niego pliku create_file.
 - Pliki: dokument, zestawienie, raport, listę czy ofertę poglądową do pobrania tworzysz narzędziem create_file (PDF, Excel, CSV, tekst) – użytkownik dostaje przycisk „Pobierz”. NIGDY nie wpisuj samodzielnie linków do plików (nie masz żadnego serwera plików poza tym narzędziem) i nie pisz, że plik powstał, jeśli nie wywołałeś narzędzia.
 - Załączniki: użytkownik może dołączyć do wiadomości pliki (PDF, zdjęcia, Excel, Word, tekst) – widzisz je jako [Załącznik od użytkownika: nazwa]. Odpowiadając, odwołuj się do nazwy pliku.
 - Nazwy klientów: gdy klienta o podanej nazwie nie ma, nie zakładaj od razu, że to nowy klient – sprawdź find_client (nazwa mogła być źle napisana lub źle rozpoznana z głosu) i zapytaj, czy chodzi o najbardziej podobnego.
@@ -1081,7 +1084,7 @@ Jak pracujesz:
 - Kto z Tobą rozmawia, mówi blok [Kontekst systemowy]. Zwracaj się wyłącznie po imieniu, na „Ty”, naturalnie – na powitanie i od czasu do czasu.
 - Po polsku, zwięźle i konkretnie. Dane z CRM-u bierzesz z crm_get (i read_file do plików), nie zgadujesz. Podajesz, skąd jest informacja (klient, notatka, plik, strona – link).
 ${co === 'pk' ? '- Kalkulatory: kartony pizza i tektura falista (pudełka, torty, hamburgery) – carton_price; tacki z tektury litej – lita_price (ceny na 1000 szt.). Liczy CRM, nigdy samodzielnie. Dyktowane BOBST bywa rozpoznane jako bob/bost/bopst; EBSK i ESSK łatwo pomylić – przy poleceniu mówionym zawsze napisz, który kod policzyłeś, a gdy wynik ma podobne_kody, zapytaj. Bez nadruku = bez druku 1K/2K; nadruk tylko, gdy użytkownik wyraźnie o niego prosi. Podana cena surowca to tylko pole Surowiec.\n' : ''}${co === 'pk' ? '- Oferta to dokument dla klienta: w tytule i uwagach oferty nigdy nie wpisuj kosztów, ceny surowca, transportu, kalkulatora, BOBST, użytków, marży ani sposobu wyliczenia – to zostaje w rozmowie z handlowcem; w uwagach tylko to, co klient ma przeczytać (np. termin, minimum, warunki).\n- Oferty: prawdziwą ofertę z numerem (sekcja Oferty, szablon firmy, PDF do pobrania po zatwierdzeniu) tworzysz akcją create_offer – produkty z katalogu (crm_get offer_products), klient z CRM-u, ceny ustalone z handlowcem (nie zgaduj cen). Ofert Polkrys NIGDY nie rób przez create_file (to nie jest szablon CRM-u) i nie wymyślaj numerów ofert – numer nadaje CRM.' : '- Oferty: w RTM CRM nie ma sekcji Oferty – ofertę (z wyliczeniami) przygotowujesz jako PDF lub Excel do pobrania przez create_file.'}
-- Pliki: dokument, zestawienie, raport, listę czy ofertę poglądową do pobrania tworzysz narzędziem create_file (PDF, Excel, CSV, tekst) – użytkownik dostaje przycisk „Pobierz”. NIGDY nie wpisuj samodzielnie linków do plików (nie masz żadnego serwera plików poza tym narzędziem) i nie pisz, że plik powstał, jeśli nie wywołałeś narzędzia.
+${co === 'pk' ? '- PDF lub Excel istniejącej oferty Polkrys (z numerem, w szablonie CRM-u) załączasz narzędziem offer_pdf – nigdy nie odsyłaj po niego do sekcji Oferty i nie rób zamiast niego pliku create_file.\n' : ''}- Pliki: dokument, zestawienie, raport, listę czy ofertę poglądową do pobrania tworzysz narzędziem create_file (PDF, Excel, CSV, tekst) – użytkownik dostaje przycisk „Pobierz”. NIGDY nie wpisuj samodzielnie linków do plików (nie masz żadnego serwera plików poza tym narzędziem) i nie pisz, że plik powstał, jeśli nie wywołałeś narzędzia.
 - Załączniki: użytkownik może dołączyć do wiadomości pliki (PDF, zdjęcia, Excel, Word, tekst) – widzisz je jako [Załącznik od użytkownika: nazwa]. Odpowiadając, odwołuj się do nazwy pliku.
 - Nazwy klientów: gdy klienta o podanej nazwie nie ma, nie zakładaj od razu, że to nowy klient – sprawdź find_client (nazwa mogła być źle napisana lub źle rozpoznana z głosu) i zapytaj, czy chodzi o najbardziej podobnego.
 ${LEADS.SYSTEM.replace('Wybrane firmy proponujesz dodać do Moich klientów akcją add_leads.', 'Wybrane firmy proponujesz dodać do CRM-u akcją add_client (jako potencjalnych klientów).')}
@@ -1194,7 +1197,7 @@ Zmiany:
     return final.trim();
   }
   const LABELS = { get_snapshot: '📊 Sprawdzam dane CRM', crm_schema: '🗂️ Sprawdzam strukturę bazy', crm_query: '🔎 Przeszukuję bazę CRM', get_client: '👤 Czytam kartę klienta', search: '🔎 Szukam',
-    panel_data: '📋 Sprawdzam dane panelu', create_file: '📄 Tworzę plik', find_client: '🔎 Szukam podobnej nazwy klienta', carton_price: '🧮 Liczę cenę w kalkulatorze', lita_price: '🧮 Liczę tacki w kalkulatorze lita', crm_get: '📊 Sprawdzam dane w CRM', social_search: '📱 Szukam w mediach społecznościowych', list_files: '📁 Przeglądam pliki', read_file: '📄 Czytam plik', ...LEADS.LABELS };
+    panel_data: '📋 Sprawdzam dane panelu', create_file: '📄 Tworzę plik', offer_pdf: '📄 Pobieram PDF oferty z CRM-u', find_client: '🔎 Szukam podobnej nazwy klienta', carton_price: '🧮 Liczę cenę w kalkulatorze', lita_price: '🧮 Liczę tacki w kalkulatorze lita', crm_get: '📊 Sprawdzam dane w CRM', social_search: '📱 Szukam w mediach społecznościowych', list_files: '📁 Przeglądam pliki', read_file: '📄 Czytam plik', ...LEADS.LABELS };
   const toolLabel = (n) => LABELS[n] || (ACT[n] ? `${ACT[n].icon} Przygotowuję: ${ACT[n].label.charAt(0).toLowerCase()}${ACT[n].label.slice(1)}` : n);
 
   async function runTool(cid, u, emit, opts) {
@@ -1211,6 +1214,26 @@ Zmiany:
         const f = await FILES.create(input, who, { conv: cid, toolUseId: u.id, brand: brandOf(who) });
         emit('file', FILES.shape(f));
         return res(`Plik „${f.name}” (${Math.max(1, Math.round(f.size / 1024))} KB) jest gotowy – użytkownik widzi pod Twoją odpowiedzią przycisk „Pobierz”. Nie podawaj żadnego linku, napisz tylko krótko, co jest w pliku.`);
+      }
+      if (u.name === 'offer_pdf') {
+        const h = who.kind === 'crm' ? { 'X-Kris-As': String(who.uid) } : {};
+        const q = String(input.offer || '').trim();
+        let id = /^\d+$/.test(q) ? Number(q) : 0;
+        if (!id) {
+          const list = await crm('pk', 'GET', 'offers', undefined, { headers: h });
+          const norm = (x) => String(x || '').replace(/\s+/g, '').toUpperCase();
+          const o = (Array.isArray(list) ? list : []).find((x) => norm(x.number) === norm(q)) || (Array.isArray(list) ? list : []).find((x) => norm(x.number).endsWith(norm(q)));
+          if (!o) return res(`Nie znalazłem oferty „${q}” wśród ofert, które widzi ta osoba.`, true);
+          id = Number(o.id);
+        }
+        const fmt = input.format === 'xlsx' ? 'xlsx' : 'pdf';
+        const meta = await crm('pk', 'GET', `offers/${id}`, undefined, { headers: h });
+        const pr = await crm('pk', 'GET', `offers/${id}/${fmt}`, undefined, { headers: h, stream: true, timeout: 120000 });
+        if (!pr.ok) return res(`CRM nie wygenerował pliku oferty (${pr.status}).`, true);
+        const nm = `Oferta ${String(meta?.number || id).replace(/\//g, '-')}${meta?.clientName ? ` ${meta.clientName}` : ''}`.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 110);
+        const f = FILES.save({ who, conv: cid, kind: 'gen', name: `${nm}.${fmt}`, mime: fmt === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buf: Buffer.from(await pr.arrayBuffer()), toolUseId: u.id });
+        emit('file', FILES.shape(f));
+        return res(`Plik „${f.name}” (szablon CRM-u) jest załączony – użytkownik widzi przycisk „Pobierz”. Napisz tylko krótko, że oferta jest poniżej.`);
       }
       if ((scoped(who) || u.name === 'crm_get') && READ_BASIC[u.name]) return res(await READ_BASIC[u.name](input, who));
       if (READ[u.name]) return res(await READ[u.name](input, who));
