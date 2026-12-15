@@ -732,7 +732,7 @@ async function renderView() {
     }
   } catch (e) { v.innerHTML = `<div class="empty card glass">Błąd: ${esc(e.message)}</div>`; }
 }
-const levelOf = (secId) => (S.me.isAdmin ? 'full' : sectionById(secId)?.level || 'none');
+const levelOf = (secId) => (S.me.isAdmin && sectionById(secId)?.type !== 'team' ? 'full' : sectionById(secId)?.level || 'none');
 const canEditSection = (secId) => levelOf(secId) === 'full';
 
 /* Globalne kliknięcia szkieletu */
