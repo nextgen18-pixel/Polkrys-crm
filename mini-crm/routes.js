@@ -48,8 +48,32 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
   if (!colsR.includes('from_meetings')) db.exec("ALTER TABLE routes ADD COLUMN from_meetings INTEGER NOT NULL DEFAULT 0; ALTER TABLE routes ADD COLUMN meet_sig TEXT NOT NULL DEFAULT ''");
   if (!db.prepare('PRAGMA table_info(routes)').all().some((c) => c.name === 'depart_manual')) db.exec('ALTER TABLE routes ADD COLUMN depart_manual INTEGER NOT NULL DEFAULT 0');
   if (!colsS.includes('meeting_id')) db.exec('ALTER TABLE route_stops ADD COLUMN meeting_id INTEGER; ALTER TABLE route_stops ADD COLUMN appt_at INTEGER');
+  // trasy wielodniowe: dzień przystanku + (od dnia 2) godzina wyjazdu i nocleg; zaplanowany start („Ruszam” na przyszły dzień)
+  if (!db.prepare('PRAGMA table_info(route_stops)').all().some((c) => c.name === 'day')) db.exec('ALTER TABLE route_stops ADD COLUMN day INTEGER NOT NULL DEFAULT 1');
+  if (!db.prepare('PRAGMA table_info(routes)').all().some((c) => c.name === 'days')) db.exec("ALTER TABLE routes ADD COLUMN days TEXT NOT NULL DEFAULT '[]'; ALTER TABLE routes ADD COLUMN go_at INTEGER; ALTER TABLE routes ADD COLUMN go_shared INTEGER NOT NULL DEFAULT 0");
+  const MAX_DAYS = 14;
   const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
   const core = () => getCore();
+  const TZ0 = process.env.CRM_TZ || 'Europe/Warsaw';
+  const tzParts = (ms) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: TZ0, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  const todayStr = () => { const p = tzParts(Date.now()); return `${p.year}-${p.month}-${p.day}`; };
+  const addDays = (d, n) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  /** Godzina lokalna (Europe/Warsaw) dnia d → ms */
+  function localMs(d, hm) {
+    const [y, m, dd] = d.split('-').map(Number); const [h, mi] = String(hm || '08:00').split(':').map(Number);
+    let g = Date.UTC(y, m - 1, dd, h, mi);
+    for (let i = 0; i < 2; i++) { const p = tzParts(g); const asUtc = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute); g -= asUtc - Date.UTC(y, m - 1, dd, h, mi); }
+    return g;
+  }
+  const num = (v) => (v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
+  /** Dni 2..N: [{ day, depart, stay:{label,lat,lng} }] – nocleg = koniec dnia poprzedniego i start tego dnia */
+  function daysOf(r) {
+    let a = []; try { a = JSON.parse(r.days || '[]'); } catch { a = []; }
+    return (Array.isArray(a) ? a : []).filter((x) => x && x.day >= 2 && x.day <= MAX_DAYS)
+      .map((x) => ({ day: Number(x.day), depart: /^\d{2}:\d{2}$/.test(x.depart || '') ? x.depart : (r.depart_time || '08:00'), stay: { label: str(x.stay?.label || '', 300), lat: num(x.stay?.lat), lng: num(x.stay?.lng) } }))
+      .sort((p, q) => p.day - q.day);
+  }
+  const dayInfo = (r, day) => daysOf(r).find((x) => x.day === day) || { day, depart: r.depart_time || '08:00', stay: { label: '', lat: null, lng: null } };
   /** dojazd jak w aplikacji: odległość w linii prostej × 1,3 i średnia prędkość zależna od dystansu */
   const hav = (a, b) => { const R = 6371; const r = Math.PI / 180; const dLat = (b.lat - a.lat) * r; const dLng = (b.lng - a.lng) * r; const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
   const legMin = (a, b) => { if (!a || !b || a.lat == null || b.lat == null) return 0; const km = hav(a, b) * 1.3; const sp = km < 10 ? 35 : km < 40 ? 55 : km < 120 ? 70 : 80; return Math.round((km / sp) * 60 + (km > 1 ? 4 : 0)); };
@@ -60,10 +84,17 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
    */
   function autoTick(r) {
     if (!r || r.status !== 'active' || !r.auto || !r.started_at) return false;
-    const stops = db.prepare('SELECT s.*, c.lat, c.lng FROM route_stops s JOIN clients c ON c.id=s.client_id WHERE s.route_id=? ORDER BY s.position, s.id').all(r.id);
+    const stops = db.prepare('SELECT s.*, c.lat, c.lng FROM route_stops s JOIN clients c ON c.id=s.client_id WHERE s.route_id=? ORDER BY s.day, s.position, s.id').all(r.id);
     const T = now(); let t = r.started_at; let prev = r.start_lat != null ? { lat: r.start_lat, lng: r.start_lng } : null; let changed = false;
     const upd = db.prepare('UPDATE route_stops SET status=?, arrived_at=?, done_at=? WHERE id=?');
+    let curDay = 1;
     for (const s of stops) {
+      const sd = s.day || 1;
+      if (sd > curDay) { // nowy dzień trasy: wyjazd o godzinie tego dnia, z noclegu (albo od ostatniego klienta)
+        curDay = sd; const di = dayInfo(r, sd);
+        t = Math.max(t, localMs(addDays(r.plan_date, sd - 1), di.depart));
+        if (di.stay.lat != null) prev = { lat: di.stay.lat, lng: di.stay.lng };
+      }
       const pos = s.lat != null ? { lat: s.lat, lng: s.lng } : prev; const vis = s.visit_min * 60e3;
       if (s.status === 'skipped') { t = Math.max(t, s.done_at || t); continue; }
       if (s.status === 'done') { t = s.done_at || t; prev = pos; continue; }
@@ -81,7 +112,16 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
     if (changed) db.prepare('UPDATE routes SET updated_at=? WHERE id=?').run(T, r.id);
     return changed;
   }
-  const tickAll = () => db.prepare("SELECT * FROM routes WHERE status='active' AND archived=0").all().forEach(autoTick);
+  /** Zaplanowany start: „Ruszam” na przyszły dzień – trasa rusza sama o godzinie wyjazdu */
+  function goDue() {
+    const T = now();
+    db.prepare("SELECT * FROM routes WHERE status='planned' AND archived=0 AND go_at IS NOT NULL AND go_at<=?").all(T).forEach((r) => {
+      db.prepare("UPDATE routes SET status='done', archived=1, shared=0, finished_at=? WHERE owner_id=? AND status='active' AND id<>?").run(T, r.owner_id, r.id);
+      db.prepare("UPDATE routes SET status='active', shared=?, started_at=?, go_at=NULL, updated_at=? WHERE id=?").run(r.go_shared ? 1 : 0, r.go_at, T, r.id);
+    });
+  }
+  const tickAll = () => { goDue(); db.prepare("SELECT * FROM routes WHERE status='active' AND archived=0").all().forEach(autoTick); };
+  setInterval(() => { try { goDue(); } catch (e) { console.error('trasy start', e.message); } }, 60e3).unref?.();
 
   /* ---------------- Geokodowanie (Nominatim, bez klucza) ---------------- */
   const UA = `PolkrysCRM/1.0 (${process.env.PUBLIC_URL || 'self-hosted CRM'})`;
@@ -198,9 +238,39 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
     res.json({ ok: true });
   }));
   /** Wyszukanie adresu (punkt startowy) */
+  /** Kilka trafień adresu do wyboru (start, nocleg): Google (gdy jest GOOGLE_PLACES_KEY – dokładne adresy i nazwy miejsc) albo OpenStreetMap */
+  async function geoList(q) {
+    const key = process.env.GOOGLE_PLACES_KEY;
+    if (key) {
+      try {
+        const r = await fetch(`${process.env.PLACES_URL || 'https://places.googleapis.com'}/v1/places:searchText`, {
+          method: 'POST', signal: AbortSignal.timeout(12000),
+          headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.location' },
+          body: JSON.stringify({ textQuery: q, languageCode: 'pl', regionCode: 'PL', pageSize: 6 }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok) {
+          const out = (j.places || []).filter((p) => p.location).map((p) => {
+            const nm = p.displayName?.text || ''; const ad = (p.formattedAddress || '').replace(/, Polska$/, '');
+            return { lat: p.location.latitude, lng: p.location.longitude, label: nm && !ad.startsWith(nm) ? `${nm}, ${ad}` : ad, src: 'google' };
+          });
+          if (out.length) return out;
+        } else console.error('geo google', j?.error?.message || r.status);
+      } catch (e) { console.error('geo google', e.message); }
+    }
+    const wait = 1100 - (Date.now() - lastCall); if (wait > 0) await sleep(wait); lastCall = Date.now();
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&addressdetails=0&accept-language=pl&countrycodes=pl,de,cz,sk,lt&q=${encodeURIComponent(q)}`, { headers: { 'User-Agent': UA, 'Accept-Language': 'pl' }, signal: AbortSignal.timeout(12000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return (await r.json()).map((x) => ({ lat: Number(x.lat), lng: Number(x.lon), label: String(x.display_name || '').replace(/, Polska$/, '').slice(0, 300), src: 'osm' }));
+  }
   app.get('/api/geo/search', auth, wrap(async (req, res) => {
     const q = str(req.query.q, 200).trim();
     if (q.length < 3) throw new HttpError(400, 'Wpisz adres lub miejscowość');
+    if (req.query.list === '1') {
+      let list = [];
+      try { list = await geoList(q); } catch { throw new HttpError(502, 'Wyszukiwarka adresów chwilowo nie odpowiada – spróbuj za chwilę'); }
+      return res.json(list);
+    }
     let g = null;
     try { g = await nominatim(q, ''); } catch { throw new HttpError(502, 'Wyszukiwarka adresów chwilowo nie odpowiada – spróbuj za chwilę'); }
     if (!g) throw new HttpError(404, 'Nie znaleziono takiego adresu');
@@ -223,17 +293,18 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
   const userName = (id) => db.prepare('SELECT name FROM users WHERE id=?').get(id)?.name || '';
   function shapeRoute(r, u) {
     const stops = db.prepare(`SELECT s.*, c.name, c.city, c.address, c.postal, c.country, c.lat, c.lng, c.phone, c.phone_cc, c.owner_id, c.bok_id, c.stage, c.geo_q, c.geo_manual
-      FROM route_stops s JOIN clients c ON c.id=s.client_id WHERE s.route_id=? ORDER BY s.position, s.id`).all(r.id);
+      FROM route_stops s JOIN clients c ON c.id=s.client_id WHERE s.route_id=? ORDER BY s.day, s.position, s.id`).all(r.id);
     const notes = db.prepare('SELECT client_id, COUNT(*) n FROM client_notes WHERE route_id=? GROUP BY client_id').all(r.id);
     const nmap = new Map(notes.map((x) => [x.client_id, x.n]));
     return {
       id: r.id, ownerId: r.owner_id, owner: userName(r.owner_id), title: r.title, planDate: r.plan_date, departTime: r.depart_time,
       start: { label: r.start_label, lat: r.start_lat, lng: r.start_lng }, returnToStart: !!r.return_to_start,
       status: r.status, auto: r.auto !== 0, fromMeetings: !!r.from_meetings, archived: !!r.archived, shared: !!r.shared, startedAt: r.started_at, finishedAt: r.finished_at, note: r.note,
-      createdAt: r.created_at, updatedAt: r.updated_at, mine: r.owner_id === u.id,
+      createdAt: r.created_at, updatedAt: r.updated_at, mine: r.owner_id === u.id, goAt: r.go_at || null, goShared: !!r.go_shared,
+      days: daysOf(r), dayCount: Math.max(1, ...stops.map((s) => s.day || 1), ...daysOf(r).map((x) => x.day)),
       stops: stops.map((s) => ({
         id: s.id, clientId: s.client_id, name: s.name, city: s.city, address: s.address, postal: s.postal, country: s.country,
-        lat: s.lat, lng: s.lng, geoPending: s.lat === null && needsGeo(s), phone: s.phone, phoneCc: s.phone_cc, visitMin: s.visit_min, status: s.status, arrivedAt: s.arrived_at, doneAt: s.done_at, meetingId: s.meeting_id, apptAt: s.appt_at, isNew: !!s.is_new,
+        lat: s.lat, lng: s.lng, geoPending: s.lat === null && needsGeo(s), phone: s.phone, phoneCc: s.phone_cc, visitMin: s.visit_min, status: s.status, arrivedAt: s.arrived_at, doneAt: s.done_at, meetingId: s.meeting_id, apptAt: s.appt_at, isNew: !!s.is_new, day: s.day || 1,
         notes: nmap.get(s.client_id) || 0, canSee: core().canSeeClient(u, { id: s.client_id, owner_id: s.owner_id, bok_id: s.bok_id, stage: s.stage }),
       })),
     };
@@ -249,10 +320,12 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
   const needRoutes = (req, edit) => core().requireSection(req.user, 'routes', edit);
   function setStops(routeId, stops, req) {
     const prev = new Map(db.prepare('SELECT * FROM route_stops WHERE route_id=?').all(routeId).map((s) => [s.client_id, s]));
-    const list = (Array.isArray(stops) ? stops : []).slice(0, 60);
+    // bez podanego dnia (np. stara aplikacja, asystent) przystanek zostaje w swoim dotychczasowym dniu
+    const list = (Array.isArray(stops) ? stops : []).slice(0, 60).map((s, i) => ({ ...s, day: Math.min(MAX_DAYS, Math.max(1, Math.round(Number(s.day ?? prev.get(Number(s.clientId))?.day) || 1))), i }))
+      .sort((a, b) => a.day - b.day || a.i - b.i); // dni po kolei, w dniu kolejność jak podana
     const seen = new Set();
     db.prepare('DELETE FROM route_stops WHERE route_id=?').run(routeId);
-    const ins = db.prepare('INSERT INTO route_stops (route_id,client_id,position,visit_min,status,arrived_at,done_at,meeting_id,appt_at,is_new) VALUES (?,?,?,?,?,?,?,?,?,?)');
+    const ins = db.prepare('INSERT INTO route_stops (route_id,client_id,position,visit_min,status,arrived_at,done_at,meeting_id,appt_at,is_new,day) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
     list.forEach((s, i) => {
       const cid = Number(s.clientId);
       if (!cid || seen.has(cid)) return;
@@ -260,7 +333,7 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
       const c = core().clientById(cid);
       if (!c || !core().canSeeClient(req.user, c)) return;
       const p = prev.get(cid);
-      ins.run(routeId, cid, i + 1, Math.min(600, Math.max(5, Number(s.visitMin) || p?.visit_min || 45)), p?.status || 'todo', p?.arrived_at || null, p?.done_at || null, p?.meeting_id || null, p?.appt_at || null, s.isNew === undefined ? (p?.is_new || 0) : (s.isNew ? 1 : 0));
+      ins.run(routeId, cid, i + 1, Math.min(600, Math.max(5, Number(s.visitMin) || p?.visit_min || 45)), p?.status || 'todo', p?.arrived_at || null, p?.done_at || null, p?.meeting_id || null, p?.appt_at || null, s.isNew === undefined ? (p?.is_new || 0) : (s.isNew ? 1 : 0), s.day);
     });
   }
 
@@ -293,7 +366,8 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
         let r = auto.find((x) => x.plan_date === d);
         if (r && r.status !== 'planned') continue;
         // klienci już zaplanowani w innej (ręcznej) trasie tego dnia – nie dubluj
-        const other = new Set(db.prepare('SELECT s.client_id FROM route_stops s JOIN routes r ON r.id=s.route_id WHERE r.owner_id=? AND r.plan_date=? AND r.archived=0 AND r.from_meetings=0').all(user.id, d).map((x) => x.client_id));
+        const other = new Set(db.prepare('SELECT s.client_id, s.day, r.plan_date FROM route_stops s JOIN routes r ON r.id=s.route_id WHERE r.owner_id=? AND r.plan_date<=? AND r.plan_date>=? AND r.archived=0 AND r.from_meetings=0').all(user.id, d, addDays(d, -MAX_DAYS))
+          .filter((x) => addDays(x.plan_date, (x.day || 1) - 1) === d).map((x) => x.client_id));
         const ms = (byDay.get(d) || []).filter((m) => !other.has(m.client_id));
         const sig = ms.map((m) => `${m.id}:${m.client_id}:${m.meeting_at}:${m.duration_min}`).join(',');
         if (r && r.meet_sig === sig) continue;
@@ -393,6 +467,13 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
     }
     if (typeof b.shared === 'boolean' && r.status === 'active') { sets.push('shared=?'); vals.push(b.shared ? 1 : 0); }
     if (typeof b.auto === 'boolean') { sets.push('auto=?'); vals.push(b.auto ? 1 : 0); }
+    if (Array.isArray(b.days)) {
+      const ds = b.days.filter((x) => x && Number(x.day) >= 2 && Number(x.day) <= MAX_DAYS).slice(0, MAX_DAYS)
+        .map((x) => ({ day: Math.round(Number(x.day)), depart: /^\d{2}:\d{2}$/.test(x.depart || '') ? x.depart : r.depart_time, stay: { label: str(x.stay?.label || '', 300), lat: num(x.stay?.lat), lng: num(x.stay?.lng) } }));
+      sets.push('days=?'); vals.push(JSON.stringify(ds));
+    }
+    if (b.goAt === null) { sets.push('go_at=NULL'); }
+    if (sets.some((x) => /^(plan_date|depart_time)=/.test(x)) && r.go_at) { sets.push('go_at=?'); vals.push(null); } // zmiana dnia/godziny – zaplanowany start do ponownego ustawienia
     db.transaction(() => {
       if (sets.length) db.prepare(`UPDATE routes SET ${sets.join(',')}, updated_at=? WHERE id=?`).run(...vals, now(), r.id);
       if (b.stops !== undefined) setStops(r.id, b.stops, req);
@@ -404,9 +485,15 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
   app.post('/api/routes/:id/start', auth, wrap((req, res) => {
     const r = routeOr404(req.params.id, req, true);
     if (!db.prepare('SELECT 1 FROM route_stops WHERE route_id=?').get(r.id)) throw new HttpError(400, 'Dodaj do trasy co najmniej jednego klienta');
+    // trasa na przyszły dzień: nie rusza od razu – start sam o godzinie wyjazdu (chyba że „ruszam teraz”)
+    if (req.body?.now !== true && r.plan_date > todayStr()) {
+      const at = localMs(r.plan_date, r.depart_time);
+      db.prepare('UPDATE routes SET go_at=?, go_shared=?, updated_at=? WHERE id=?').run(at, req.body?.shared === true ? 1 : 0, now(), r.id);
+      return res.json(shapeRoute(db.prepare('SELECT * FROM routes WHERE id=?').get(r.id), req.user));
+    }
     // jedna aktywna trasa na osobę
     db.prepare("UPDATE routes SET status='done', archived=1, shared=0, finished_at=? WHERE owner_id=? AND status='active' AND id<>?").run(now(), r.owner_id, r.id);
-    db.prepare("UPDATE routes SET status='active', archived=0, shared=?, started_at=?, updated_at=? WHERE id=?").run(req.body?.shared === true ? 1 : 0, now(), now(), r.id);
+    db.prepare("UPDATE routes SET status='active', archived=0, shared=?, started_at=?, go_at=NULL, updated_at=? WHERE id=?").run(req.body?.shared === true ? 1 : 0, now(), now(), r.id);
     res.json(shapeRoute(db.prepare('SELECT * FROM routes WHERE id=?').get(r.id), req.user));
   }));
   app.post('/api/routes/:id/finish', auth, wrap((req, res) => {
@@ -435,10 +522,10 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
     const r = routeOr404(req.params.id, req, true);
     const t = now();
     const d = /^\d{4}-\d{2}-\d{2}$/.test(req.body?.planDate || '') ? req.body.planDate : new Date(t + 864e5).toISOString().slice(0, 10);
-    const n = db.prepare(`INSERT INTO routes (owner_id,title,plan_date,depart_time,start_label,start_lat,start_lng,return_to_start,note,created_at,updated_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(req.user.id, r.title, d, r.depart_time, r.start_label, r.start_lat, r.start_lng, r.return_to_start, r.note, t, t);
+    const n = db.prepare(`INSERT INTO routes (owner_id,title,plan_date,depart_time,start_label,start_lat,start_lng,return_to_start,note,days,created_at,updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(req.user.id, r.title, d, r.depart_time, r.start_label, r.start_lat, r.start_lng, r.return_to_start, r.note, r.days || '[]', t, t);
     const id = Number(n.lastInsertRowid);
-    db.prepare('INSERT INTO route_stops (route_id,client_id,position,visit_min) SELECT ?, client_id, position, visit_min FROM route_stops WHERE route_id=?').run(id, r.id);
+    db.prepare('INSERT INTO route_stops (route_id,client_id,position,visit_min,day) SELECT ?, client_id, position, visit_min, day FROM route_stops WHERE route_id=?').run(id, r.id);
     res.json(shapeRoute(db.prepare('SELECT * FROM routes WHERE id=?').get(id), req.user));
   }));
   app.delete('/api/routes/:id', auth, wrap((req, res) => {

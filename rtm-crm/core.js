@@ -286,14 +286,17 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
       clientsOf: Array.isArray(own.clientsOf) ? own.clientsOf.map(Number).filter(Boolean) : [],
     };
   }
+  // Konto administratora to też zwykłe konto pracy – bez sekcji Zespół (podgląd pracy innych osób)
+  const ADMIN_NO_TYPES = ['team'];
   function sectionLevel(u, sectionId) {
+    if (isAdmin(u) && ADMIN_NO_TYPES.includes(getConfig().sections.find((s) => s.id === sectionId)?.type)) return 'none';
     const p = permsOf(u);
     if (!p) return 'full';
     return p.sections[sectionId] || 'none';
   }
   /** Poziom dostępu do typu sekcji (najwyższy spośród sekcji tego typu) */
   function typeLevel(u, type) {
-    if (isAdmin(u)) return 'full';
+    if (isAdmin(u)) return ADMIN_NO_TYPES.includes(type) ? 'none' : 'full';
     const secs = getConfig().sections.filter((s) => s.type === type);
     let best = 'none';
     secs.forEach((s) => { const l = sectionLevel(u, s.id); if (LEVEL[l] > LEVEL[best]) best = l; });

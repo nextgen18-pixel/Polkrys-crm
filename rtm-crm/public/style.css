@@ -1298,3 +1298,15 @@ li.flash, [data-litem].flash, [data-tagged].flash { border-radius: 8px; backgrou
   .toolbar [data-file-up] { position: fixed; left: 14px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 55; padding: 13px 20px; font-size: 15px; border-radius: 999px; box-shadow: 0 8px 22px rgba(0, 20, 60, .35); }
   body[data-view="files"] .view { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 }
+}
+
+/* Trasy wielodniowe i wybór adresu z listy */
+.rt-stops > li.rt-day { list-style: none; margin: 10px 0 4px; display: grid; gap: 6px; }
+.rt-day-end { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: rgba(60, 70, 140, .10); }
+.rt-day-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.rt-day-h { padding: 6px 10px; border-left: 3px solid var(--accent, #00985F); font-size: 14px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rt-day-h input[type=time] { width: auto; padding: 3px 6px; }
+.geo-list { display: grid; gap: 4px; margin: -4px 0 10px; }
+.geo-opt { text-align: left; padding: 8px 10px; border: 1px solid rgba(120, 140, 180, .35); border-radius: 8px; background: rgba(255, 255, 255, .6); cursor: pointer; font: inherit; color: inherit; white-space: normal; }
+.geo-opt:hover { background: rgba(87, 154, 222, .15); }
+.ok-t { color: #1f8a4c; font-weight: 600; }

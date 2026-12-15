@@ -41,25 +41,39 @@ function legEstimate(a, b) {
   return { km, min: Math.round((km / speed) * 60 + (km > 1 ? 4 : 0)) };
 }
 const fmtMin = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`);
-/** Plan dnia: przyjazd / wyjazd dla każdego przystanku */
+/* Trasy wielodniowe: dzień 2+ ma własną godzinę wyjazdu i nocleg (koniec dnia poprzedniego) */
+const rtDay = (r, d) => (r.days || []).find((x) => x.day === d) || { day: d, depart: r.departTime || '08:00', stay: { label: '', lat: null, lng: null } };
+const rtDayCount = (r) => Math.max(1, ...r.stops.map((s) => s.day || 1));
+function rtDayMs(r, d, hmv) { const [h, mi] = String(hmv || '08:00').split(':').map(Number); const x = new Date(`${r.planDate}T00:00:00`); x.setDate(x.getDate() + d - 1); x.setHours(h, mi, 0, 0); return x.getTime(); }
+const rtDateLbl = (ms) => { const d = new Date(ms); return `${DAYS[d.getDay()]} ${pad(d.getDate())}.${pad(d.getMonth() + 1)}`; };
+const rtToday = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+/** Plan trasy: przyjazd / wyjazd dla każdego przystanku (z podziałem na dni) */
 function planOf(r) {
   const [h, mi] = (r.departTime || '08:00').split(':').map(Number);
   const base = new Date(`${r.planDate}T00:00:00`); base.setHours(h, mi, 0, 0);
   // trasa w trakcie: od faktycznego startu i faktycznych godzin wizyt (jak tryb automatyczny na serwerze)
   const live = r.status === 'active' && r.startedAt;
   let t = live ? r.startedAt : base.getTime(); let prev = r.start?.lat != null ? r.start : null;
-  let km = 0; let drive = 0; let visits = 0; let unknown = 0;
+  let km = 0; let drive = 0; let visits = 0; let unknown = 0; let curDay = 1;
   const legs = r.stops.map((s) => {
+    const sd = s.day || 1; let dayStart = null;
+    if (sd > curDay) { // koniec dnia: dojazd na nocleg, następnego dnia wyjazd o godzinie tego dnia
+      const di = rtDay(r, sd); const toStay = di.stay.lat != null && prev ? legEstimate(prev, di.stay) : null;
+      if (toStay) { km += toStay.km; drive += toStay.min; }
+      const endPrev = t + (toStay ? toStay.min * 60e3 : 0); const at = rtDayMs(r, sd, di.depart);
+      curDay = sd; t = Math.max(endPrev, at); if (di.stay.lat != null) prev = di.stay;
+      dayStart = { day: sd, at, endPrev, toStay, stay: di.stay, depart: di.depart };
+    }
     const e = prev ? legEstimate(prev, s) : null;
     if (prev && !e) unknown++;
     if (e) { km += e.km; drive += e.min; }
-    if (live && s.status === 'done' && s.doneAt) { visits += s.visitMin; if (s.lat != null) prev = s; const a = s.arrivedAt || s.doneAt - s.visitMin * 60e3; t = s.doneAt; return { leg: e, arrive: a, leave: s.doneAt }; }
-    if (live && s.status === 'skipped') { if (s.doneAt) t = Math.max(t, s.doneAt); return { leg: e, arrive: null, leave: null }; }
+    if (live && s.status === 'done' && s.doneAt) { visits += s.visitMin; if (s.lat != null) prev = s; const a = s.arrivedAt || s.doneAt - s.visitMin * 60e3; t = s.doneAt; return { leg: e, arrive: a, leave: s.doneAt, dayStart }; }
+    if (live && s.status === 'skipped') { if (s.doneAt) t = Math.max(t, s.doneAt); return { leg: e, arrive: null, leave: null, dayStart }; }
     if (live && s.status === 'here' && s.arrivedAt) { t = s.arrivedAt; } else if (e) t += e.min * 60e3;
     if (s.apptAt && s.status !== 'here') t = Math.max(t, s.apptAt); // umówione spotkanie: czekamy do jego godziny
     const arrive = t; t += s.visitMin * 60e3; visits += s.visitMin;
     if (s.lat != null) prev = s;
-    return { leg: e, arrive, leave: t };
+    return { leg: e, arrive, leave: t, dayStart };
   });
   let back = null;
   if (r.returnToStart && r.start?.lat != null && prev && prev !== r.start) { back = legEstimate(prev, r.start); if (back) { km += back.km; drive += back.min; t += back.min * 60e3; } }
@@ -104,7 +118,7 @@ function gmapsLinks(r) {
   const todo = r.stops.filter((s) => s.status !== 'done' && s.status !== 'skipped');
   const pts = [];
   if (r.status === 'active' || r.start?.lat == null) { /* start z bieżącej lokalizacji telefonu */ } else pts.push(r.start.label || `${r.start.lat},${r.start.lng}`);
-  todo.forEach((s) => pts.push(place(s)));
+  todo.forEach((s, k) => { const d = s.day || 1; if (k > 0 && d > (todo[k - 1].day || 1)) { const st = rtDay(r, d).stay; if (st.label || st.lat != null) pts.push(st.label || `${st.lat},${st.lng}`); } pts.push(place(s)); });
   if (r.returnToStart && r.start?.lat != null) pts.push(r.start.label || `${r.start.lat},${r.start.lng}`);
   const fromHere = r.status === 'active' || r.start?.lat == null;
   const links = [];
@@ -464,10 +478,23 @@ function routeCardHtml(r) {
   const d = new Date(`${r.planDate}T12:00:00`);
   return `<div class="rt-card ${r.status === 'active' ? 'active' : ''}" data-rt-open="${r.id}">
     <div class="rt-date"><b>${d.getDate()}</b><small>${['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'][d.getMonth()]}</small><small>${DAYS[d.getDay()]}</small></div>
-    <div class="grow"><b>${esc(r.title)}</b>${r.fromMeetings ? ' <span class="pill blue" title="Utworzona automatycznie z umówionych spotkań">z kalendarza</span>' : ''}${r.status === 'active' ? ' <span class="pill green">● w trasie</span>' : ''}${r.shared ? ' <span class="pill blue" title="Widoczna na Tablicy ogólnej">📌</span>' : ''}${!r.mine ? ` <span class="pill grey">${esc(r.owner)}</span>` : ''}<br>
+    <div class="grow"><b>${esc(r.title)}</b>${r.fromMeetings ? ' <span class="pill blue" title="Utworzona automatycznie z umówionych spotkań">z kalendarza</span>' : ''}${r.status === 'active' ? ' <span class="pill green">● w trasie</span>' : ''}${r.goAt && r.status !== 'active' ? ` <span class="pill blue" title="Trasa ruszy sama">⏱ start ${hm(r.goAt)}</span>` : ''}${rtDayCount(r) > 1 ? ` <span class="pill grey">${rtDayCount(r)} dni</span>` : ''}${r.shared ? ' <span class="pill blue" title="Widoczna na Tablicy ogólnej">📌</span>' : ''}${!r.mine ? ` <span class="pill grey">${esc(r.owner)}</span>` : ''}<br>
       <small class="m">${r.departTime} · ${r.stops.length} ${r.stops.length === 1 ? 'klient' : 'klientów'}${r.archived ? ` · odwiedzono ${done}/${r.stops.length}` : ''} · ${esc(r.stops.slice(0, 3).map((s) => s.city || s.name).join(' → '))}${r.stops.length > 3 ? '…' : ''}</small></div>
     ${r.archived && r.mine ? `<span class="rt-acts"><button class="icon-btn" data-rt="dup" data-id="${r.id}" title="Zaplanuj ponownie">⟳</button><button class="icon-btn del" data-rt="del" data-id="${r.id}" title="Usuń">✕</button></span>` : ''}
   </div>`;
+}
+/** Nagłówek dnia trasy wielodniowej: koniec poprzedniego dnia (nocleg) + wyjazd tego dnia */
+function rtDayDivider(r, l, i, ro) {
+  const multi = rtDayCount(r) > 1;
+  if (i === 0) return multi ? `<li class="rt-day"><div class="rt-day-h"><b>Dzień 1</b> · ${rtDateLbl(rtDayMs(r, 1, r.departTime))} · wyjazd ${esc(r.departTime)}</div></li>` : '';
+  const ds = l.dayStart; if (!ds) return '';
+  const st = ds.stay;
+  return `<li class="rt-day" data-day="${ds.day}">
+    <div class="rt-day-end"><span>🌙 <b>Koniec dnia ${ds.day - 1}</b>${ds.endPrev ? ` · ok. ${hm(ds.endPrev)}` : ''}${ds.toStay ? ` · dojazd na nocleg ≈ ${Math.round(ds.toStay.km)} km, ${fmtMin(ds.toStay.min)}` : ''}<br>
+      <small class="m">Nocleg: <b>${esc(st.label || (st.lat != null ? 'wskazane miejsce' : 'nie ustawiono – dzień zaczyna się od ostatniego klienta'))}</b></small></span>
+      ${ro ? '' : `<span class="rt-day-acts"><button class="btn sm" data-rt="stay" data-day="${ds.day}">${st.label || st.lat != null ? 'Zmień nocleg' : '＋ Nocleg'}</button><button class="btn sm ghost" data-rt="unday" data-day="${ds.day}" title="Połącz z poprzednim dniem">✕ Połącz dni</button></span>`}</div>
+    <div class="rt-day-h"><b>Dzień ${ds.day}</b> · ${rtDateLbl(ds.at)} · wyjazd ${ro ? esc(ds.depart) : `<input type="time" data-rt-daydep="${ds.day}" value="${esc(ds.depart)}" aria-label="Wyjazd dnia ${ds.day}">`}</div>
+  </li>`;
 }
 function editorHtml(r) {
   const ro = !r.mine || r.archived || !S.rt.edit;
@@ -478,6 +505,7 @@ function editorHtml(r) {
   return `<div class="rt-ed">
     <div class="rt-ed-h"><button class="btn ghost sm" data-rt="back">← Trasy</button><span class="spacer"></span>
       ${act ? '<span class="pill green">● w trasie</span>' : r.archived ? '<span class="pill grey">archiwum</span>' : '<span class="pill blue">zaplanowana</span>'}</div>
+    ${!act && !r.archived && r.goAt ? `<div class="rt-live"><div>⏱ Trasa ruszy sama <b>${rtDateLbl(r.goAt)} o ${hm(r.goAt)}</b>${r.goShared ? ' i pokaże się na Tablicy ogólnej' : ''}.</div>${r.mine && S.rt.edit ? '<div class="btn-row"><button class="btn sm" data-rt="gonow">🚗 Ruszam teraz</button><button class="btn sm ghost" data-rt="gocancel">Anuluj start</button></div>' : ''}</div>` : ''}
     <input class="rt-title" data-rtv="title" value="${esc(r.title)}" ${dis} maxlength="200" aria-label="Nazwa trasy">
     <div class="grid2">
       <label class="field"><span>Dzień</span><input type="date" data-rtv="planDate" value="${esc(r.planDate)}" ${dis}></label>
@@ -492,7 +520,7 @@ function editorHtml(r) {
     ${rtPlanPeekHtml(r)}
     <ol class="rt-stops">${r.stops.map((s, i) => {
       const l = p.legs[i];
-      return `<li class="st-${s.status}" data-stop="${s.id}" data-cid="${s.clientId}">
+      return `${rtDayDivider(r, l, i, ro)}<li class="st-${s.status}" data-stop="${s.id}" data-cid="${s.clientId}">
         <div class="rt-leg">${l.leg ? `↓ ≈ ${Math.round(l.leg.km)} km · ${fmtMin(l.leg.min)}` : i === 0 && r.start?.lat == null ? '↓ ustaw start, aby policzyć dojazd' : s.lat == null ? (s.geoPending ? '↓ ⏳ ustalanie położenia…' : '↓ brak położenia') : ''}</div>
         <div class="rt-stop">
           <span class="rt-n">${i + 1}</span>
@@ -501,7 +529,7 @@ function editorHtml(r) {
             ${s.lat == null && !s.geoPending && r.mine && S.rt.edit ? `<button class="btn sm" data-rt="place" data-id="${s.clientId}">📍 Wskaż na mapie</button>` : ''}<br>
             <small class="rt-eta">${s.status === 'done' ? `✓ odwiedzono ${s.doneAt ? hm(s.doneAt) : ''}` : s.status === 'skipped' ? 'pominięto' : s.status === 'here' ? `📍 u klienta od ${hm(s.arrivedAt)}${r.auto !== false ? ` · kolejny klient ok. <b>${hm((s.arrivedAt || 0) + s.visitMin * 60e3)}</b> (auto)` : ''}` : `przyjazd ok. <b>${hm(l.arrive)}</b> · wyjazd ok. ${hm(l.leave)}`}</small></div>
           ${ro ? `<span class="m small">${s.visitMin} min</span>` : `<select data-visit title="Czas wizyty">${mins.map((m) => `<option value="${m}" ${s.visitMin === m ? 'selected' : ''}>${fmtMin(m)}</option>`).join('')}</select>`}
-          ${ro || act ? '' : `<span class="ord"><button class="icon-btn" data-mv="-1" ${i === 0 ? 'disabled' : ''}>▲</button><button class="icon-btn" data-mv="1" ${i === r.stops.length - 1 ? 'disabled' : ''}>▼</button></span><button class="icon-btn del" data-rt="rm">✕</button>`}
+          ${ro || act ? '' : `<span class="ord"><button class="icon-btn" data-mv="-1" ${i === 0 ? 'disabled' : ''}>▲</button><button class="icon-btn" data-mv="1" ${i === r.stops.length - 1 ? 'disabled' : ''}>▼</button>${i < r.stops.length - 1 && (r.stops[i + 1].day || 1) === (s.day || 1) ? '<button class="icon-btn" data-rt="dayend" title="Koniec dnia po tym kliencie – kolejni klienci następnego dnia">🌙</button>' : ''}</span><button class="icon-btn del" data-rt="rm">✕</button>`}
         </div>
         ${act && r.mine ? `<div class="rt-stop-acts">
           ${s.status === 'todo' ? '<button class="btn sm pri" data-st="here">📍 Jestem tu</button>' : ''}
@@ -514,7 +542,7 @@ function editorHtml(r) {
     }).join('') || '<li class="m pad">Dodaj klientów: kliknij pinezkę na mapie → „Dodaj do trasy”, albo wybierz z listy poniżej.</li>'}</ol>
     ${p.back ? `<div class="rt-leg">↓ powrót ≈ ${Math.round(p.back.km)} km · ${fmtMin(p.back.min)}</div>` : ''}
     ${ro ? '' : `<div class="rt-pick"><input data-rt-q placeholder="＋ Dodaj klienta – wpisz nazwę lub miejscowość…" autocomplete="off" value="${esc(S.rt.q || '')}"><div class="rt-sugg" id="rt-sugg">${rtSuggHtml(r)}</div></div>`}
-    ${r.stops.length ? `<div class="rt-sum"><div><b>≈ ${Math.round(p.km)} km</b><small>dystans</small></div><div><b>${fmtMin(p.drive)}</b><small>jazda</small></div><div><b>${fmtMin(p.visits)}</b><small>wizyty</small></div><div><b>${hm(p.end)}</b><small>${r.returnToStart ? 'powrót' : 'koniec'}</small></div></div>
+    ${r.stops.length ? `<div class="rt-sum"><div><b>≈ ${Math.round(p.km)} km</b><small>dystans</small></div><div><b>${fmtMin(p.drive)}</b><small>jazda</small></div><div><b>${fmtMin(p.visits)}</b><small>wizyty</small></div><div><b>${rtDayCount(r) > 1 ? `${rtDateLbl(p.end)} ` : ''}${hm(p.end)}</b><small>${r.returnToStart ? 'powrót' : 'koniec'}</small></div></div>
       <p class="m small">Czasy w CRM są szacunkowe (odległość w linii prostej). Dokładne czasy z korkami pokaże Google Maps.${p.unknown ? ' Część klientów nie ma jeszcze położenia na mapie.' : ''}</p>` : ''}
     <div class="rt-btns">
       ${ro || act || r.stops.length < 2 ? '' : '<button class="btn" data-rt="optimize">🔀 Ułóż kolejność</button>'}
@@ -522,7 +550,7 @@ function editorHtml(r) {
       ${r.mine && !r.archived && r.stops.length ? '<button class="btn" data-rt="calendar">📅 Zapisz w kalendarzu</button>' : ''}
     </div>
     ${r.mine && S.rt.edit ? `<div class="rt-btns">
-      ${!act && !r.archived && r.stops.length ? '<button class="btn go" data-rt="go">🚗 RUSZAM</button>' : ''}
+      ${!act && !r.archived && r.stops.length && !r.goAt ? '<button class="btn go" data-rt="go">🚗 RUSZAM</button>' : ''}
       ${act ? '<button class="btn pri" data-rt="finish">🏁 Zakończ trasę</button>' : ''}
       ${!act && !r.archived ? '<button class="btn ghost" data-rt="archive">Archiwizuj</button>' : ''}
       ${r.archived ? '<button class="btn" data-rt="dup">⟳ Zaplanuj ponownie</button><button class="btn ghost" data-rt="unarchive">Przywróć</button>' : ''}
@@ -536,7 +564,8 @@ async function saveRoute(r, body) {
   rtReplace(fresh); drawSide(); drawMap(false);
   return fresh;
 }
-const saveStops = (r, stops) => saveRoute(r, { stops: stops.map((s) => ({ clientId: s.clientId, visitMin: s.visitMin, isNew: !!s.isNew })) });
+const stopsBody = (stops) => stops.map((s) => ({ clientId: s.clientId, visitMin: s.visitMin, isNew: !!s.isNew, day: s.day || 1 }));
+const saveStops = (r, stops) => saveRoute(r, { stops: stopsBody(stops) });
 async function newRoute(clientIds = []) {
   const d = new Date(Date.now() + 864e5);
   const r = await api('/api/routes', { method: 'POST', body: { title: `Trasa ${pad(d.getDate())}.${pad(d.getMonth() + 1)}`, planDate: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, clientIds } });
@@ -547,7 +576,7 @@ async function addStops(ids, isNew = false) {
   let r = rtCur();
   if (!r || !r.mine || r.archived) r = await newRoute([]);
   const vm = S.rt.settings?.visitMin || 45;
-  const add = ids.filter((id) => !r.stops.some((s) => s.clientId === id)).map((id) => ({ clientId: id, visitMin: vm, isNew }));
+  const add = ids.filter((id) => !r.stops.some((s) => s.clientId === id)).map((id) => ({ clientId: id, visitMin: vm, isNew, day: rtDayCount(r) }));
   if (!add.length) return toast('Ten klient już jest na trasie');
   await saveStops(r, [...r.stops, ...add]);
   toast(add.length === 1 ? 'Dodano do trasy' : `Dodano do trasy: ${add.length}`);
@@ -564,48 +593,104 @@ async function addToRouteDialog(ids) {
       if (v === 'new') { S.rt.routes = planned; await newRoute(ids); } else {
         const r = planned.find((x) => x.id === Number(v));
         S.rt.routes = planned; S.rt.cur = r.id;
-        await api(`/api/routes/${r.id}`, { method: 'PATCH', body: { stops: [...r.stops, ...ids.filter((id) => !r.stops.some((s) => s.clientId === id)).map((id) => ({ clientId: id, visitMin: S.rt.settings?.visitMin || 45 }))].map((s) => ({ clientId: s.clientId, visitMin: s.visitMin })) } });
+        await api(`/api/routes/${r.id}`, { method: 'PATCH', body: { stops: [...r.stops, ...ids.filter((id) => !r.stops.some((s) => s.clientId === id)).map((id) => ({ clientId: id, visitMin: S.rt.settings?.visitMin || 45, day: rtDayCount(r) }))].map((s) => ({ clientId: s.clientId, visitMin: s.visitMin, day: s.day || 1 })) } });
       }
       S.selected.clear();
       go(sec.id);
     },
   });
 }
+/** Wyszukiwanie adresu z listą trafień do wyboru (start trasy, nocleg) – zamiast brania pierwszego wyniku */
+function geoPicker(m, cur) {
+  const f = m.form; const inp = f.querySelector('[name=q]');
+  inp.closest('label').insertAdjacentHTML('afterend', '<div class="geo-list" data-geo-list></div>');
+  const box = f.querySelector('[data-geo-list]'); let list = [];
+  if (cur && cur.lat != null && cur.label && cur.label === inp.value) { f.dataset.lat = cur.lat; f.dataset.lng = cur.lng; }
+  const run = async () => {
+    const q = inp.value.trim(); if (q.length < 3) { box.innerHTML = '<small class="m">Wpisz adres: ulica, numer, miejscowość albo nazwę miejsca (np. hotelu)</small>'; return []; }
+    box.innerHTML = '<small class="m">Szukam na mapie…</small>';
+    try {
+      list = await api(`/api/geo/search?list=1&q=${encodeURIComponent(q)}`);
+      box.innerHTML = list.length ? `<small class="m">Wybierz dokładne miejsce:</small>${list.map((g, i) => `<button type="button" class="geo-opt" data-i="${i}">📍 ${esc(g.label)}</button>`).join('')}`
+        : '<small class="m">Nie znaleziono – wpisz dokładniej (ulica, numer, kod, miejscowość)</small>';
+    } catch (er) { list = []; box.innerHTML = `<small class="m">${esc(er.message)}</small>`; }
+    return list;
+  };
+  const choose = (g) => { f.dataset.lat = g.lat; f.dataset.lng = g.lng; inp.value = g.label; box.innerHTML = `<small class="ok-t">✓ Wybrano: ${esc(g.label)}</small>`; };
+  box.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) choose(list[Number(b.dataset.i)]); });
+  f.querySelector('[data-find]')?.addEventListener('click', run);
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !f.dataset.lat) { e.preventDefault(); run(); } });
+  inp.addEventListener('input', () => { delete f.dataset.lat; delete f.dataset.lng; box.innerHTML = ''; });
+  return {
+    async pick() {
+      if (f.dataset.lat) return { lat: Number(f.dataset.lat), lng: Number(f.dataset.lng), label: inp.value };
+      const l = await run();
+      if (l.length === 1) { choose(l[0]); return l[0]; }
+      throw new Error(l.length ? 'Wybierz właściwy adres z listy pod polem' : 'Nie znaleziono takiego adresu');
+    },
+  };
+}
 function startDialog(r) {
   const st = S.rt.settings || {};
   const m = modal('Punkt startowy', `
     <label class="field"><span>Adres lub miejscowość</span><input name="q" value="${esc(r.start?.label || st.label || '')}" placeholder="np. ul. Długa 5, Kraków" required></label>
-    <div class="btn-row"><button type="button" class="btn sm" data-here>📍 Moja obecna lokalizacja</button></div>
+    <div class="btn-row"><button type="button" class="btn sm pri" data-find>🔍 Szukaj na mapie</button><button type="button" class="btn sm" data-here>📍 Moja obecna lokalizacja</button></div>
     <label class="chk"><input type="checkbox" name="def" ${st.label ? '' : 'checked'}> zapisz jako mój domyślny start (np. biuro)</label>
     <label class="field"><span>Domyślny czas wizyty</span><select name="vm">${[15, 20, 30, 45, 60, 90, 120].map((x) => `<option value="${x}" ${Number(st.visitMin || 45) === x ? 'selected' : ''}>${fmtMin(x)}</option>`).join('')}</select></label>`, {
     submit: 'Ustaw',
     onSubmit: async (fd) => {
-      let g = m.form.dataset.lat ? { lat: Number(m.form.dataset.lat), lng: Number(m.form.dataset.lng), label: fd.get('q') } : null;
-      if (!g) { const res = await api(`/api/geo/search?q=${encodeURIComponent(fd.get('q'))}`); g = { lat: res.lat, lng: res.lng, label: fd.get('q') }; }
+      const g = await gp.pick();
       await saveRoute(r, { start: g });
       if (fd.get('def')) S.rt.settings = await api('/api/routes/settings', { method: 'PUT', body: { label: g.label, lat: g.lat, lng: g.lng, departTime: r.departTime, visitMin: Number(fd.get('vm')) } });
       drawMap(true);
     },
   });
+  const gp = geoPicker(m, r.start?.label ? r.start : st);
   m.form.querySelector('[data-here]').addEventListener('click', () => {
     if (!navigator.geolocation) return toast('Brak dostępu do lokalizacji', true);
     navigator.geolocation.getCurrentPosition((pos) => {
-      m.form.dataset.lat = pos.coords.latitude; m.form.dataset.lng = pos.coords.longitude;
       m.form.querySelector('[name=q]').value = 'Moja lokalizacja';
+      m.form.dataset.lat = pos.coords.latitude; m.form.dataset.lng = pos.coords.longitude;
       toast('Pobrano lokalizację');
     }, () => toast('Nie udało się pobrać lokalizacji – zezwól w przeglądarce', true), { enableHighAccuracy: true, timeout: 10000 });
   });
-  m.form.querySelector('[name=q]').addEventListener('input', () => { delete m.form.dataset.lat; delete m.form.dataset.lng; });
+}
+function stayDialog(r, d) {
+  const di = rtDay(r, d);
+  const m = modal(`Nocleg – koniec dnia ${d - 1}`, `
+    <label class="field"><span>Adres hotelu lub miejscowość</span><input name="q" value="${esc(di.stay.label || '')}" placeholder="np. Hotel Mazury, Olsztyn" required></label>
+    <div class="btn-row"><button type="button" class="btn sm pri" data-find>🔍 Szukaj na mapie</button><button type="button" class="btn sm" data-here>📍 Moja obecna lokalizacja</button>${di.stay.label || di.stay.lat != null ? '<button type="button" class="btn sm ghost" data-clear>Bez noclegu</button>' : ''}</div>
+    <p class="m small">Dzień ${d - 1} skończy się dojazdem tutaj, a dzień ${d} zacznie się stąd o godzinie wyjazdu.</p>`, {
+    submit: 'Zapisz nocleg',
+    onSubmit: async (fd) => {
+      const g = await gp.pick();
+      await saveRoute(r, { days: [...(r.days || []).filter((x) => x.day !== d), { ...di, stay: g }] }); drawMap(true);
+    },
+  });
+  const gp = geoPicker(m, di.stay);
+  m.form.querySelector('[data-clear]')?.addEventListener('click', async () => { m.close(); try { await saveRoute(r, { days: [...(r.days || []).filter((x) => x.day !== d), { ...di, stay: { label: '', lat: null, lng: null } }] }); } catch (er) { toast(er.message, true); } });
+  m.form.querySelector('[data-here]').addEventListener('click', () => {
+    if (!navigator.geolocation) return toast('Brak dostępu do lokalizacji', true);
+    navigator.geolocation.getCurrentPosition((pos) => { m.form.querySelector('[name=q]').value = 'Moja lokalizacja'; m.form.dataset.lat = pos.coords.latitude; m.form.dataset.lng = pos.coords.longitude; toast('Pobrano lokalizację'); },
+      () => toast('Nie udało się pobrać lokalizacji – zezwól w przeglądarce', true), { enableHighAccuracy: true, timeout: 10000 });
+  });
 }
 function goDialog(r) {
+  const future = r.planDate > rtToday();
+  const at = rtDayMs(r, 1, r.departTime);
   modal('🚗 RUSZAM', `
-    <p>Trasa <b>${esc(r.title)}</b>: ${r.stops.length} ${r.stops.length === 1 ? 'klient' : 'klientów'}.</p>
+    <p>Trasa <b>${esc(r.title)}</b>: ${r.stops.length} ${r.stops.length === 1 ? 'klient' : 'klientów'}${rtDayCount(r) > 1 ? `, ${rtDayCount(r)} dni` : ''}.</p>
+    ${future ? `<div class="field"><span>Kiedy ruszasz?</span>
+      <label class="chk" style="white-space:normal;align-items:flex-start"><input type="radio" name="when" value="plan" checked> <span><b>${rtDateLbl(at)} o ${esc(r.departTime)}</b> – trasa ruszy sama o tej godzinie (do tego czasu nie pokaże się, że jesteś w trasie)</span></label>
+      <label class="chk"><input type="radio" name="when" value="now"> <span>Ruszam teraz</span></label></div>` : ''}
     <label class="chk big-chk"><input type="checkbox" name="share"> <span><b>Udostępnij na Tablicy ogólnej</b><br><small class="m">Wszyscy pracownicy zobaczą, że jesteś w trasie, u którego klienta jesteś i dokąd jedziesz. Udostępnianie wyłączysz w każdej chwili i kończy się samo po zakończeniu trasy.</small></span></label>`, {
     submit: 'Ruszam',
     onSubmit: async (fd) => {
-      const fresh = await api(`/api/routes/${r.id}/start`, { method: 'POST', body: { shared: !!fd.get('share') } });
-      S.rt.routes.forEach((x) => { if (x.status === 'active' && x.id !== r.id) x.status = 'done'; });
+      const nowGo = !future || fd.get('when') === 'now';
+      const fresh = await api(`/api/routes/${r.id}/start`, { method: 'POST', body: { shared: !!fd.get('share'), now: nowGo } });
+      if (fresh.status === 'active') S.rt.routes.forEach((x) => { if (x.status === 'active' && x.id !== r.id) x.status = 'done'; });
       rtReplace(fresh); drawSide(); drawMap(false);
+      if (fresh.status !== 'active') return toast(`Trasa ruszy sama ${rtDateLbl(fresh.goAt)} o ${hm(fresh.goAt)}`);
       toast(fresh.shared ? 'Szerokiej drogi! Trasa widoczna na Tablicy ogólnej' : 'Szerokiej drogi!');
       const links = gmapsLinks(fresh);
       if (links.length === 1 && isMobile()) window.open(links[0].url, '_blank', 'noopener');
@@ -646,7 +731,7 @@ document.addEventListener('click', async (e) => {
     const r = rtCur() || S.rt.archive.find((x) => x.id === Number(btn.dataset.id)) || S.rt.routes.find((x) => x.id === Number(btn.dataset.id));
     const li = btn.closest('[data-stop]');
     const stop = li && r?.stops.find((s) => s.id === Number(li.dataset.stop));
-    if (btn.dataset.mv) { const i = r.stops.indexOf(stop); return saveStops(r, moveIn(r.stops, i, Number(btn.dataset.mv))); }
+    if (btn.dataset.mv) { const i = r.stops.indexOf(stop); const ds = r.stops.map((x) => x.day || 1); return saveStops(r, moveIn(r.stops, i, Number(btn.dataset.mv)).map((x, k) => ({ ...x, day: ds[k] }))); }
     if (btn.dataset.st) {
       const fresh = await api(`/api/routes/${r.id}/stops/${stop.id}`, { method: 'POST', body: { status: btn.dataset.st } });
       rtReplace(fresh); drawSide(); drawMap(false);
@@ -663,7 +748,34 @@ document.addEventListener('click', async (e) => {
       case 'place': S.rt.placing = Number(btn.dataset.id); document.getElementById('rt-map')?.classList.add('placing'); if (isMobile()) document.getElementById('rt-map')?.scrollIntoView({ behavior: 'smooth' }); return toast('Kliknij na mapie miejsce, gdzie jest klient');
       case 'rm': return saveStops(r, r.stops.filter((s) => s !== stop));
       case 'start-set': return startDialog(r);
-      case 'optimize': { const order = optimizeStops(r); await saveStops(r, order); drawMap(true); return toast('Ułożono kolejność – najkrótsza trasa'); }
+      case 'optimize': {
+        const n = rtDayCount(r); let out = [];
+        for (let d = 1; d <= n; d++) {
+          const list = r.stops.filter((x) => (x.day || 1) === d); if (!list.length) continue;
+          const st = d === 1 ? r.start : rtDay(r, d).stay.lat != null ? rtDay(r, d).stay : (out[out.length - 1] || r.start);
+          out = out.concat(optimizeStops({ ...r, stops: list, start: st, returnToStart: d === n && r.returnToStart }).map((x) => ({ ...x, day: d })));
+        }
+        await saveStops(r, out); drawMap(true); return toast(n > 1 ? 'Ułożono kolejność w każdym dniu' : 'Ułożono kolejność – najkrótsza trasa');
+      }
+      case 'dayend': { // kolejni klienci przechodzą na następny dzień
+        const i = r.stops.indexOf(stop); const d = stop.day || 1;
+        const stops = r.stops.map((x, k) => (k > i ? { ...x, day: (x.day || 1) + 1 } : x));
+        const days = (r.days || []).map((x) => (x.day > d ? { ...x, day: x.day + 1 } : x)).concat([{ day: d + 1, depart: r.departTime, stay: { label: '', lat: null, lng: null } }]);
+        await saveRoute(r, { days, stops: stopsBody(stops) }); return toast(`Dzień ${d} kończy się u: ${stop.name}. Ustaw nocleg i godzinę wyjazdu dnia ${d + 1}.`);
+      }
+      case 'unday': {
+        const d = Number(btn.dataset.day);
+        const stops = r.stops.map((x) => ((x.day || 1) >= d ? { ...x, day: (x.day || 1) - 1 } : x));
+        const days = (r.days || []).filter((x) => x.day !== d).map((x) => (x.day > d ? { ...x, day: x.day - 1 } : x));
+        await saveRoute(r, { days, stops: stopsBody(stops) }); return toast(`Połączono dzień ${d - 1} i ${d}`);
+      }
+      case 'stay': return stayDialog(r, Number(btn.dataset.day));
+      case 'gonow': {
+        const fresh = await api(`/api/routes/${r.id}/start`, { method: 'POST', body: { shared: !!r.goShared, now: true } });
+        S.rt.routes.forEach((x) => { if (x.status === 'active' && x.id !== r.id) x.status = 'done'; });
+        rtReplace(fresh); drawSide(); drawMap(false); return toast('Szerokiej drogi!');
+      }
+      case 'gocancel': await saveRoute(r, { goAt: null }); return toast('Anulowano zaplanowany start');
       case 'gmaps': return gmapsDialog(r);
       case 'image': return exportRouteImage(r, btn);
       case 'calendar': return calendarDialog(r);
@@ -735,6 +847,7 @@ document.addEventListener('change', async (e) => {
   try {
     const f = e.target.dataset.rtv;
     if (f) return await saveRoute(r, { [f]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+    if (e.target.matches('[data-rt-daydep]')) { const d = Number(e.target.dataset.rtDaydep); const di = rtDay(r, d); return await saveRoute(r, { days: [...(r.days || []).filter((x) => x.day !== d), { ...di, depart: e.target.value }] }); }
     if (e.target.matches('[data-visit]')) { const s = r.stops.find((x) => x.id === Number(e.target.closest('[data-stop]').dataset.stop)); s.visitMin = Number(e.target.value); return await saveStops(r, r.stops); }
     if (e.target.matches('[data-rt-auto]')) { await saveRoute(r, { auto: e.target.checked }); return toast(e.target.checked ? 'Tryb automatyczny: kolejny klient po czasie wizyty i dojazdu' : 'Tryb ręczny: przechodzisz przyciskami „Jestem tu” / „Zakończ wizytę”'); }
     if (e.target.matches('[data-rt-share]')) { await saveRoute(r, { shared: e.target.checked }); toast(e.target.checked ? 'Widoczna na Tablicy ogólnej' : 'Ukryta na Tablicy ogólnej'); }
@@ -812,8 +925,9 @@ document.addEventListener('input', (e) => {
 /** Odcinki trasy z oszacowaną odległością: start → 1 → 2 … (→ powrót) */
 function legSegments(r) {
   const out = [];
-  let prev = r.start?.lat != null ? r.start : null;
+  let prev = r.start?.lat != null ? r.start : null; let cd = 1;
   r.stops.forEach((s) => {
+    if ((s.day || 1) > cd) { cd = s.day; const st = rtDay(r, cd).stay; if (st.lat != null) { if (prev) { const e = legEstimate(prev, st); if (e) out.push({ a: prev, b: st, e }); } prev = st; } }
     if (s.lat == null) return;
     if (prev) { const e = legEstimate(prev, s); if (e) out.push({ a: prev, b: s, e }); }
     prev = s;
