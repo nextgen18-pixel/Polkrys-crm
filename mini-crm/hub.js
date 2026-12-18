@@ -440,6 +440,17 @@ module.exports = function hub({ app, db, auth, wrap, HttpError, now, notifyUser,
     const complaintsOpen = complaints.filter((k) => k.status !== 'closed').length;
     const owners = [...new Set(clients.map((c) => c.ownerId).filter(Boolean))];
     const hubSet = new Set(users.filter((u) => u.is_hub).map((u) => u.id)); // sprawy przypisane osobom z panelu widać zawsze
+    // Prezes: panel nie widzi jego kalendarza, tras, notatek ani statystyk (chyba że spotkanie z udziałem konta panelu)
+    const boss = core().bossIds();
+    if (boss.size) {
+      const bossMeet = new Set(events.filter((e) => e.type === 'meeting' && boss.has(e.ownerId) && !e.withHub).map((e) => e.id));
+      events.splice(0, events.length, ...events.filter((e) => !(boss.has(e.userId) && !e.withHub) && !(e.type === 'meeting' && bossMeet.has(e.id))));
+      routes.splice(0, routes.length, ...routes.filter((r) => !boss.has(r.userId)));
+      feed.splice(0, feed.length, ...feed.filter((n) => !boss.has(n.userId)));
+      for (const k of Object.keys(stats)) if (boss.has(stats[k].userId)) delete stats[k];
+      for (const k of Object.keys(overdue)) if (boss.has(Number(k))) delete overdue[k];
+      userRows.forEach((u) => { if (boss.has(u.id)) { u.lastSeen = null; u.boss = true; } });
+    }
     let out = { userRows, events, routes, clients, feed, stats: Object.values(stats), complaints, overdue };
     if (lvl !== 'full') {
       const gen = lvl === 'general';

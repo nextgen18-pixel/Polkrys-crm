@@ -165,28 +165,61 @@ Koszt: ok. 0,22 USD za godzinę nagrania + 0,08 USD za słownik nazw. Plan Creat
 Serwer potrzebuje ruchu wychodzącego do api.elevenlabs.io (port 443, także WebSocket). Brama Caddy przepuszcza
 WebSocket sama – nic nie trzeba zmieniać.
 
-KONEKTOR DLA CLAUDE – KRS, CEIDG, PRZETARGI (od panelu v1.40)
-------------------------------------------------------------
-Zwykły Claude (claude.ai, aplikacja Claude na telefonie i komputerze, plan Team) może szukać nowych firm
-w KRS i CEIDG oraz przetargów – bez asystenta Kris. Liczy się wtedy do limitów kont Claude, nie do kredytów API.
-Konektor tylko szuka: nic nie zapisuje w CRM-ach. Token CEIDG zostaje na serwerze.
-Adres: https://panel.polkrys-crm.pl/mcp
+KONEKTOR DLA CLAUDE – ASYSTENT CRM W APLIKACJI CLAUDE (od panelu v1.67, Polkrys v7.36, RTM v1.51)
+-------------------------------------------------------------------------------------------------
+Zwykły Claude (claude.ai, aplikacja Claude na telefonie i komputerze, także rozmowa głosowa; plan Team) może pracować
+w CRM-ie jak Kris: czytać klientów, kalendarz, oferty i pliki, liczyć ceny w kalkulatorach, przygotować ofertę Polkrys
+z PDF-em, dodać klienta, notatkę, przypomnienie, spotkanie, wysłać e-mail, szukać nowych firm i przetargów.
+Liczy się do limitów kont Claude (plan Team), nie do kredytów API Krisa.
+Adres: https://panel.polkrys-crm.pl/mcp      (serwer konektora działa w panelu)
 
-1. Na serwerze wygeneruj klucz konektora:      openssl rand -hex 32
-2. nano /opt/panel-centralny/.env   → dopisz:  MCP_TOKEN=<wygenerowany klucz>
-   cd /opt/panel-centralny && docker compose up -d --force-recreate
-   docker logs --tail 20 panel-centralny   → „Konektor Claude (MCP) włączony”
-3. claude.ai (Właściciel planu Team): Ustawienia organizacji → Konektory → Dodaj → Niestandardowy → Web
+Jak to działa:
+- Każda osoba łączy Claude ze SWOIM kontem: na stronie logowania panelu wybiera Polkrys CRM, RTM CRM albo Panel centralny
+  i wpisuje swój login i hasło (+ kod 2FA, jeśli ma). Hasło do CRM-u sprawdza sam CRM (blokady po błędnych próbach,
+  2FA, powiadomienie o nowym urządzeniu jak przy zwykłym logowaniu). Panel hasła nie zapisuje.
+- Dostęp mają tylko osoby z poziomem asystenta „Podstawowy” albo „Rozszerzony” (okno Krisa w CRM-ie → ☰ → Dostęp).
+  Te same uprawnienia i narzędzia co Kris w oknie CRM-u. Ustawienie „Brak” odcina konektor od razu.
+  Konto panelu: jak Kris w panelu (oba CRM-y); konto „Tylko podgląd” – bez zmian.
+- Każda zmiana w dwóch krokach (jak „Wykonaj” w oknie Krisa): Claude przygotowuje propozycję, pokazuje ją,
+  a zapisuje dopiero po Twoim „tak” (narzędzie confirm_action – aplikacja Claude dodatkowo pyta o zgodę).
+  Nigdy nie usuwa klientów ani notatek.
+- Pliki (PDF ofert, zestawienia) Claude podaje jako link do pobrania, ważny 7 dni.
+- Logowanie ważne 90 dni od ostatniego użycia; potem Claude poprosi o ponowne połączenie.
+
+Wdrożenie:
+1. Wgraj wszystkie trzy paczki (panel v1.67, Polkrys v7.36, RTM v1.51) jak zwykle. CRM-y muszą mieć nową wersję –
+   bez niej logowanie kontem CRM pokaże „CRM nie ma jeszcze obsługi konektora”.
+2. W /opt/panel-centralny/.env sprawdź:  PANEL_DOMAIN=panel.polkrys-crm.pl   (dokładnie domena panelu, bez https://)
+   cd /opt/panel-centralny && docker compose up -d --build --force-recreate
+   docker logs --tail 20 panel-centralny   → „Konektor Claude (MCP): /mcp – logowanie kontem włączone”
+3. Sprawdź z komputera: https://panel.polkrys-crm.pl/.well-known/oauth-authorization-server  → tekst JSON z „issuer”.
+4. claude.ai (Właściciel planu Team): Ustawienia organizacji → Konektory → Dodaj → Niestandardowy → Web
    (Organization settings → Connectors → Add → Custom → Web)
-   - URL: https://panel.polkrys-crm.pl/mcp
-   - Sposób logowania: klucz API (API key), wysyłany jako nagłówek Authorization z przedrostkiem Bearer,
-     albo w „Request headers”:  Authorization = Bearer <klucz>
-4. Każda osoba: Dostosuj → Konektory → „Polkrys…” → Połącz; w czacie „+” → Konektory → włącz.
-5. Pytaj np.: „nowe pizzerie w warmińsko-mazurskim z ostatnich 2 tygodni”, „przetargi na kartony do pizzy”.
+   - Nazwa: Grupa Polkrys CRM      URL: https://panel.polkrys-crm.pl/mcp
+   - Logowanie: OAuth – pól Client ID / Secret NIE wypełniaj (Claude rejestruje się sam).
+   Jeśli konektor „Polkrys…” z kluczem MCP_TOKEN już jest – usuń go i dodaj ten (ten sam adres).
+5. Każda osoba: Dostosuj → Konektory → „Grupa Polkrys CRM” → Połącz → strona logowania panelu → wraca do Claude.
+   W czacie „+” → Konektory → włącz. Działa też na telefonie i w rozmowie głosowej.
+6. Najlepiej w Projekcie Claude „Asystentka handlowa” z instrukcjami (styl ofert, cennik dostawców w plikach).
+7. Kto ma połączonego Claude (administrator panelu): GET /api/mcp/connections; odłączenie osoby: ustaw jej w CRM-ie
+   poziom asystenta „Brak” (działa od razu) albo DELETE /api/mcp/connections/<id>.
 
-Bezpieczeństwo: bez klucza serwer odpowiada 401; limit 60 wyszukiwań na 10 minut; każde wyszukiwanie w logu
-panelu („[mcp] …”). Wyłączenie: usuń MCP_TOKEN z .env i uruchom panel ponownie. Klucz zmieniasz tak samo
-(nowy w .env i w claude.ai – konektor usuń i dodaj ponownie, bo ustawień logowania nie da się edytować).
+Gdy serwer z CRM-ami ma być zamknięty (WireGuard): Claude łączy się z serwerów Anthropic przez internet, więc
+z zewnątrz muszą być dostępne TYLKO te ścieżki panelu:  /mcp  /mcp/f/*  /oauth/*  /.well-known/oauth-*
+Przykład w Caddyfile bramy (reszta panelu i oba CRM-y tylko z sieci wewnętrznej / WireGuarda):
+   {$PANEL_DOMAIN} {
+       @konektor path /mcp /mcp/f/* /oauth/* /.well-known/oauth-*
+       handle @konektor { reverse_proxy panel-centralny:3000 }
+       @wewn remote_ip 10.0.0.0/8 192.168.0.0/16 172.16.0.0/12
+       handle @wewn { reverse_proxy panel-centralny:3000 }
+       respond "Brak dostępu" 403
+   }
+Ruch Claude przychodzi z adresów Anthropic 160.79.104.0/21 – można dodatkowo ograniczyć @konektor do nich
+(wtedy strona logowania /oauth/authorize musi być dostępna z telefonu osoby, która się łączy – zostaw /oauth/* otwarte).
+
+Stary sposób (v1.40, stały klucz MCP_TOKEN – tylko wyszukiwanie firm i przetargów, nic nie zapisuje) dalej działa,
+jeśli MCP_TOKEN jest w .env. Wyłączenie logowania kontem: MCP_OAUTH=0.
+Dziennik: docker logs panel-centralny | grep "\[mcp\]"  (kto, jakie narzędzie). Zmiany są też w dzienniku Krisa.
 
 KRIS W OKNIE CZATU POLKRYS CRM I RTM CRM (od panelu v1.18, Polkrys v7.06, RTM v1.23)
 -------------------------------------------------------------------------------------

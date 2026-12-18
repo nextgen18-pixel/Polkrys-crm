@@ -149,13 +149,13 @@ rep("v!=='klienci'&&st.q.length>2", "v!=='klienci'&&v!=='pliki'&&v!=='poczta'&&s
 
 # Wideorozmowy: kalendarz (wizyty wideo, zaproszenia z CRM-ów), czat
 rep(" for(const m of MY)if(same(m.d,d))o.push({t:m.t,k:m.tag.length&&m.tag.every(i=>repById(i).co===repById(m.tag[0]).co)&&false?repById(m.tag[0]).co:'visit',a:`data-ev=\"M${m.id}\"`,l:m.title,",
-    " for(const m of MY)if(same(m.d,d))o.push({t:m.t,k:m.tag.length&&m.tag.every(i=>repById(i).co===repById(m.tag[0]).co)&&false?repById(m.tag[0]).co:'visit',a:m.video?`data-vvis=\"${m.id}\"`:`data-ev=\"M${m.id}\"`,l:(m.video?'📹 ':'')+m.title,")
+    " for(const m of MY)if(same(m.d,d))o.push({t:m.t,k:m.tag.length&&m.tag.every(i=>repById(i).co===repById(m.tag[0]).co)&&false?repById(m.tag[0]).co:'visit',a:m.video?`data-vvis=\"${m.id}\"`:`data-ev=\"M${m.id}\"`,l:(m.video?'📹 ':({meet:'🤝 ',visit:'🤝 ',event:'📅 ',priv:'📅 ',rem:'⏰ ',task:m.done?'✅ ':'✓ '}[m.kind]||''))+m.title,")
 rep("o.push({t:e.type==='meeting'?e.at.getHours()*60+e.at.getMinutes():null,k:e.co,a:'',l:`${e.type==='meeting'?(e.pending?'zaproszenie: ':'spotkanie: '):e.type==='task'?'zadanie: ':'przypomnienie: '}${e.title}`,",
-    "if(!(e.video&&e.mine))o.push({t:e.type==='meeting'?e.at.getHours()*60+e.at.getMinutes():null,k:e.co,pend:e.pending&&e.video?1:0,a:e.video?`data-crmvid=\"${e.co}|${e.id}\"`:'',l:`${e.video?'📹 ':''}${e.type==='meeting'?(e.pending?'zaproszenie: ':e.video?'wideorozmowa: ':'spotkanie: '):e.type==='task'?'zadanie: ':'przypomnienie: '}${e.title}`,")
-rep("<b class=\"calT\">%%CALT%%</b>${me?'<button class=\"btn\" data-addvisit=\"\">Dodaj wizytę</button>':''}",
-    "<b class=\"calT\">%%CALT%%</b>${me?'<button class=\"btn\" data-addvisit=\"\">Dodaj wizytę</button>':''}${VIDON?'<button class=\"btn vcall\" data-addvideo=\"\">📹 Zaplanuj wideorozmowę</button>':''}")
-rep("${st.calTab==='me'?`<button class=\"btn pri\" data-addvisit=\"${dIso}\">Dodaj wizytę</button>`:''}${d>=T0?",
-    "${st.calTab==='me'?`<button class=\"btn pri\" data-addvisit=\"${dIso}\">Dodaj wizytę</button>`:''}${VIDON&&d>=T0?`<button class=\"btn vcall\" data-addvideo=\"${dIso}\">📹 Wideorozmowa</button>`:''}${d>=T0?")
+    "if(!(e.video&&e.mine)&&!(e.type==='meeting'&&MY.some(m=>m.meetings&&String(m.meetings[e.co])===String(e.id))))o.push({t:e.type==='meeting'?e.at.getHours()*60+e.at.getMinutes():null,k:e.co,pend:e.pending&&e.video?1:0,a:e.video?`data-crmvid=\"${e.co}|${e.id}\"`:'',l:`${e.video?'📹 ':''}${e.type==='meeting'?(e.pending?'zaproszenie: ':e.video?'wideorozmowa: ':'spotkanie: '):e.type==='task'?'zadanie: ':'przypomnienie: '}${e.title}`,")
+rep("<b class=\"calT\">%%CALT%%</b>${me?'<button class=\"btn\" data-addvisit=\"\">Dodaj wydarzenie</button>':''}",
+    "<b class=\"calT\">%%CALT%%</b>${me?'<button class=\"btn\" data-addvisit=\"\">Dodaj wydarzenie</button>':''}${VIDON?'<button class=\"btn vcall\" data-addvideo=\"\">📹 Zaplanuj wideorozmowę</button>':''}")
+rep("${st.calTab==='me'?`<button class=\"btn pri\" data-addvisit=\"${dIso}\">Dodaj wydarzenie</button>`:''}${d>=T0?",
+    "${st.calTab==='me'?`<button class=\"btn pri\" data-addvisit=\"${dIso}\">Dodaj wydarzenie</button>`:''}${VIDON&&d>=T0?`<button class=\"btn vcall\" data-addvideo=\"${dIso}\">📹 Wideorozmowa</button>`:''}${d>=T0?")
 rep("const msgs=(CHAT[cur]||[]).map(([me,t,w])=>`<div class=\"m${me?' me':''}\">${esc(t)}<small>${esc(w)}</small></div>`).join('');",
     "const msgs=(CHAT[cur]||[]).map(([me,t,w,vr])=>vr?`<div class=\"m${me?' me':''} vmsg\"><b>📹 Wideorozmowa</b><br><span>${me?'Zaprosiłeś(-aś) do rozmowy':'zaprasza Cię do rozmowy'}</span><br><button class=\"btn vjoin\" data-pvjoin=\"${vr}\">📹 Dołącz</button><small>${esc(w)}</small></div>`:`<div class=\"m${me?' me':''}\">${esc(t)}<small>${esc(w)}</small></div>`).join('');")
 rep("<br><small class=\"mut\">${r.on?'online':r.seen?'ostatnio '+ago2(r.seen):''}</small></div>`",

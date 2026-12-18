@@ -127,3 +127,9 @@ Domyślnie asystenta mają tylko administratorzy. 📎 = dołącz plik (PDF, zdj
 (PDF, Excel) pobiera się przyciskiem „⬇ Pobierz” pod odpowiedzią. W Polkrys CRM Kris może też założyć
 ofertę z numerem w sekcji Oferty (po „Wykonaj”) i dać jej PDF. Pytanie zadane głosem (🎤) Kris czyta
 odpowiedź na głos. Szczegóły: INSTRUKCJA.txt Panelu centralnego.
+
+KONEKTOR CLAUDE – LOGOWANIE KONTEM CRM (connector.js, panel v1.67+)
+------------------------------------------------------------------
+Panel centralny sprawdza tu login i hasło osoby, która łączy aplikację Claude ze swoim kontem (po sieci wewnętrznej, z HUB_KEY).
+Obowiązują blokady po błędnych próbach, 2FA i powiadomienie o nowym urządzeniu. Dostęp tylko z poziomem asystenta Podstawowy/Rozszerzony.
+Nie usuwaj connector.js ani linii require('./connector') w server.js – bez nich konektor Claude przestaje działać.

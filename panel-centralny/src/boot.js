@@ -166,7 +166,7 @@ document.addEventListener('click',e=>{
     return busy(t,async()=>{await api('POST',`/api/crm/${L.co}/chat/${L.id}`,{body:`⏰ Przypominam o zadaniu „${x?.title||''}”${x?.due?' (termin '+dm(x.due)+')':''}. Odhacz punkty na Pulpicie, w karcie „Zadania od ${ME.name}”.`});toast(`Wysłano przypomnienie na czacie do: ${repById(r).name}`)})}
   if(d.takecnt){take();const q=REQ.find(x=>x.id===+d.takecnt);return busy(t,async()=>{await api('POST',`/api/crm/${q.co}/hub/requests/${q.lid}`,{action:'agree'});closeDr();await reload(true);toast(`Termin ustalony: ${fd(q.fin.d)}, ${hm(q.fin.t)}. ${repById(q.rep).name.split(' ')[0]} dostaje potwierdzenie.`)})}
   if(d.cancel){take();const q=REQ.find(x=>x.id===+d.cancel);if(!confirm('Anulować prośbę o termin?'))return;return busy(t,async()=>{await api('POST',`/api/crm/${q.co}/hub/requests/${q.lid}`,{action:'cancel'});closeDr();await reload(true);toast('Prośba anulowana, handlowiec dostaje informację')})}
-  if(d.delvisit){take();if(!confirm('Usunąć wizytę? Zniknie też z kalendarzy oznaczonych handlowców.'))return;return busy(t,async()=>{await api('DELETE','/api/visits/'+d.delvisit);closeDr();await reload(true);toast('Wizyta usunięta')})}
+  if(d.delvisit){take();if(!confirm('Usunąć wydarzenie? Jeśli zaprosiłeś handlowców, zniknie też z ich kalendarzy.'))return;return busy(t,async()=>{await api('DELETE','/api/visits/'+d.delvisit);closeDr();await reload(true);toast('Wydarzenie usunięte')})}
   if(d.x){take();if(d.x==='xlsx')return exportCsv();return window.print()}
   if(d.ackrem){take();return busy(t,async()=>{const j=await api('POST',`/api/board/${d.ackrem}/remind`,{});toast(j.sent?`Wysłano przypomnienie push do ${j.sent} ${j.sent===1?'osoby':'osób'}`:'Nikt nie ma włączonych powiadomień push albo wszyscy już potwierdzili')})}
   if(d.tomain){take();const n=PRIV.find(x=>x.id===+d.tomain);PRIV=PRIV.filter(x=>x!==n);save('priv');closeDr();drNote({...n,id:0,tag:'both',who:'Wszyscy',ack:null},0);$('#noteForm').dataset.id='';return toast('Wybierz, gdzie wywiesić, i kliknij „Przypnij”')}
@@ -231,9 +231,18 @@ document.addEventListener('submit',e=>{
     const sel=$('#rqCl');const manual=sel.value==='_';const client=manual?$('#rqClM').value.trim():sel.value?sel.selectedOptions[0].textContent:'';
     await api('POST',`/api/crm/${r.co}/hub/requests`,{userId:r.lid,kind:$('#rqKind').value,mode:range?'range':'day',d1,d2,time:range?null:$('#rqT').value,client,clientId:!manual&&sel.value?+sel.value:null,note:$('#rqNote').value.trim()});
     closeDr();await reload(true);return toast(`Wysłano do: ${r.name}. Dostaje powiadomienie push i kartę „Do akceptacji” na Pulpicie w ${CO[r.co]} CRM.`)}
-  if(id==='vForm'){const tags=[...document.querySelectorAll('input[name=vTag]:checked')].map(x=>+x.value);
-    await api('POST','/api/visits',{day:$('#vD').value,time:$('#vT').value,title:$('#vTitle').value.trim(),client:$('#vCl').value.trim(),tag:tags,note:$('#vNote').value.trim()});
-    closeDr();await reload(true);return toast(tags.length?`Zapisano. ${tags.length} ${tags.length===1?'handlowiec dostaje':'handlowców dostaje'} zaproszenie w swoim CRM-ie.`:'Zapisano w Twoim kalendarzu')}
+  if(id==='vForm'){const tags=[...document.querySelectorAll('input[name=vTag]:checked')].map(x=>+x.value);const k=$('#vKind').value;
+    const cl=$('#vCl').value||(k==='meet'?$('#vClT').value.trim():'');const tIn=$('#vTitle').value.trim();
+    let title='';let remind=null;let dur=+$('#vDur').value||60;
+    if(k==='meet'){title=tIn||('Spotkanie'+(cl?' – '+cl:''));remind=$('#vRem').value===''?null:+$('#vRem').value}
+    else if(k==='event'){title=$('#vETitle').value.trim();if(!title)return toast('Wpisz, co dodać do kalendarza');remind=$('#vRem').value===''?null:+$('#vRem').value}
+    else if(k==='rem'){title=$('#vRTitle').value.trim()||'Przypomnienie';remind=0;dur=15}
+    else {title=$('#vTText').value.trim();if(!title)return toast('Wpisz treść zadania');remind=$('#vTRem').value===''?null:+$('#vTRem').value;dur=15}
+    if(remind!=null)remAsk();
+    const vb={kind:k,title,client:cl,place:k==='meet'||k==='event'?$('#vPlace').value.trim():'',day:$('#vD').value,time:$('#vT').value||'10:00',duration:dur,remind,note:$('#vNote').value.trim(),allDay:false};
+    if(f.dataset.id){await api('PATCH','/api/visits/'+f.dataset.id,vb);closeDr();await reload(true);return toast('Zapisano zmiany')}
+    await api('POST','/api/visits',{...vb,tag:k==='meet'||k==='event'?tags:[]});
+    closeDr();await reload(true);return toast(tags.length&&(k==='meet'||k==='event')?`Zapisano. Zaproszenia wysłane: ${tags.length}.`:{meet:'Spotkanie zapisane 🤝',event:'Zapisano w kalendarzu 📅',rem:'Przypomnienie zapisane ⏰',task:'Zadanie zapisane ✓'}[k])}
   if(id==='rpForm'){closeDr();return toast('Handlowiec odpowiada w swoim CRM-ie, na Pulpicie w karcie „Do akceptacji”.')}
   if(id==='noteForm'&&f.dataset.pv){const nid=+f.dataset.id;const dv=$('#nDue').value;const o={title:$('#nTitle').value.trim(),body:$('#nBody').value.trim(),color:$('#nColor').value,style:$('#nStyle').value,due:dv?new Date(dv+'T12:00'):null};
     if(nid)Object.assign(PRIV.find(x=>x.id===nid),o);else PRIV.unshift({id:Math.max(900,...PRIV.map(x=>x.id))+1,done:0,...o});await save('priv');closeDr();render();return toast('Przyklejone na Twojej tablicy prywatnej')}
@@ -542,6 +551,19 @@ document.addEventListener('click',async e=>{
   if(d.vcancel){if(!confirm('Odwołać wideorozmowę? Zaproszeni dostaną powiadomienie.'))return;try{await api('DELETE','/api/visits/'+d.vcancel);closeDr();await reload(true);toast('Wideorozmowa odwołana')}catch(er){toast(er.message)}return}
   if(d.vrsvp){const [co,id,s2]=d.vrsvp.split('|');try{await api('POST',`/api/crm/${co}/lists/${id}/rsvp`,{status:s2});await reload(true);drCrmVid(co+'|'+id);toast(s2==='accepted'?'Zaakceptowano – rozmowa jest w Twoim kalendarzu':'Odrzucono zaproszenie')}catch(er){toast(er.message)}}
 },true);
+document.addEventListener('click',async e=>{const b=e.target.closest('#vForm [data-vk]');if(b){e.preventDefault();e.stopPropagation();vkSet(b.dataset.vk);return}
+  const dn=e.target.closest('[data-vdone]');if(dn){e.stopPropagation();const m=MY.find(x=>x.id===+dn.dataset.vdone);try{await api('PATCH','/api/visits/'+dn.dataset.vdone,{done:!m?.done});closeDr();await reload(true);toast(m?.done?'Przywrócono do zrobienia':'Zrobione ✓')}catch(er){toast(er.message)}}},true);
+/* Przypomnienia o moich wizytach w panelu: komunikat + powiadomienie systemowe (gdy panel jest otwarty, także w tle) */
+function remAsk(){try{if('Notification' in window&&Notification.permission==='default')Notification.requestPermission()}catch{}}
+function remCheck(){if(!D||typeof MY==='undefined')return;const now=Date.now();
+  for(const v of MY){if(v.remind==null||!v.day||v.done)continue;const vt=v.allDay?'08:00':(v.time||'10:00');const at=new Date(`${v.day}T${vt}:00`).getTime();const k=`rem-${v.id}-${v.day}-${v.time}-${v.remind}`;
+    if(now<at-v.remind*60e3||now>at+5*60e3||localStorage.getItem(k))continue;localStorage.setItem(k,'1');
+    const txt=`${v.title}${v.client?' · '+v.client:''} – ${v.day===iso(new Date())?'dziś':fdl(pd(v.day))}${v.allDay?' (cały dzień)':' o '+v.time}`;
+    toast('⏰ Przypomnienie: '+txt);
+    try{if('Notification' in window&&Notification.permission==='granted'){const n=new Notification('⏰ Przypomnienie',{body:txt,tag:k,icon:'/icons/icon-192.png'});n.onclick=()=>{window.focus();location.hash='kalendarz'}}}catch{}}}
+setInterval(remCheck,30e3);setTimeout(remCheck,5e3);
+document.addEventListener('change',async e=>{const s3=e.target.closest('[data-myrem]');if(!s3)return;const v=s3.value===''?null:+s3.value;if(v)remAsk();
+  try{await api('PATCH','/api/visits/'+s3.dataset.myrem,{remind:v});await reload(true);toast(v?'Przypomnienie ustawione ⏰':'Wyłączono przypomnienie')}catch(er){toast(er.message)}},true);
 document.addEventListener('change',async e=>{const s2=e.target.closest('[data-vrem]');if(!s2)return;const [co,id]=s2.dataset.vrem.split('|');
   try{await api('POST',`/api/crm/${co}/lists/${id}/my-remind`,{remindBefore:s2.value===''?null:+s2.value});toast('Przypomnienie ustawione ⏰')}catch(er){toast(er.message)}},true);
 document.addEventListener('input',e=>{if(e.target.id!=='vidQ')return;const q=e.target.value.trim().toLowerCase();document.querySelectorAll('#vidForm [data-vq]').forEach(l=>{l.style.display=!q||l.dataset.vq.includes(q)||l.querySelector('input').checked?'':'none'})});

@@ -594,12 +594,16 @@ const localMs = (day, time) => {
   }
   return ms;
 };
+const REMINDS = [0, 10, 15, 30, 60, 120, 1440, 2880, 10080];
+const remindOf = (x) => (x !== null && x !== '' && x !== undefined && REMINDS.includes(Number(x)) ? Number(x) : null); // minut przed wizytą; null = bez przypomnienia
+const EV_KINDS = ['meet', 'event', 'rem', 'task', 'priv', 'visit', 'other'];
+const durOf = (x) => Math.min(1440, Math.max(15, Number(x) || 60));
 async function createVisit(b) {
   const day = str(b.day, 10); const time = /^\d\d:\d\d$/.test(str(b.time, 5)) ? b.time : '10:00';
   if (!/^\d{4}-\d\d-\d\d$/.test(day)) throw new HttpError(400, 'Wybierz dzień');
   const tag = (Array.isArray(b.tag) ? b.tag : []).map(Number).filter(Boolean);
-  const title = str(b.title, 200).trim() || 'Wizyta';
-  const v = { title, client: str(b.client, 200).trim(), note: str(b.note, 2000).trim(), day, time, tag, meetings: {} };
+  const title = str(b.title, 200).trim() || 'Wydarzenie';
+  const v = { title, client: str(b.client, 200).trim(), note: str(b.note, 2000).trim(), day, time, tag, meetings: {}, remind: remindOf(b.remind), kind: EV_KINDS.includes(b.kind) ? b.kind : (tag.length ? 'meet' : 'event'), allDay: !!b.allDay, duration: durOf(b.duration), place: str(b.place, 300).trim(), done: false };
   if (b.video) {
     if (!video.enabled()) throw new HttpError(400, 'Wideorozmowy nie są jeszcze włączone (VIDEO_URL / VIDEO_SECRET w .env)');
     if (!tag.length) throw new HttpError(400, 'Zaproś przynajmniej jedną osobę');
@@ -617,7 +621,7 @@ async function createVisit(b) {
   for (const co of ['pk', 'rtm']) {
     const ids = tag.map(local).filter((x) => x.co === co).map((x) => x.id);
     if (!ids.length) continue;
-    const r = await crm(co, 'POST', 'ws/0/meetings', { title: v.client ? `${title} · ${v.client}` : title, meetingAt: localMs(day, time), durationMin: Number(b.duration) || 60, location: v.client, attendees: ids, remindBefore: 60 });
+    const r = await crm(co, 'POST', 'ws/0/meetings', { title: v.client ? `${title} · ${v.client}` : title, meetingAt: localMs(day, time), durationMin: v.duration, location: v.place || v.client, attendees: ids, remindBefore: v.remind || 30 });
     v.meetings[co] = r.id;
   }
   const list = getStore('my');
@@ -625,6 +629,31 @@ async function createVisit(b) {
   return { visit: v };
 }
 app.post('/api/visits', auth, wrap(async (req, res) => res.json(await createVisit(req.body || {}))));
+app.patch('/api/visits/:id', auth, wrap(async (req, res) => {
+  const list = getStore('my');
+  const v = list.find((x) => x.id === Number(req.params.id));
+  if (!v) throw new HttpError(404, 'Nie znaleziono wizyty');
+  const b = req.body || {};
+  if ('remind' in b) v.remind = remindOf(b.remind);
+  if (b.title !== undefined) v.title = str(b.title, 200).trim() || v.title;
+  if (b.client !== undefined) v.client = str(b.client, 200).trim();
+  if (b.note !== undefined) v.note = str(b.note, 2000).trim();
+  if (b.day !== undefined) { const d = str(b.day, 10); if (!/^\d{4}-\d\d-\d\d$/.test(d)) throw new HttpError(400, 'Wybierz dzień'); v.day = d; }
+  if (b.time !== undefined && /^\d\d:\d\d$/.test(str(b.time, 5))) v.time = b.time;
+  if (b.kind !== undefined && EV_KINDS.includes(b.kind)) v.kind = b.kind;
+  if (b.allDay !== undefined) v.allDay = !!b.allDay;
+  if (b.place !== undefined) v.place = str(b.place, 300).trim();
+  if (b.done !== undefined) v.done = !!b.done;
+  if (b.duration !== undefined) v.duration = durOf(b.duration);
+  // zaproszeni handlowcy dostają zmianę terminu w swoim CRM-ie
+  if (!v.video && ['title', 'client', 'place', 'day', 'time', 'duration', 'remind'].some((k) => b[k] !== undefined)) {
+    for (const [co, mid] of Object.entries(v.meetings || {})) {
+      await crm(co, 'PATCH', `lists/${mid}`, { title: v.client ? `${v.title} · ${v.client}` : v.title, meetingAt: localMs(v.day, v.time), durationMin: v.duration || 60, location: v.place || v.client, remindBefore: v.remind || 30 }).catch(() => {});
+    }
+  }
+  setStore('my', list); invalidate();
+  res.json({ visit: v });
+}));
 app.delete('/api/visits/:id', auth, wrap(async (req, res) => {
   const list = getStore('my');
   const v = list.find((x) => x.id === Number(req.params.id));
@@ -824,8 +853,11 @@ app.post('/api/files/:id/share', auth, wrap(async (req, res) => {
 }));
 
 /* ======================= Asystent AI (agent.js) ======================= */
+// konektor Claude: logowanie OAuth kontem CRM-u albo panelu (oauth.js), serwer MCP w agent.js → mcp.js
+const OAUTH = require('./oauth')({ app, db, now, CO, crm, auth });
+const asPanel = (uid, fn) => { const u = db.prepare('SELECT id, login, name, role, title, kind FROM users WHERE id=?').get(uid); if (!u) throw new HttpError(401, 'Konto panelu nie istnieje'); return ALS.run(u, fn); };
 const AGENT_API = require('./agent')({ app, db, auth, wrap, HttpError, now, str, crm, getSnap, getStore, setStore, invalidate, CO, local, repId, RTM_OFF, UPLOAD_DIR, curUser, mainUser,
-  actions: { createTask, saveBoard, createVisit } });
+  actions: { createTask, saveBoard, createVisit }, asPanel, oauth: OAUTH });
 
 /* ======================= strona ======================= */
 /* ---------- Wideorozmowy (wspólny serwer wideo z CRM-ami) ---------- */

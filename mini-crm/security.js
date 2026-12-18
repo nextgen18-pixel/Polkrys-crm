@@ -110,7 +110,7 @@ module.exports = function security({ app, db, now, sha256, HttpError, wrap, noti
     if (!req.path.startsWith('/api/attachments/')) {
       res.setHeader('Content-Security-Policy', [
         "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob: https://tile.openstreetmap.org",
-        "connect-src 'self'", "media-src 'self' blob:", `frame-src 'self'${vo ? ' ' + vo : ''}`, "font-src 'self'", "object-src 'none'", "base-uri 'self'", "frame-ancestors 'none'",
+        "connect-src 'self'", "media-src 'self' blob: data:", `frame-src 'self'${vo ? ' ' + vo : ''}`, "font-src 'self'", "object-src 'none'", "base-uri 'self'", "frame-ancestors 'none'",
         "form-action 'self'", "worker-src 'self'", "manifest-src 'self'",
       ].join('; '));
     }

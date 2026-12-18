@@ -196,6 +196,7 @@ module.exports = function lists({ app, db, auth, wrap, HttpError, now, requireRo
   function listAccess(req, l, needEdit) {
     const core = getCore();
     if (l.kind === 'todo') { if (l.owner_id === req.user.id) return; throw new HttpError(404, 'Nie znaleziono'); } // prywatne zadania
+    if (l.kind === 'meeting' && req.user.is_hub && l.owner_id !== req.user.id && core.bossIds().has(l.owner_id) && !attendeeRow(l.id, req.user.id)) throw new HttpError(404, 'Nie znaleziono listy');
     if (l.owner_id === req.user.id || core.isAdmin(req.user)) return;
     // zaproszony na spotkanie: podgląd zawsze, edycja notatek / punktów – jeśli nie odrzucił
     if (l.kind === 'meeting') { const a = attendeeRow(l.id, req.user.id); if (a && (!needEdit || a.status !== 'declined')) return; }

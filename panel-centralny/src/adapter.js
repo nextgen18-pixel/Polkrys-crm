@@ -88,7 +88,7 @@ function applyData(J){
   STATUSES=[...st0];
   const sto=J.store||{};
   PRIV=revive(sto.priv);MYCL=revive(sto.mycl);PROJ=revive(sto.proj);GOALS=revive(sto.goals);CHATG=sto.chatg||[];PREFS=sto.prefs&&typeof sto.prefs==='object'&&!Array.isArray(sto.prefs)?sto.prefs:{};
-  MY=(sto.my||[]).map(v=>({...v,d:pd(v.day),t:pt(v.time)}));
+  MY=(sto.my||[]).map(v=>({kind:(v.tag||[]).length?'meet':'event',...v,d:pd(v.day),t:v.allDay?null:pt(v.time)}));
   const ht={};for(const co of ['pk','rtm'])if(S[co])S[co].tasks.forEach(t=>ht[co+t.id]=t);
   TASKS=(sto.tasks||[]).map(t=>{const prog={},rep={};for(const w of t.who){const L=loc(w);const h=ht[L.co+(t.map||{})[w]];prog[w]={};if(h){h.items.forEach((it,i)=>{if(it.doneAt)prog[w][i]=new Date(it.doneAt)});if(!h.items.length&&h.doneAt&&h.outcome!=='wont')prog[w][0]=new Date(h.doneAt);rep[w]={o:h.outcome||'',notes:h.notes||[]}}}
     return{...t,items:t.items||[],due:t.due?pd(t.due):null,created:new Date(t.created),prog,rep}});

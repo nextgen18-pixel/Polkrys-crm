@@ -270,6 +270,8 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
   /* ======================= Uprawnienia ======================= */
   const isAdmin = (u) => !!u && (u.role === 'admin' || !!u.is_admin);
   // Prezes (i role na nim oparte): bez wglądu w notatki klientów i kalendarze innych osób – tylko wyniki i liczby
+  // konta „Prezes” (i role na nim oparte): Panel centralny nie widzi ich kalendarza ani aktywności
+  const bossIds = () => new Set(db.prepare('SELECT id, role, is_admin FROM users').all().filter((x) => isBoss(x)).map((x) => x.id));
   const isBoss = (u) => !!u && !isAdmin(u) && (u.role === 'boss' || (getSetting('custom_roles', []).find((r) => r.key === u.role)?.base === 'boss'));
   /** Uprawnienia: ustawienia roli + indywidualne ustawienia użytkownika (mają pierwszeństwo) */
   function permsOf(u) {
@@ -1195,6 +1197,8 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
   function collectEvents(u, opts) {
     // administrator to zwykły użytkownik CRM w kalendarzu i na pulpicie – widzi tylko swoje sprawy (nie kalendarze wszystkich)
     if (isAdmin(u)) opts = { ...opts, mine: true, owner: '', bok: '' };
+    const hideBoss = u.is_hub ? bossIds() : new Set();
+    if (opts.owner && hideBoss.has(Number(opts.owner))) return [];
     const v = visibleWhere(u);
     const t = now();
     const cf = [];
@@ -1229,6 +1233,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
         : `(m.client_id IN (SELECT c.id FROM clients c WHERE ${cw}) OR m.owner_id=${Number(u.id)} OR ${invited(u.id)}${team && !opts.mine ? ' OR (m.client_id IS NULL AND COALESCE(m.is_event,0)=0)' : ''})`;
     db.prepare(`SELECT m.*, c.name AS client_name, c.city, (SELECT COUNT(*) FROM meeting_attendees x WHERE x.meeting_id=m.id AND x.status<>'declined') AS att_n FROM lists m LEFT JOIN clients c ON c.id=m.client_id
       WHERE m.kind='meeting' AND ${meetClient} AND ${between('m.meeting_at')}`).all(...cps)
+      .filter((m) => !hideBoss.has(m.owner_id) || !!db.prepare("SELECT 1 FROM meeting_attendees WHERE meeting_id=? AND user_id=? AND status<>'declined'").get(m.id, u.id))
       .forEach((m) => ret('meeting', { id: m.id, title: m.title, isEvent: !!m.is_event, at: m.meeting_at, end: m.meeting_at + (m.duration_min || 60) * 60e3, clientId: m.client_id, clientName: m.client_name || '', location: m.location || m.city || '', ownerId: m.owner_id, shared: m.att_n > 0, invited: m.owner_id !== u.id && !!db.prepare('SELECT 1 FROM meeting_attendees WHERE meeting_id=? AND user_id=?').get(m.id, u.id), ...(m.video_room ? { video: true, videoRoom: m.video_room } : {}), myStatus: m.owner_id === u.id ? null : (db.prepare('SELECT status FROM meeting_attendees WHERE meeting_id=? AND user_id=?').get(m.id, u.id)?.status || null) }));
     // spotkania minione bez notatki (zaległe)
     if (opts.includeOverdue) {
@@ -1464,7 +1469,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
 
   return {
     lateMigrate,
-    guardClient, canSeeClient, canEditClient, isAdmin, isBoss, visibleWhere, ensureCategory, roleOf, getConfig, typeLevel, feature,
+    guardClient, canSeeClient, canEditClient, isAdmin, isBoss, bossIds, visibleWhere, ensureCategory, roleOf, getConfig, typeLevel, feature,
     clientById, applyTaskFields, reminderTarget, rolesList, roleKeys, LEVEL_OF: LEVEL, noteLevel, visibleNoteKinds, requireSection, scopeAll, notifyMentions, getSetting, setSetting, LEVEL,
   };
 };

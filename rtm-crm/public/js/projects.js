@@ -27,7 +27,7 @@ function pjDraw(v = document.getElementById('view'), sec = sectionById(S.view)) 
   const p = S.proj.open ? pjFind(S.proj.open) : null;
   if (p) return pjDetail(v, p, sec);
   S.proj.open = null;
-  const can = canEditSection(sec.id);
+  const can = levelOf(sec.id) !== 'none'; // własne projekty może zakładać każdy z dostępem do sekcji (także „podgląd”)
   const card = (p) => {
     const pr = pjProgress(p); const c = pjCur(p); const late = p.end && p.end < pjToday() && pr < 100;
     const ppl = p.kind === 'hub' ? (p.mineIds || []) : pjPeopleOf(p);

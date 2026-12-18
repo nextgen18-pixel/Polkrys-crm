@@ -556,6 +556,8 @@ require('./board')({ app, db, auth, wrap, HttpError, now, notifyUser, getCore: (
 let projApi = null;
 let routesApi = null;
 hubApi = require('./hub')({ app, db, auth, wrap, HttpError, now, notifyUser, getCore: () => core, hubMw, getProj: () => projApi, getRoutes: () => routesApi, getLists: () => lists });
+// konektor Claude: logowanie osoby z tego CRM-u na stronie panelu (connector.js)
+require('./connector')({ app, db, sec, wrap, HttpError });
 projApi = require('./projects')({ app, db, auth, wrap, HttpError, now, notifyUser, getUpload: () => upload.array('files', 10), UPLOAD_DIR, MAX_UPLOAD_MB });
 require('./integrations')({ app, db, auth, wrap, HttpError, now, notifyUser, getCore: () => core });
 routesApi = require('./routes')({ app, db, auth, wrap, HttpError, now, getCore: () => core });

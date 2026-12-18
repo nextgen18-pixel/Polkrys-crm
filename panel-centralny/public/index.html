@@ -52,6 +52,7 @@ button{cursor:pointer}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:3px;background:var(--bg2)}
 .seg button{border:0;background:none;padding:7px 14px;border-radius:7px;font-weight:500;color:var(--mut);min-height:36px}
 .seg button.on{background:var(--bg);color:var(--ink);box-shadow:0 1px 2px #0002}
+#vForm [hidden]{display:none!important}#vForm .seg{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:3px}#vForm .seg button{display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;padding:7px 8px;font-size:13px}#vForm .seg button.on{color:var(--accT);background:var(--acc)}
 .seg button[data-co=pk].on{color:var(--pkd)}.seg button[data-co=rtm].on{color:var(--rtmd)}
 .search{flex:1;max-width:360px;border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:var(--bg);min-height:40px}
 .sync{margin-left:auto;color:var(--mut);font-size:12px;display:flex;gap:12px;align-items:center}
@@ -614,7 +615,7 @@ function applyData(J){
   STATUSES=[...st0];
   const sto=J.store||{};
   PRIV=revive(sto.priv);MYCL=revive(sto.mycl);PROJ=revive(sto.proj);GOALS=revive(sto.goals);CHATG=sto.chatg||[];PREFS=sto.prefs&&typeof sto.prefs==='object'&&!Array.isArray(sto.prefs)?sto.prefs:{};
-  MY=(sto.my||[]).map(v=>({...v,d:pd(v.day),t:pt(v.time)}));
+  MY=(sto.my||[]).map(v=>({kind:(v.tag||[]).length?'meet':'event',...v,d:pd(v.day),t:v.allDay?null:pt(v.time)}));
   const ht={};for(const co of ['pk','rtm'])if(S[co])S[co].tasks.forEach(t=>ht[co+t.id]=t);
   TASKS=(sto.tasks||[]).map(t=>{const prog={},rep={};for(const w of t.who){const L=loc(w);const h=ht[L.co+(t.map||{})[w]];prog[w]={};if(h){h.items.forEach((it,i)=>{if(it.doneAt)prog[w][i]=new Date(it.doneAt)});if(!h.items.length&&h.doneAt&&h.outcome!=='wont')prog[w][0]=new Date(h.doneAt);rep[w]={o:h.outcome||'',notes:h.notes||[]}}}
     return{...t,items:t.items||[],due:t.due?pd(t.due):null,created:new Date(t.created),prog,rep}});
@@ -686,16 +687,16 @@ const teamLanes=cos=>{
   const dayList=()=>REPS.filter(r=>cos.includes(r.co)&&(!st.calRep||st.calRep==='all'||r.id===+st.calRep)).map(r=>{const ev=eventsFor(r,T0);const aw=awayOn(r,T0);return `<div class="card${aw?' hatch':''}" style="margin-bottom:10px"><div class="sec"><span style="display:flex;gap:10px;align-items:center">${av(r)}<b>${esc(r.name)}</b>${tag(r.co)}${awBadge(r)}</span><small class="mut">${aw?'niedostępny':ev.length+' pozycji'}</small></div>${aw?`<p class="mut">${awLbl(aw)}${aw.note?' · '+esc(aw.note):''}. Kalendarz zablokowany, nie da się umówić spotkania.</p>`:''}${aw?'':ev.map(e=>`<div class="ag" data-ev="${esc(e.id)}"><time>${hm(e.t)}</time><div><b>${TL[e.type]}</b> · ${esc(e.client)}${e.late?' <span class="st new">zaległe</span>':''}</div></div>`).join('')||'<p class="mut">Brak wpisów.</p>'}</div>`}).join('');
   return `${st.calMode==='week'?cos.map(co=>`<div class="calw"><div class="cal">${hdr}${block(co)}</div></div>`).join(''):dayList()}`};
 const isoWk=d=>{const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const n=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-n);const y=new Date(Date.UTC(t.getUTCFullYear(),0,1));return Math.ceil(((t-y)/864e5+1)/7)};
-const MYK=[['visit','moje wizyty'],['pk','z handlowcami Polkrys'],['rtm','z handlowcami RTM'],['cnt','prośby i propozycje'],['task','terminy zadań'],['cl','kontakty z moimi klientami']];
+const MYK=[['visit','moje wydarzenia'],['pk','z handlowcami Polkrys'],['rtm','z handlowcami RTM'],['cnt','prośby i propozycje'],['task','terminy zadań'],['cl','kontakty z moimi klientami']];
 const myItems=d=>{const o=[];
- for(const m of MY)if(same(m.d,d))o.push({t:m.t,k:m.tag.length&&m.tag.every(i=>repById(i).co===repById(m.tag[0]).co)&&false?repById(m.tag[0]).co:'visit',a:m.video?`data-vvis="${m.id}"`:`data-ev="M${m.id}"`,l:(m.video?'📹 ':'')+m.title,s:m.client+(m.tag.length?' · '+m.tag.map(i=>repById(i).name.split(' ')[0]).join(', '):'')});
+ for(const m of MY)if(same(m.d,d))o.push({t:m.t,k:m.tag.length&&m.tag.every(i=>repById(i).co===repById(m.tag[0]).co)&&false?repById(m.tag[0]).co:'visit',a:m.video?`data-vvis="${m.id}"`:`data-ev="M${m.id}"`,l:(m.video?'📹 ':({meet:'🤝 ',visit:'🤝 ',event:'📅 ',priv:'📅 ',rem:'⏰ ',task:m.done?'✅ ':'✓ '}[m.kind]||''))+m.title,s:m.client+(m.tag.length?' · '+m.tag.map(i=>repById(i).name.split(' ')[0]).join(', '):'')});
  for(const q of REQ){const r=repById(q.rep);
   if(q.status==='accepted'&&same(q.fin.d,d))o.push({t:q.fin.t,k:r.co,a:`data-ev="R${q.id}"`,l:`${r.name.split(' ')[0]}: ${rqTitle(q)}`,s:q.client||KIND[q.kind]});
   else if(q.status==='pending'&&q.mode==='day'&&same(q.d1,d))o.push({t:q.t??600,k:'cnt',pend:1,a:`data-ev="R${q.id}"`,l:`czeka: ${r.name.split(' ')[0]}`,s:rqTitle(q)});
   else if(q.status==='pending'&&q.mode==='range'&&d>=q.d1&&d<=q.d2&&d.getDay()%6)o.push({t:null,k:'cnt',pend:1,a:`data-ev="R${q.id}"`,l:`? ${r.name.split(' ')[0]} wybiera dzień`,s:rqTitle(q)});
   else if(q.status==='counter'&&same(q.fin.d,d))o.push({t:q.fin.t,k:'cnt',pend:1,a:`data-ev="R${q.id}"`,l:`propozycja: ${r.name.split(' ')[0]}`,s:rqTitle(q)});}
  for(const t of TASKS)if(t.due&&same(t.due,d)&&!tDone(t))o.push({t:null,k:'task',a:`data-task="${t.id}"`,l:`termin: ${t.title}`,s:t.who.map(i=>repById(i).name.split(' ')[0]).join(', ')});
- if(typeof MYCRM!=='undefined')for(const e of MYCRM)if(same(e.at,d))if(!(e.video&&e.mine))o.push({t:e.type==='meeting'?e.at.getHours()*60+e.at.getMinutes():null,k:e.co,pend:e.pending&&e.video?1:0,a:e.video?`data-crmvid="${e.co}|${e.id}"`:'',l:`${e.video?'📹 ':''}${e.type==='meeting'?(e.pending?'zaproszenie: ':e.video?'wideorozmowa: ':'spotkanie: '):e.type==='task'?'zadanie: ':'przypomnienie: '}${e.title}`,s:[e.client,e.owner?'od: '+e.owner:'',CO[e.co]+' CRM'].filter(Boolean).join(' · ')});
+ if(typeof MYCRM!=='undefined')for(const e of MYCRM)if(same(e.at,d))if(!(e.video&&e.mine)&&!(e.type==='meeting'&&MY.some(m=>m.meetings&&String(m.meetings[e.co])===String(e.id))))o.push({t:e.type==='meeting'?e.at.getHours()*60+e.at.getMinutes():null,k:e.co,pend:e.pending&&e.video?1:0,a:e.video?`data-crmvid="${e.co}|${e.id}"`:'',l:`${e.video?'📹 ':''}${e.type==='meeting'?(e.pending?'zaproszenie: ':e.video?'wideorozmowa: ':'spotkanie: '):e.type==='task'?'zadanie: ':'przypomnienie: '}${e.title}`,s:[e.client,e.owner?'od: '+e.owner:'',CO[e.co]+' CRM'].filter(Boolean).join(' · ')});
  for(const c of MYCL)if(c.next&&same(c.next,d))o.push({t:null,k:'cl',a:`data-mycl="${c.id}"`,l:`kontakt: ${c.name}`,s:c.person||c.city});
  return o.filter(x=>!(st.myOffK||new Set()).has(x.k)).sort((x,y)=>(x.t??2000)-(y.t??2000))};
 const TK=[['meeting','spotkania'],['task','zadania'],['reminder','przypomnienia'],['route','trasy'],['boss','z Tobą']];
@@ -716,7 +717,7 @@ V.kalendarz=()=>{
  const ranges=REQ.filter(q=>q.status==='pending'&&q.mode==='range');
  const tools=`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><div class="seg" id="myMode"><button data-mymode="month" class="${mode==='month'?'on':''}">Miesiąc</button><button data-mymode="week" class="${mode==='week'?'on':''}">Tydzień</button>${me?'':`<button data-mymode="day" class="${mode==='day'?'on':''}">Dziś</button>`}</div>
   ${me?'':`<select class="btn" id="calRep"><option value="all">Wszyscy handlowcy</option>${REPS.filter(r=>calCos().includes(r.co)).map(r=>`<option value="${r.id}"${+st.calRep===r.id?' selected':''}>${esc(r.name)}</option>`).join('')}</select>`}
-  <button class="btn" data-mynav="-1" aria-label="Wstecz">‹</button><button class="btn" data-mynav="0">Dziś</button><button class="btn" data-mynav="1" aria-label="Dalej">›</button><b class="calT">%%CALT%%</b>${me?'<button class="btn" data-addvisit="">Dodaj wizytę</button>':''}${VIDON?'<button class="btn vcall" data-addvideo="">📹 Zaplanuj wideorozmowę</button>':''}<button class="btn pri" data-req="${!me&&st.calRep&&st.calRep!=='all'?st.calRep:''}|">Poproś o termin</button></div>`;
+  <button class="btn" data-mynav="-1" aria-label="Wstecz">‹</button><button class="btn" data-mynav="0">Dziś</button><button class="btn" data-mynav="1" aria-label="Dalej">›</button><b class="calT">%%CALT%%</b>${me?'<button class="btn" data-addvisit="">Dodaj wydarzenie</button>':''}${VIDON?'<button class="btn vcall" data-addvideo="">📹 Zaplanuj wideorozmowę</button>':''}<button class="btn pri" data-req="${!me&&st.calRep&&st.calRep!=='all'?st.calRep:''}|">Poproś o termin</button></div>`;
  const reqs=[...REQ].sort((a,b)=>b.sent-a.sent).map(q=>{const r=repById(q.rep);const [sl,sc]=RQS[q.status];return `<div class="rq"><div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>${esc(r.name)}</b>${tag(r.co)}<span class="st ${sc}">${sl}</span></div>
    <div style="margin-top:3px">${esc(rqTitle(q))} · <b>${when(q)}</b>${q.status==='accepted'?` → ustalono ${fd(q.fin.d)}, ${hm(q.fin.t)}`:''}${q.status==='counter'?` → proponuje <b>${fd(q.fin.d)}, ${hm(q.fin.t)}</b>`:''}</div>
    ${q.msg?`<small class="mut">„${esc(q.msg)}”</small>`:q.note?`<small class="mut">${esc(q.note)}</small>`:''}</div>
@@ -732,12 +733,12 @@ V.kalendarz=()=>{
  else if(!me){const mon=monday(st.calOff);const fri=new Date(mon);fri.setDate(fri.getDate()+4);title=mode==='day'?'Dziś, '+fdl(T0):`Tydzień ${isoWk(mon)} · ${dm(mon)}–${dm(fri)}`;calT=mode==='day'?fdl(T0):monLbl(mon,fri);grid=teamLanes(calCos())}
  else{const mon=monday(st.myOff||0);const days=range(0,6).map(i=>{const d=new Date(mon);d.setDate(d.getDate()+i);return d});
   title=`Tydzień ${isoWk(mon)} · ${dm(days[0])}–${dm(days[6])}`;calT=monLbl(days[0],days[6]);
-  grid=`<div class="myw"><div class="myc" style="grid-template-columns:repeat(7,minmax(140px,1fr));min-width:1000px">${days.map(d=>`<div class="myd" data-myday="${iso(d)}" style="cursor:pointer"><div class="mh${same(d,T0)?' today':''}"><span>${fd(d)}</span><button data-addvisit="${iso(d)}" title="Dodaj wizytę" aria-label="Dodaj wizytę ${fd(d)}">+</button></div>${calItems(d).map(x=>mChip(x).replace('class="mc','style="white-space:normal;padding:5px 7px;font-size:12px" class="mc')).join('')}</div>`).join('')}</div></div>`}
+  grid=`<div class="myw"><div class="myc" style="grid-template-columns:repeat(7,minmax(140px,1fr));min-width:1000px">${days.map(d=>`<div class="myd" data-myday="${iso(d)}" style="cursor:pointer"><div class="mh${same(d,T0)?' today':''}"><span>${fd(d)}</span><button data-addvisit="${iso(d)}" title="Dodaj wydarzenie" aria-label="Dodaj wydarzenie ${fd(d)}">+</button></div>${calItems(d).map(x=>mChip(x).replace('class="mc','style="white-space:normal;padding:5px 7px;font-size:12px" class="mc')).join('')}</div>`).join('')}</div></div>`}
  const ag=[];const aFrom=st.myAg==='month'&&mode==='month'?new Date(M):T0;const aTo=st.myAg==='month'&&mode==='month'?new Date(M.getFullYear(),M.getMonth()+1,0):day(45);
  let agN=0;for(let d=new Date(aFrom);d<=aTo&&agN<80;d.setDate(d.getDate()+1)){const it=calItems(new Date(d));if(it.length){ag.push([new Date(d),it]);agN+=it.length}}
  const tabs=`<div class="ctabs">${[['me','Mój kalendarz','var(--acc)'],['pk','Polkrys','var(--pk)'],['rtm','RTM','var(--rtm)'],['all','Obie firmy','linear-gradient(90deg,var(--pk) 50%,var(--rtm) 50%)']].map(([k,l,c])=>`<button data-caltab="${k}" class="${st.calTab===k?'on':''}"><i style="background:${c}"></i>${l}</button>`).join('')}</div>`;
  const wide=!me&&mode!=='month';
- return `<div class="head" style="margin-bottom:10px"><div><h1>Kalendarz</h1><p>${title.charAt(0).toUpperCase()+title.slice(1)} · dziś tydzień ${isoWk(T0)}. ${me?'Kliknij dzień, żeby zobaczyć wszystko i dodać wizytę.':'Kliknij wpis, żeby zobaczyć szczegóły i notatkę, albo dzień, żeby poprosić handlowca o termin.'}</p></div></div>
+ return `<div class="head" style="margin-bottom:10px"><div><h1>Kalendarz</h1><p>${title.charAt(0).toUpperCase()+title.slice(1)} · dziś tydzień ${isoWk(T0)}. ${me?'Kliknij dzień, żeby zobaczyć wszystko i dodać spotkanie, wpis, przypomnienie albo zadanie.':'Kliknij wpis, żeby zobaczyć szczegóły i notatkę, albo dzień, żeby poprosić handlowca o termin.'}</p></div></div>
  ${tabs}<div style="margin-bottom:14px">${tools.replace('%%CALT%%',esc(calT.charAt(0).toUpperCase()+calT.slice(1)))}</div>
  ${me&&ranges.length?`<div class="strip"><span class="mut" style="font-size:12px">Czekają na wybór dnia:</span>${ranges.map(q=>`<button class="chip" data-ev="R${q.id}">${esc(repById(q.rep).name)} · ${KIND[q.kind].toLowerCase()} · ${when(q)}</button>`).join('')}</div>`:''}
  ${wide?grid:`<div class="mcal"><div>${grid}</div>
@@ -746,7 +747,7 @@ V.kalendarz=()=>{
  ${me?`<div class="sec" style="margin-top:22px"><h2>Prośby o termin</h2><small class="mut">${REQ.filter(q=>q.status==='pending').length} czeka na odpowiedź</small></div><div class="rqs">${reqs}</div>`:''}`};
 function drMyDay(dIso){const d=pd(dIso);const it=calItems(d);const offR=st.calTab==='me'?[]:REPS.filter(r=>calCos().includes(r.co)&&awayOn(r,d));
  openDr(`<h2 style="margin-top:6px">${fdl(d)}</h2><p class="mut">Tydzień ${isoWk(d)}</p><div style="margin:12px 0">${it.map(x=>`<div class="agi k-${x.k}" ${x.a}><div class="w">${x.t!=null&&x.t>=0?hm(x.t):'cały dzień'}</div><div><b>${esc(x.l)}</b><br><small class="mut">${esc(x.s)}</small></div></div>`).join('')||'<p class="mut">Nic zaplanowanego.</p>'}</div>
- <div style="display:flex;gap:8px;flex-wrap:wrap">${st.calTab==='me'?`<button class="btn pri" data-addvisit="${dIso}">Dodaj wizytę</button>`:''}${VIDON&&d>=T0?`<button class="btn vcall" data-addvideo="${dIso}">📹 Wideorozmowa</button>`:''}${d>=T0?`<button class="btn${st.calTab==='me'?'':' pri'}" data-req="${st.calTab!=='me'&&st.calRep&&st.calRep!=='all'?st.calRep:''}|${dIso}">Poproś handlowca o ten dzień</button>`:''}</div>`)}
+ <div style="display:flex;gap:8px;flex-wrap:wrap">${st.calTab==='me'?`<button class="btn pri" data-addvisit="${dIso}">Dodaj wydarzenie</button>`:''}${VIDON&&d>=T0?`<button class="btn vcall" data-addvideo="${dIso}">📹 Wideorozmowa</button>`:''}${d>=T0?`<button class="btn${st.calTab==='me'?'':' pri'}" data-req="${st.calTab!=='me'&&st.calRep&&st.calRep!=='all'?st.calRep:''}|${dIso}">Poproś handlowca o ten dzień</button>`:''}</div>`)}
 V.handlowcy=()=>{const lim=typeof LIM!=='undefined'&&LIM;
   const mtg=(r,a,b)=>range(a,b).reduce((x,i)=>x+eventsFor(r,day(i)).filter(e=>e.type==='meeting'||e.type==='boss').length,0);
   const rowsL=reps().map(r=>`<tr class="click" data-rep="${r.id}"><td><span style="display:flex;gap:10px;align-items:center">${av(r,28)}${esc(r.name)}</span></td><td>${tag(r.co)}</td><td class="r">${mtg(r,0,0)}</td><td class="r">${mtg(r,1,7)}</td><td>${awayOn(r,T0)?awBadge(r):(r.on?'<span style="color:#1fa463">● online</span>':'<span class="mut">–</span>')+(awBadge(r)?'<br>'+awBadge(r):'')}</td></tr>`).join('');
@@ -1010,16 +1011,42 @@ function drReqForm(rid,dIso){rid=rid||REPS[0]?.id;if(!rid)return toast('Brak han
  <label>Klient<select id="rqCl">${clOpts(rid)}</select></label><label id="rqClMl" class="hid">Nazwa klienta<input id="rqClM" placeholder="np. Hurtownia Pak-Mar, Kutno"></label>
  <label>Co chcesz zrobić w tym terminie<textarea id="rqNote" rows="3" placeholder="np. wspólna wizyta przed negocjacją umowy"></textarea></label>
  <button class="btn pri">Wyślij prośbę do handlowca</button></form>`)}
-function drVisit(dIso){openDr(`<h2 style="margin-top:6px">Nowa wizyta</h2><form class="form" id="vForm"><label>Tytuł<input id="vTitle" required value="Wizyta u klienta"></label>
- <div class="two"><label>Dzień<input type="date" id="vD" value="${dIso||iso(T0)}" required></label><label>Godzina<input type="time" id="vT" value="10:00"></label></div>
- <label>Klient lub miejsce<input id="vCl" list="allCl" placeholder="wybierz albo wpisz"><datalist id="allCl">${[...MYCL.map(c=>c.name+(c.city?', '+c.city:'')),...CLIENTS.pk.map(c=>c.full),...CLIENTS.rtm.map(c=>c.full)].map(c=>`<option value="${esc(c)}">`).join('')}</datalist></label>
- <label>Oznacz handlowców<div class="checks">${['pk','rtm'].map(co=>`<b style="font-size:11px;color:var(--mut)">${CO[co]}</b>${REPS.filter(r=>r.co===co).map(r=>`<label><input type="checkbox" name="vTag" value="${r.id}"> ${esc(r.name)}</label>`).join('')}`).join('')}</div></label>
- <label>Notatka<textarea id="vNote" rows="3"></textarea></label><button class="btn pri">Zapisz w moim kalendarzu</button></form>`)}
+const VK=[['meet','🤝 Spotkanie'],['event','📅 Wpis'],['rem','⏰ Przypomnienie'],['task','✓ Zadanie']];
+const MEET_REM=[['','bez przypomnienia'],[10,'10 min przed'],[15,'15 min przed'],[30,'30 min przed'],[60,'1 godz. przed'],[120,'2 godz. przed'],[1440,'1 dzień przed']];
+const TASK_REM=[['','bez przypomnienia'],[0,'w momencie terminu'],[60,'1 godz. przed'],[120,'2 godz. przed'],[1440,'1 dzień przed'],[2880,'2 dni przed'],[10080,'1 tydzień przed']];
+const VDUR=[[15,'15 min'],[30,'30 min'],[45,'45 min'],[60,'1 godz.'],[90,'1,5 godz.'],[120,'2 godz.'],[180,'3 godz.'],[240,'4 godz.'],[480,'cały dzień (8 godz.)']];
+const vkOf=m=>({priv:'event',other:'event',visit:'meet'}[m.kind]||m.kind||'meet');
+const remOpts=(L,cur)=>L.map(([v,l])=>`<option value="${v}"${String(cur??'')===String(v)?' selected':''}>${l}</option>`).join('');
+function vkSet(k){const f=document.getElementById('vForm');if(!f)return;f.querySelector('#vKind').value=k;
+ f.querySelectorAll('[data-vk]').forEach(b=>b.classList.toggle('on',b.dataset.vk===k));
+ f.querySelectorAll('[data-only]').forEach(x=>{x.hidden=!x.dataset.only.split(' ').includes(k)})}
+function drVisit(dIso,m,k0){const e=m||{};const ed=!!m;const k=ed?vkOf(e):(k0||'meet');
+ const all=[...MYCL.map(c=>c.name+(c.city?', '+c.city:'')),...CLIENTS.pk.map(c=>c.full),...CLIENTS.rtm.map(c=>c.full)];const inList=e.client&&all.includes(e.client);
+ const day0=e.day||dIso||iso(new Date(T0.getTime()+(dIso?0:864e5)));const tm0=e.time||'10:00';
+ openDr(`<h2 style="margin-top:6px">${ed?'Edytuj':'Dodaj'}${dIso&&!ed?' – '+pd(dIso).toLocaleDateString('pl-PL',{weekday:'long',day:'numeric',month:'long'}):''}</h2><form class="form" id="vForm" data-id="${ed?e.id:''}"><input type="hidden" id="vKind" value="${k}">
+ <div class="seg" style="display:flex;flex-wrap:wrap;width:100%;margin-bottom:12px">${VK.filter(([v])=>!ed||v===k).map(([v,l])=>`<button type="button" data-vk="${v}" class="${v===k?'on':''}" style="flex:1">${l}</button>`).join('')}${!ed&&VIDON?`<button type="button" data-addvideo="${dIso||''}" style="flex:1">📹 Wideo</button>`:''}</div>
+ <label data-only="meet rem task">Klient<select id="vCl"><option value="">— wybierz klienta z listy —</option>${all.map(c=>`<option value="${esc(c)}"${inList&&e.client===c?' selected':''}>${esc(c)}</option>`).join('')}</select></label>
+ <label data-only="meet">…albo wpisz klienta ręcznie <small class="mut">(spoza listy)</small><input id="vClT" maxlength="120" placeholder="np. Piekarnia Nowak, Kraków" value="${!inList?esc(e.client||''):''}"></label>
+ <p class="mut" data-only="event" style="font-size:12px;margin:0 0 8px">Dowolny wpis w kalendarzu (urlop, lekarz, szkolenie…). Widzisz go tylko Ty (i osoby zaproszone).</p>
+ <label data-only="event">Co wpisać do kalendarza *<input id="vETitle" maxlength="200" placeholder="np. Szkolenie BHP, Dentysta, Urlop" value="${k==='event'?esc(e.title||''):''}"></label>
+ <div class="two"><label>Kiedy<input type="date" id="vD" value="${day0}" required></label><label>Godzina<input type="time" id="vT" value="${tm0}"></label></div>
+ <div data-only="meet event"><div class="two"><label>Czas trwania<select id="vDur">${VDUR.map(([v,l])=>`<option value="${v}"${+(e.duration||60)===v?' selected':''}>${l}</option>`).join('')}</select></label>
+ <label>Powiadomienie push<select id="vRem">${remOpts(MEET_REM,ed?e.remind:30)}</select></label></div>
+ <label data-only="meet">Tytuł (opcjonalnie)<input id="vTitle" maxlength="200" placeholder="np. Prezentacja próbek" value="${k==='meet'?esc(e.title||''):''}"></label>
+ <label>Miejsce (opcjonalnie)<input id="vPlace" maxlength="300" placeholder="adres klienta, Teams…" value="${esc(e.place||'')}"></label>
+ ${ed?((e.tag||[]).length?`<p class="mut" style="font-size:12px">Zaproszeni: ${e.tag.map(i=>esc(repById(i).name)).join(', ')}. Zmiana terminu lub tytułu trafi też do ich kalendarzy w CRM-ie.</p>`:''):`<details style="margin:4px 0 10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px"><summary style="cursor:pointer"><b>👥 Zaproś osoby</b> <span class="mut">– dostaną zaproszenie i przypomnienie o spotkaniu</span></summary><div class="checks" style="margin-top:8px">${['pk','rtm'].map(co=>`<b style="font-size:11px;color:var(--mut)">${CO[co]}</b>${REPS.filter(r=>r.co===co).map(r=>`<label><input type="checkbox" name="vTag" value="${r.id}"> ${esc(r.name)}</label>`).join('')}`).join('')}</div></details>`}</div>
+ <div data-only="rem"><label>Czego dotyczy<input id="vRTitle" maxlength="300" placeholder="np. Zadzwonić w sprawie oferty" value="${k==='rem'?esc(e.title||''):''}"></label><p class="mut" style="font-size:12px;margin-top:0">Przypomnienie pokaże się o tej godzinie.</p></div>
+ <div data-only="task"><label>Zadanie *<input id="vTText" maxlength="500" placeholder="np. Przygotować cennik" value="${k==='task'?esc(e.title||''):''}"></label>
+ <label>Przypomnienie<select id="vTRem">${remOpts(TASK_REM,ed?e.remind:1440)}</select></label></div>
+ <label>Notatka (opcjonalnie)<textarea id="vNote" rows="2">${esc(e.note||'')}</textarea></label>
+ <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" data-close>Anuluj</button><button class="btn pri">${ed?'Zapisz zmiany':'Zapisz'}</button></div></form>`);vkSet(k)}
 function drReq(q){const r=repById(q.rep);const [sl,sc]=RQS[q.status];
  openDr(`<h2 style="margin-top:6px">${esc(rqTitle(q))}</h2><dl><dt>Handlowiec</dt><dd>${esc(r.name)} ${tag(r.co)}</dd><dt>Status</dt><dd><span class="st ${sc}">${sl}</span></dd><dt>Prosiłeś o</dt><dd>${when(q)}</dd>${q.fin?`<dt>${q.status==='counter'?'Proponuje':'Ustalono'}</dt><dd><b>${fdl(q.fin.d)}, ${hm(q.fin.t)}</b></dd>`:''}<dt>Klient</dt><dd>${esc(q.client||'–')}</dd><dt>Notatka</dt><dd>${esc(q.note||'–')}</dd>${q.msg?`<dt>Odpowiedź</dt><dd>„${esc(q.msg)}”</dd>`:''}</dl>
  <div style="display:flex;gap:8px;flex-wrap:wrap">${q.status==='counter'?`<button class="btn pri" data-takecnt="${q.id}">Przyjmij termin</button>`:''}<button class="btn" data-chat-to="${r.id}">Napisz na czacie</button><button class="btn" data-pmmail="${q.co}|request|${q.lid}|${loc(q.rep).id}|${esc(rqTitle(q))}">✉️ Napisz w tej sprawie</button><button class="btn" data-cancel="${q.id}" style="color:var(--bad)">Anuluj prośbę</button></div>`)}
-function drMy(m){openDr(`<h2 style="margin-top:6px">${esc(m.title)}</h2><dl><dt>Kiedy</dt><dd>${fdl(m.d)}, ${hm(m.t)}</dd><dt>Gdzie</dt><dd>${esc(m.client||'–')}</dd><dt>Handlowcy</dt><dd>${m.tag.map(i=>{const r=repById(i);return esc(r.name)+' '+tag(r.co)}).join('<br>')||'–'}</dd><dt>Notatka</dt><dd>${esc(m.note||'–')}</dd></dl>
- <p class="mut" style="font-size:12px">Oznaczeni handlowcy mają ten wpis w swoim kalendarzu w CRM-ie i potwierdzają go przyciskami „Będę / Nie będę”.</p><button class="btn" data-delvisit="${m.id}" style="color:var(--bad)">Usuń wizytę</button>`)}
+function drMy(m){const k=vkOf(m);const KL={meet:'🤝 Spotkanie',event:'📅 Wpis',rem:'⏰ Przypomnienie',task:'✓ Zadanie'};const du=m.duration||60;
+ openDr(`<h2 style="margin-top:6px">${k==='task'&&m.done?'<s>'+esc(m.title)+'</s>':esc(m.title)}</h2><dl><dt>Rodzaj</dt><dd>${KL[k]}${k==='task'?(m.done?' · zrobione ✅':' · do zrobienia'):''}</dd><dt>${k==='task'?'Termin':'Kiedy'}</dt><dd>${fdl(m.d)}${m.allDay?', cały dzień':`, ${hm(m.t)}${k==='meet'||k==='event'?` (${du>=60?(du/60).toString().replace('.',',')+' godz.':du+' min'})`:''}`}</dd>${m.client?`<dt>Klient</dt><dd>${esc(m.client)}</dd>`:''}${m.place?`<dt>Miejsce</dt><dd>${esc(m.place)}</dd>`:''}${m.tag.length?`<dt>Zaproszeni</dt><dd>${m.tag.map(i=>{const r=repById(i);return esc(r.name)+' '+tag(r.co)}).join('<br>')}</dd>`:''}${m.note?`<dt>Notatka</dt><dd>${esc(m.note)}</dd>`:''}</dl>
+ <label class="form" style="display:block;margin:10px 0">⏰ Przypomnienie<select data-myrem="${m.id}">${remOpts(k==='task'||k==='rem'?TASK_REM:MEET_REM.concat([[0,'w momencie terminu']]),m.remind)}</select></label>
+ <p class="mut" style="font-size:12px">${m.tag.length?'Zaproszeni mają ten wpis w swoim kalendarzu w CRM-ie i potwierdzają go przyciskami „Będę / Nie będę”.':'Widzisz to tylko Ty.'}</p><div style="display:flex;gap:8px;flex-wrap:wrap">${k==='task'?`<button class="btn pri" data-vdone="${m.id}">${m.done?'Przywróć do zrobienia':'✓ Zrobione'}</button>`:''}<button class="btn${k==='task'?'':' pri'}" data-editvisit="${m.id}">Edytuj</button><button class="btn" data-delvisit="${m.id}" style="color:var(--bad)">Usuń</button></div>`)}
 function drPrev(q){const r=repById(q.rep);
  openDr(`<h2 style="margin-top:6px">Tak to zobaczy ${esc(r.name.split(' ')[0])}</h2><p class="mut">Test: odpowiedz w imieniu handlowca.</p>
  <div class="push"><span class="ic ${r.co}">${lg(r.co,1)}</span><div><b>${CO[r.co]} CRM</b> · teraz<br>Jan Kierownik prosi o termin: ${esc(KIND[q.kind].toLowerCase())}, ${when(q)}</div></div>
@@ -1124,7 +1151,7 @@ function drNote(n,pv){const aud=n?.ack?ackAud(n):[];const rd=aud.filter(r=>n.ack
  if(n&&!pv)$('#nTag').value=n.tag;$('#noteForm').dataset.id=n?n.id:'';$('#noteForm').dataset.pv=pv?1:'';}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-cnote],[data-ackrem],[data-ackdemo],[data-away],[data-tbtab],[data-tomain],[data-caltab],[data-tk],[data-mymode],[data-mynav],[data-myk],[data-myag],[data-myday],[data-mycl],[data-mycl-new],[data-mycl-edit],[data-mycl-del],[data-proj],[data-newproj],[data-addstage],[data-editstage],[data-editproj],[data-stdel],[data-ptick],[data-pgoal],[data-pdel],[data-tprev],[data-tick],[data-additem],[data-rmitem],[data-bell],[data-route],[data-goal],[data-newgoal],[data-gdel],[data-cl],[data-clf],[data-cli],[data-tf],[data-task],[data-newtask],[data-qk],[data-tdone],[data-remind],[data-tdel],[data-req],[data-addvisit],[data-myoff],[data-prev],[data-takecnt],[data-cancel],[data-delvisit],[data-rp],[data-thm],[data-crm-go],[data-co],[data-go],[data-ev],[data-rep],[data-cal],[data-m],[data-feed],[data-p],[data-t],[data-note],[data-chat],[data-chat-to],[data-crm],[data-close],[data-done],[data-del],[data-x],[data-rk],[data-go-cal],#addNote,#ov');
+  const t=e.target.closest('[data-cnote],[data-ackrem],[data-ackdemo],[data-away],[data-tbtab],[data-tomain],[data-caltab],[data-tk],[data-mymode],[data-mynav],[data-myk],[data-myag],[data-myday],[data-mycl],[data-mycl-new],[data-mycl-edit],[data-mycl-del],[data-proj],[data-newproj],[data-addstage],[data-editstage],[data-editproj],[data-stdel],[data-ptick],[data-pgoal],[data-pdel],[data-tprev],[data-tick],[data-additem],[data-rmitem],[data-bell],[data-route],[data-goal],[data-newgoal],[data-gdel],[data-cl],[data-clf],[data-cli],[data-tf],[data-task],[data-newtask],[data-qk],[data-tdone],[data-remind],[data-tdel],[data-req],[data-addvisit],[data-myoff],[data-prev],[data-takecnt],[data-cancel],[data-delvisit],[data-editvisit],[data-vdone],[data-rp],[data-thm],[data-crm-go],[data-co],[data-go],[data-ev],[data-rep],[data-cal],[data-m],[data-feed],[data-p],[data-t],[data-note],[data-chat],[data-chat-to],[data-crm],[data-close],[data-done],[data-del],[data-x],[data-rk],[data-go-cal],#addNote,#ov');
   if(!t)return;const d=t.dataset;
   if(t.id==='ov'||'close' in d)return closeDr();
   if(d.co&&t.closest('#coSeg')){st.co=d.co;document.querySelectorAll('#coSeg button').forEach(b=>b.classList.toggle('on',b===t));if(st.co!=='all')st.rkTab=st.co;if(st.calTab!=='me')st.calTab=st.co;return render()}
@@ -1176,11 +1203,12 @@ document.addEventListener('click',e=>{
   if(d.tdel){TASKS=TASKS.filter(x=>x.id!==+d.tdel);closeDr();render();return toast('Zadanie usunięte z list handlowców')}
   if(d.req!==undefined){const [a,b]=d.req.split('|');return drReqForm(+a||1,b)}
   if(d.addvisit!==undefined)return drVisit(d.addvisit);
+  if(d.editvisit){const m=MY.find(x=>x.id===+d.editvisit);if(m)return drVisit(null,m)}
   if(d.myoff){st.myOff=d.myoff==='0'?0:(st.myOff||0)+ +d.myoff;return render()}
   if(d.prev)return drPrev(REQ.find(q=>q.id===+d.prev));
   if(d.takecnt){const q=REQ.find(x=>x.id===+d.takecnt);q.status='accepted';closeDr();render();return toast(`Termin ustalony: ${fd(q.fin.d)}, ${hm(q.fin.t)}. ${repById(q.rep).name.split(' ')[0]} dostaje potwierdzenie.`)}
   if(d.cancel){REQ=REQ.filter(x=>x.id!==+d.cancel);closeDr();render();return toast('Prośba anulowana, handlowiec dostaje informację')}
-  if(d.delvisit){MY=MY.filter(x=>x.id!==+d.delvisit);closeDr();render();return toast('Wizyta usunięta')}
+  if(d.delvisit){MY=MY.filter(x=>x.id!==+d.delvisit);closeDr();render();return toast('Wydarzenie usunięte')}
   if(d.rp){const f=$('#rpForm');const q=REQ.find(x=>x.id===+f.dataset.id);q.status=d.rp;if(d.rp==='counter'){q.fin={d:pd($('#rpD').value),t:pt($('#rpT').value)};q.msg=$('#rpMsg').value.trim()||'Ten termin mi nie pasuje, proponuję inny.'}else q.msg=$('#rpMsg').value.trim();closeDr();render();return toast(d.rp==='counter'?'Handlowiec zaproponował inny termin. Masz go w Mój kalendarz.':'Handlowiec odrzucił prośbę.')}
   if(d.ev&&/^[RM]\d/.test(d.ev)){const id=+d.ev.slice(1);return d.ev[0]==='R'?drReq(REQ.find(q=>q.id===id)):drMy(MY.find(m=>m.id===id))}
   if(d.ev){const ev=findEv(d.ev);if(ev)drEvent(ev);return}
@@ -1270,7 +1298,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='tNew'
 addEventListener('hashchange',()=>{closeDr();if(location.hash!=='#projekty')st.proj=0;render();scrollTo(0,0)});
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',render);
 new MutationObserver(()=>render()).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
-const MOCKSEL='[data-cnote],[data-ackrem],[data-ackdemo],[data-away],[data-tbtab],[data-tomain],[data-caltab],[data-tk],[data-mymode],[data-mynav],[data-myk],[data-myag],[data-myday],[data-mycl],[data-mycl-new],[data-mycl-edit],[data-mycl-del],[data-proj],[data-newproj],[data-addstage],[data-editstage],[data-editproj],[data-stdel],[data-ptick],[data-pgoal],[data-pdel],[data-tprev],[data-tick],[data-additem],[data-rmitem],[data-bell],[data-route],[data-goal],[data-newgoal],[data-gdel],[data-cl],[data-clf],[data-cli],[data-tf],[data-task],[data-newtask],[data-qk],[data-tdone],[data-remind],[data-tdel],[data-req],[data-addvisit],[data-myoff],[data-prev],[data-takecnt],[data-cancel],[data-delvisit],[data-rp],[data-thm],[data-crm-go],[data-co],[data-go],[data-ev],[data-rep],[data-cal],[data-m],[data-feed],[data-p],[data-t],[data-note],[data-chat],[data-chat-to],[data-crm],[data-close],[data-done],[data-del],[data-x],[data-rk],[data-go-cal],#addNote,#ov';
+const MOCKSEL='[data-cnote],[data-ackrem],[data-ackdemo],[data-away],[data-tbtab],[data-tomain],[data-caltab],[data-tk],[data-mymode],[data-mynav],[data-myk],[data-myag],[data-myday],[data-mycl],[data-mycl-new],[data-mycl-edit],[data-mycl-del],[data-proj],[data-newproj],[data-addstage],[data-editstage],[data-editproj],[data-stdel],[data-ptick],[data-pgoal],[data-pdel],[data-tprev],[data-tick],[data-additem],[data-rmitem],[data-bell],[data-route],[data-goal],[data-newgoal],[data-gdel],[data-cl],[data-clf],[data-cli],[data-tf],[data-task],[data-newtask],[data-qk],[data-tdone],[data-remind],[data-tdel],[data-req],[data-addvisit],[data-myoff],[data-prev],[data-takecnt],[data-cancel],[data-delvisit],[data-editvisit],[data-vdone],[data-rp],[data-thm],[data-crm-go],[data-co],[data-go],[data-ev],[data-rep],[data-cal],[data-m],[data-feed],[data-p],[data-t],[data-note],[data-chat],[data-chat-to],[data-crm],[data-close],[data-done],[data-del],[data-x],[data-rk],[data-go-cal],#addNote,#ov';
 /* ---------- panel: komunikacja z serwerem, zapis, logowanie ---------- */
 async function api(m,u,b){const o={method:m,headers:{},credentials:'same-origin'};if(b instanceof FormData)o.body=b;else if(b!==undefined){o.headers['Content-Type']='application/json';o.body=JSON.stringify(b)}
   const r=await fetch(u,o);let j={};try{j=await r.json()}catch(e){}
@@ -1439,7 +1467,7 @@ document.addEventListener('click',e=>{
     return busy(t,async()=>{await api('POST',`/api/crm/${L.co}/chat/${L.id}`,{body:`⏰ Przypominam o zadaniu „${x?.title||''}”${x?.due?' (termin '+dm(x.due)+')':''}. Odhacz punkty na Pulpicie, w karcie „Zadania od ${ME.name}”.`});toast(`Wysłano przypomnienie na czacie do: ${repById(r).name}`)})}
   if(d.takecnt){take();const q=REQ.find(x=>x.id===+d.takecnt);return busy(t,async()=>{await api('POST',`/api/crm/${q.co}/hub/requests/${q.lid}`,{action:'agree'});closeDr();await reload(true);toast(`Termin ustalony: ${fd(q.fin.d)}, ${hm(q.fin.t)}. ${repById(q.rep).name.split(' ')[0]} dostaje potwierdzenie.`)})}
   if(d.cancel){take();const q=REQ.find(x=>x.id===+d.cancel);if(!confirm('Anulować prośbę o termin?'))return;return busy(t,async()=>{await api('POST',`/api/crm/${q.co}/hub/requests/${q.lid}`,{action:'cancel'});closeDr();await reload(true);toast('Prośba anulowana, handlowiec dostaje informację')})}
-  if(d.delvisit){take();if(!confirm('Usunąć wizytę? Zniknie też z kalendarzy oznaczonych handlowców.'))return;return busy(t,async()=>{await api('DELETE','/api/visits/'+d.delvisit);closeDr();await reload(true);toast('Wizyta usunięta')})}
+  if(d.delvisit){take();if(!confirm('Usunąć wydarzenie? Jeśli zaprosiłeś handlowców, zniknie też z ich kalendarzy.'))return;return busy(t,async()=>{await api('DELETE','/api/visits/'+d.delvisit);closeDr();await reload(true);toast('Wydarzenie usunięte')})}
   if(d.x){take();if(d.x==='xlsx')return exportCsv();return window.print()}
   if(d.ackrem){take();return busy(t,async()=>{const j=await api('POST',`/api/board/${d.ackrem}/remind`,{});toast(j.sent?`Wysłano przypomnienie push do ${j.sent} ${j.sent===1?'osoby':'osób'}`:'Nikt nie ma włączonych powiadomień push albo wszyscy już potwierdzili')})}
   if(d.tomain){take();const n=PRIV.find(x=>x.id===+d.tomain);PRIV=PRIV.filter(x=>x!==n);save('priv');closeDr();drNote({...n,id:0,tag:'both',who:'Wszyscy',ack:null},0);$('#noteForm').dataset.id='';return toast('Wybierz, gdzie wywiesić, i kliknij „Przypnij”')}
@@ -1504,9 +1532,18 @@ document.addEventListener('submit',e=>{
     const sel=$('#rqCl');const manual=sel.value==='_';const client=manual?$('#rqClM').value.trim():sel.value?sel.selectedOptions[0].textContent:'';
     await api('POST',`/api/crm/${r.co}/hub/requests`,{userId:r.lid,kind:$('#rqKind').value,mode:range?'range':'day',d1,d2,time:range?null:$('#rqT').value,client,clientId:!manual&&sel.value?+sel.value:null,note:$('#rqNote').value.trim()});
     closeDr();await reload(true);return toast(`Wysłano do: ${r.name}. Dostaje powiadomienie push i kartę „Do akceptacji” na Pulpicie w ${CO[r.co]} CRM.`)}
-  if(id==='vForm'){const tags=[...document.querySelectorAll('input[name=vTag]:checked')].map(x=>+x.value);
-    await api('POST','/api/visits',{day:$('#vD').value,time:$('#vT').value,title:$('#vTitle').value.trim(),client:$('#vCl').value.trim(),tag:tags,note:$('#vNote').value.trim()});
-    closeDr();await reload(true);return toast(tags.length?`Zapisano. ${tags.length} ${tags.length===1?'handlowiec dostaje':'handlowców dostaje'} zaproszenie w swoim CRM-ie.`:'Zapisano w Twoim kalendarzu')}
+  if(id==='vForm'){const tags=[...document.querySelectorAll('input[name=vTag]:checked')].map(x=>+x.value);const k=$('#vKind').value;
+    const cl=$('#vCl').value||(k==='meet'?$('#vClT').value.trim():'');const tIn=$('#vTitle').value.trim();
+    let title='';let remind=null;let dur=+$('#vDur').value||60;
+    if(k==='meet'){title=tIn||('Spotkanie'+(cl?' – '+cl:''));remind=$('#vRem').value===''?null:+$('#vRem').value}
+    else if(k==='event'){title=$('#vETitle').value.trim();if(!title)return toast('Wpisz, co dodać do kalendarza');remind=$('#vRem').value===''?null:+$('#vRem').value}
+    else if(k==='rem'){title=$('#vRTitle').value.trim()||'Przypomnienie';remind=0;dur=15}
+    else {title=$('#vTText').value.trim();if(!title)return toast('Wpisz treść zadania');remind=$('#vTRem').value===''?null:+$('#vTRem').value;dur=15}
+    if(remind!=null)remAsk();
+    const vb={kind:k,title,client:cl,place:k==='meet'||k==='event'?$('#vPlace').value.trim():'',day:$('#vD').value,time:$('#vT').value||'10:00',duration:dur,remind,note:$('#vNote').value.trim(),allDay:false};
+    if(f.dataset.id){await api('PATCH','/api/visits/'+f.dataset.id,vb);closeDr();await reload(true);return toast('Zapisano zmiany')}
+    await api('POST','/api/visits',{...vb,tag:k==='meet'||k==='event'?tags:[]});
+    closeDr();await reload(true);return toast(tags.length&&(k==='meet'||k==='event')?`Zapisano. Zaproszenia wysłane: ${tags.length}.`:{meet:'Spotkanie zapisane 🤝',event:'Zapisano w kalendarzu 📅',rem:'Przypomnienie zapisane ⏰',task:'Zadanie zapisane ✓'}[k])}
   if(id==='rpForm'){closeDr();return toast('Handlowiec odpowiada w swoim CRM-ie, na Pulpicie w karcie „Do akceptacji”.')}
   if(id==='noteForm'&&f.dataset.pv){const nid=+f.dataset.id;const dv=$('#nDue').value;const o={title:$('#nTitle').value.trim(),body:$('#nBody').value.trim(),color:$('#nColor').value,style:$('#nStyle').value,due:dv?new Date(dv+'T12:00'):null};
     if(nid)Object.assign(PRIV.find(x=>x.id===nid),o);else PRIV.unshift({id:Math.max(900,...PRIV.map(x=>x.id))+1,done:0,...o});await save('priv');closeDr();render();return toast('Przyklejone na Twojej tablicy prywatnej')}
@@ -1815,6 +1852,19 @@ document.addEventListener('click',async e=>{
   if(d.vcancel){if(!confirm('Odwołać wideorozmowę? Zaproszeni dostaną powiadomienie.'))return;try{await api('DELETE','/api/visits/'+d.vcancel);closeDr();await reload(true);toast('Wideorozmowa odwołana')}catch(er){toast(er.message)}return}
   if(d.vrsvp){const [co,id,s2]=d.vrsvp.split('|');try{await api('POST',`/api/crm/${co}/lists/${id}/rsvp`,{status:s2});await reload(true);drCrmVid(co+'|'+id);toast(s2==='accepted'?'Zaakceptowano – rozmowa jest w Twoim kalendarzu':'Odrzucono zaproszenie')}catch(er){toast(er.message)}}
 },true);
+document.addEventListener('click',async e=>{const b=e.target.closest('#vForm [data-vk]');if(b){e.preventDefault();e.stopPropagation();vkSet(b.dataset.vk);return}
+  const dn=e.target.closest('[data-vdone]');if(dn){e.stopPropagation();const m=MY.find(x=>x.id===+dn.dataset.vdone);try{await api('PATCH','/api/visits/'+dn.dataset.vdone,{done:!m?.done});closeDr();await reload(true);toast(m?.done?'Przywrócono do zrobienia':'Zrobione ✓')}catch(er){toast(er.message)}}},true);
+/* Przypomnienia o moich wizytach w panelu: komunikat + powiadomienie systemowe (gdy panel jest otwarty, także w tle) */
+function remAsk(){try{if('Notification' in window&&Notification.permission==='default')Notification.requestPermission()}catch{}}
+function remCheck(){if(!D||typeof MY==='undefined')return;const now=Date.now();
+  for(const v of MY){if(v.remind==null||!v.day||v.done)continue;const vt=v.allDay?'08:00':(v.time||'10:00');const at=new Date(`${v.day}T${vt}:00`).getTime();const k=`rem-${v.id}-${v.day}-${v.time}-${v.remind}`;
+    if(now<at-v.remind*60e3||now>at+5*60e3||localStorage.getItem(k))continue;localStorage.setItem(k,'1');
+    const txt=`${v.title}${v.client?' · '+v.client:''} – ${v.day===iso(new Date())?'dziś':fdl(pd(v.day))}${v.allDay?' (cały dzień)':' o '+v.time}`;
+    toast('⏰ Przypomnienie: '+txt);
+    try{if('Notification' in window&&Notification.permission==='granted'){const n=new Notification('⏰ Przypomnienie',{body:txt,tag:k,icon:'/icons/icon-192.png'});n.onclick=()=>{window.focus();location.hash='kalendarz'}}}catch{}}}
+setInterval(remCheck,30e3);setTimeout(remCheck,5e3);
+document.addEventListener('change',async e=>{const s3=e.target.closest('[data-myrem]');if(!s3)return;const v=s3.value===''?null:+s3.value;if(v)remAsk();
+  try{await api('PATCH','/api/visits/'+s3.dataset.myrem,{remind:v});await reload(true);toast(v?'Przypomnienie ustawione ⏰':'Wyłączono przypomnienie')}catch(er){toast(er.message)}},true);
 document.addEventListener('change',async e=>{const s2=e.target.closest('[data-vrem]');if(!s2)return;const [co,id]=s2.dataset.vrem.split('|');
   try{await api('POST',`/api/crm/${co}/lists/${id}/my-remind`,{remindBefore:s2.value===''?null:+s2.value});toast('Przypomnienie ustawione ⏰')}catch(er){toast(er.message)}},true);
 document.addEventListener('input',e=>{if(e.target.id!=='vidQ')return;const q=e.target.value.trim().toLowerCase();document.querySelectorAll('#vidForm [data-vq]').forEach(l=>{l.style.display=!q||l.dataset.vq.includes(q)||l.querySelector('input').checked?'':'none'})});
