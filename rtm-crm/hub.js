@@ -618,7 +618,7 @@ module.exports = function hub({ app, db, auth, wrap, HttpError, now, notifyUser,
   const agentOk = (req, res, next) => (!req.hub ? res.status(403).json({ error: 'Tylko dla panelu centralnego' })
     : privacyOf(db) === 'full' || req.kris === 'full' || req.kris === 'panel' ? next()
       : res.status(403).json({ error: 'Ten CRM nie udostępnia asystentowi szczegółowych danych (Administracja → Użytkownicy → „Co widzi Panel centralny” = Wszystko)' }));
-  require('./hub-agent')({ app, db, wrap, HttpError, needHub: agentOk });
+  require('./hub-agent')({ app, db, wrap, HttpError, needHub: agentOk, hiddenFor: (u) => core().hiddenFor(u), bossIds: () => core().bossIds() });
 
   return { boardExtra, absentOn, checkFree, dayOf };
 };

@@ -424,7 +424,7 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
         done: s.stops.filter((x) => x.status === 'done').length, total: s.stops.length,
         current: cur ? { name: cur.canSee ? cur.name : 'u klienta', city: cur.city, since: cur.arrivedAt, clientId: cur.canSee ? cur.clientId : null, isNew: cur.isNew } : null,
         next: next ? { name: next.canSee ? next.name : 'klient', city: next.city, clientId: next.canSee ? next.clientId : null, isNew: next.isNew } : null,
-        stops: s.stops.map((x) => ({ name: x.canSee ? x.name : 'klient', city: x.city, status: x.status, lat: x.lat, lng: x.lng, isNew: x.isNew })),
+        stops: s.stops.map((x) => ({ name: x.canSee ? x.name : 'klient', city: x.city, status: x.status, lat: x.lat, lng: x.lng, isNew: x.isNew, clientId: x.canSee ? x.clientId : null, arrivedAt: x.arrivedAt || null, doneAt: x.doneAt || null, visitMin: x.visitMin || null, notes: x.canSee ? x.notes || 0 : 0, day: x.day || 1 })),
       };
     }));
   }));

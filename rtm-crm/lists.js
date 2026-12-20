@@ -187,7 +187,8 @@ module.exports = function lists({ app, db, auth, wrap, HttpError, now, requireRo
       const core = getCore();
       const v = core.visibleWhere(req.user);
       others = db.prepare(`SELECT l.*, u.name AS created_by_name FROM lists l LEFT JOIN users u ON u.id=l.created_by
-        WHERE l.kind='meeting' AND l.owner_id<>? AND (l.client_id IN (SELECT c.id FROM clients c WHERE ${v.sql}) OR l.id IN (SELECT meeting_id FROM meeting_attendees WHERE user_id=?))`).all(ownerId, ...v.params, req.user.id);
+        WHERE l.kind='meeting' AND l.owner_id<>? AND (l.client_id IN (SELECT c.id FROM clients c WHERE ${v.sql}) OR l.id IN (SELECT meeting_id FROM meeting_attendees WHERE user_id=?))`).all(ownerId, ...v.params, req.user.id)
+        .filter((l) => core.meetVisible(l, req.user, core.hiddenFor(req.user)));
     }
     return withItems([...own, ...others], req);
   }
@@ -196,7 +197,8 @@ module.exports = function lists({ app, db, auth, wrap, HttpError, now, requireRo
   function listAccess(req, l, needEdit) {
     const core = getCore();
     if (l.kind === 'todo') { if (l.owner_id === req.user.id) return; throw new HttpError(404, 'Nie znaleziono'); } // prywatne zadania
-    if (l.kind === 'meeting' && req.user.is_hub && l.owner_id !== req.user.id && core.bossIds().has(l.owner_id) && !attendeeRow(l.id, req.user.id)) throw new HttpError(404, 'Nie znaleziono listy');
+    // kalendarz kont kierowniczych (Prezes, konta panelu): tylko właściciel i zaproszeni – także administrator
+    if (l.kind === 'meeting' && !core.meetVisible(l, req.user, core.hiddenFor(req.user))) throw new HttpError(404, 'Nie znaleziono listy');
     if (l.owner_id === req.user.id || core.isAdmin(req.user)) return;
     // zaproszony na spotkanie: podgląd zawsze, edycja notatek / punktów – jeśli nie odrzucił
     if (l.kind === 'meeting') { const a = attendeeRow(l.id, req.user.id); if (a && (!needEdit || a.status !== 'declined')) return; }

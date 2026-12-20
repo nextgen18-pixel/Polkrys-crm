@@ -97,12 +97,27 @@ async function renderPubBoard(v, sec) {
 }
 function liveRoutesHtml(live) {
   if (!live.length) return '';
-  return `<div class="live-routes">${live.map((r) => `<div class="live-r glass">
+  return `<div class="live-routes">${live.map((r) => `<div class="live-wrap glass"><div class="live-r">
     <span class="live-dot"></span>${avatar(r.ownerId)}
     <div class="grow"><b>${esc(r.owner)}</b> jest w trasie <span class="m">od ${hm(r.startedAt)} · ${r.done}/${r.total} wizyt</span><br>
       ${r.current ? `📍 teraz u: <b>${r.current.clientId ? `<button class="link" data-open-client="${r.current.clientId}">${esc(r.current.name)}</button>` : esc(r.current.name)}</b>${r.current.city ? ` (${esc(r.current.city)})` : ''}${r.current.isNew ? ' <span class="pill new-cl">🆕 nowy klient</span>' : ''} <span class="m">od ${hm(r.current.since)}</span>`
         : r.next ? `➜ jedzie do: <b>${r.next.clientId ? `<button class="link" data-open-client="${r.next.clientId}">${esc(r.next.name)}</button>` : esc(r.next.name)}</b>${r.next.city ? ` (${esc(r.next.city)})` : ''}${r.next.isNew ? ' <span class="pill new-cl">🆕 nowy klient</span>' : ''}` : 'wraca'}
-    </div></div>`).join('')}</div>`;
+    </div></div>${liveStopsHtml(r)}</div>`).join('')}</div>`;
+}
+/* rozwijana lista przystanków trasy: odwiedzeni (z godzinami), teraz, do odwiedzenia */
+function liveStopsHtml(r) {
+  const st = r.stops || []; if (!st.length) return '';
+  const days = Math.max(...st.map((x) => x.day || 1));
+  const row = (x, i) => {
+    const nm = x.clientId ? `<button class="link" data-open-client="${x.clientId}">${esc(x.name)}</button>` : esc(x.name);
+    const ico = x.status === 'done' ? '<span class="ls-i ok">✓</span>' : x.status === 'here' ? '<span class="ls-i here">📍</span>' : x.status === 'skipped' ? '<span class="ls-i skip">–</span>' : `<span class="ls-i">${i + 1}</span>`;
+    const tm = x.status === 'done' ? `${x.arrivedAt ? hm(x.arrivedAt) : ''}${x.doneAt ? '–' + hm(x.doneAt) : ''}` : x.status === 'here' ? `od ${hm(x.arrivedAt)}` : x.status === 'skipped' ? 'pominięty' : 'do odwiedzenia';
+    return `<li class="ls-${x.status}">${ico}<span class="grow">${nm}${x.city ? ` <span class="m">· ${esc(x.city)}</span>` : ''}${x.isNew ? ' <span class="pill new-cl">🆕</span>' : ''}${x.notes ? ` <span class="m">· 📝 ${x.notes}</span>` : ''}</span><span class="m small">${tm}</span></li>`;
+  };
+  let lastDay = 0;
+  const items = st.map((x, i) => { const h = days > 1 && (x.day || 1) !== lastDay ? `<li class="ls-day">Dzień ${(lastDay = x.day || 1)}</li>` : ''; return h + row(x, i); }).join('');
+  const done = st.filter((x) => x.status === 'done').length;
+  return `<details class="live-more"><summary>Szczegóły trasy – odwiedzeni: ${done} z ${st.length}</summary><ol class="live-stops">${items}</ol></details>`;
 }
 function flashNoteScroll() {
   if (!S.flashNote) return;

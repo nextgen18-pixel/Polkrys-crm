@@ -272,6 +272,11 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
   // Prezes (i role na nim oparte): bez wglądu w notatki klientów i kalendarze innych osób – tylko wyniki i liczby
   // konta „Prezes” (i role na nim oparte): Panel centralny nie widzi ich kalendarza ani aktywności
   const bossIds = () => new Set(db.prepare('SELECT id, role, is_admin FROM users').all().filter((x) => isBoss(x)).map((x) => x.id));
+  // konta kierownicze = Prezes (i role na nim oparte) + konta Panelu centralnego: ich kalendarz widzi tylko właściciel i zaproszeni
+  const mgmtIds = () => { const s = bossIds(); db.prepare('SELECT id FROM users WHERE COALESCE(is_hub,0)=1').all().forEach((x) => s.add(x.id)); return s; };
+  const hiddenFor = (u) => { const s = mgmtIds(); if (u) s.delete(u.id); return s; };
+  const invitedTo = (mid, uid) => !!db.prepare("SELECT 1 FROM meeting_attendees WHERE meeting_id=? AND user_id=? AND status<>'declined'").get(mid, uid);
+  const meetVisible = (m, u, hide) => !hide.has(m.owner_id) || m.owner_id === u.id || invitedTo(m.id, u.id);
   const isBoss = (u) => !!u && !isAdmin(u) && (u.role === 'boss' || (getSetting('custom_roles', []).find((r) => r.key === u.role)?.base === 'boss'));
   /** Uprawnienia: ustawienia roli + indywidualne ustawienia użytkownika (mają pierwszeństwo) */
   function permsOf(u) {
@@ -776,7 +781,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
     const goalsList = db.prepare("SELECT * FROM lists WHERE kind='goals' AND client_id=?").get(c.id);
     const goals = goalsList ? db.prepare('SELECT * FROM list_items WHERE list_id=? ORDER BY done, position, id').all(goalsList.id)
       .map((i) => ({ id: i.id, text: i.text, note: i.note, done: !!i.done, color: i.color, due: i.due, dueAt: i.due_at })) : [];
-    const meetings = db.prepare("SELECT l.*, (SELECT COUNT(*) FROM list_items x WHERE x.list_id=l.id) AS n, (SELECT COUNT(*) FROM list_items x WHERE x.list_id=l.id AND x.done=1) AS d FROM lists l WHERE kind='meeting' AND client_id=? ORDER BY meeting_at DESC").all(c.id)
+    const meetings = db.prepare("SELECT l.*, (SELECT COUNT(*) FROM list_items x WHERE x.list_id=l.id) AS n, (SELECT COUNT(*) FROM list_items x WHERE x.list_id=l.id AND x.done=1) AS d FROM lists l WHERE kind='meeting' AND client_id=? ORDER BY meeting_at DESC").all(c.id).filter((m) => meetVisible(m, req.user, hiddenFor(req.user)))
       .map((m) => ({ id: m.id, title: m.title, at: m.meeting_at, durationMin: m.duration_min, location: m.location, items: m.n, done: m.d, owner: users.get(m.owner_id)?.name || '' }));
     // załączniki: wspólna lista + przypięte do notatek / zadań / celów (pliki z niewidocznych notatek BOK są ukryte)
     const noteKind = new Map(db.prepare('SELECT id, kind FROM client_notes WHERE client_id=?').all(c.id).map((n) => [n.id, n.kind || 'main']));
@@ -1197,7 +1202,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
   function collectEvents(u, opts) {
     // administrator to zwykły użytkownik CRM w kalendarzu i na pulpicie – widzi tylko swoje sprawy (nie kalendarze wszystkich)
     if (isAdmin(u)) opts = { ...opts, mine: true, owner: '', bok: '' };
-    const hideBoss = u.is_hub ? bossIds() : new Set();
+    const hideBoss = hiddenFor(u);
     if (opts.owner && hideBoss.has(Number(opts.owner))) return [];
     const v = visibleWhere(u);
     const t = now();
@@ -1233,13 +1238,14 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
         : `(m.client_id IN (SELECT c.id FROM clients c WHERE ${cw}) OR m.owner_id=${Number(u.id)} OR ${invited(u.id)}${team && !opts.mine ? ' OR (m.client_id IS NULL AND COALESCE(m.is_event,0)=0)' : ''})`;
     db.prepare(`SELECT m.*, c.name AS client_name, c.city, (SELECT COUNT(*) FROM meeting_attendees x WHERE x.meeting_id=m.id AND x.status<>'declined') AS att_n FROM lists m LEFT JOIN clients c ON c.id=m.client_id
       WHERE m.kind='meeting' AND ${meetClient} AND ${between('m.meeting_at')}`).all(...cps)
-      .filter((m) => !hideBoss.has(m.owner_id) || !!db.prepare("SELECT 1 FROM meeting_attendees WHERE meeting_id=? AND user_id=? AND status<>'declined'").get(m.id, u.id))
+      .filter((m) => meetVisible(m, u, hideBoss))
       .forEach((m) => ret('meeting', { id: m.id, title: m.title, isEvent: !!m.is_event, at: m.meeting_at, end: m.meeting_at + (m.duration_min || 60) * 60e3, clientId: m.client_id, clientName: m.client_name || '', location: m.location || m.city || '', ownerId: m.owner_id, shared: m.att_n > 0, invited: m.owner_id !== u.id && !!db.prepare('SELECT 1 FROM meeting_attendees WHERE meeting_id=? AND user_id=?').get(m.id, u.id), ...(m.video_room ? { video: true, videoRoom: m.video_room } : {}), myStatus: m.owner_id === u.id ? null : (db.prepare('SELECT status FROM meeting_attendees WHERE meeting_id=? AND user_id=?').get(m.id, u.id)?.status || null) }));
     // spotkania minione bez notatki (zaległe)
     if (opts.includeOverdue) {
       db.prepare(`SELECT m.*, c.name AS client_name FROM lists m LEFT JOIN clients c ON c.id=m.client_id
         WHERE m.kind='meeting' AND COALESCE(m.is_event,0)=0 AND ${meetClient} AND m.meeting_at + m.duration_min*60000 < ${t} AND m.meeting_at > ${t - 30 * 864e5}
         AND TRIM(m.note)='' AND NOT EXISTS (SELECT 1 FROM list_items x WHERE x.list_id=m.id AND x.done=1)`).all(...cps)
+        .filter((m) => meetVisible(m, u, hideBoss))
         .forEach((m) => ret('meeting-nonote', { id: m.id, title: m.title, at: m.meeting_at, clientId: m.client_id, clientName: m.client_name || '', overdue: true }));
     }
     // moje listy zadań (bez klienta albo z klientem)
@@ -1263,7 +1269,8 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
     const days = Math.min(90, Math.max(1, Number(req.query.days) || 7));
     const d0 = new Date(); d0.setHours(0, 0, 0, 0);
     const from = d0.getTime(); const to = from + days * 864e5; const past = from - days * 864e5;
-    const users = db.prepare("SELECT id, name, login, role, is_admin, parent_id FROM users WHERE status<>'pending' AND hide_team=0 AND is_hub=0 ORDER BY name").all();
+    const hideM = hiddenFor(req.user);
+    const users = db.prepare("SELECT id, name, login, role, is_admin, parent_id FROM users WHERE status<>'pending' AND hide_team=0 AND is_hub=0 ORDER BY name").all().filter((x) => !hideM.has(x.id));
     const kinds = visibleNoteKinds(req.user);
     const priv = isBoss(req.user); // Prezes: same liczby, bez treści notatek i bez kalendarzy osób
     const kq = priv ? '' : kinds.length ? `AND n.kind IN (${kinds.map((k) => `'${k}'`).join(',')})` : 'AND 0';
@@ -1292,7 +1299,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
     const um = userMap();
     if (!priv) db.prepare(`SELECT n.id, n.body, n.kind, n.created_at, n.author_id, c.id AS cid, c.name FROM client_notes n JOIN clients c ON c.id=n.client_id WHERE 1 ${kq} ORDER BY n.id DESC LIMIT 40`).all()
       .forEach((n) => feed.push({ type: n.kind === 'bok' ? 'bok' : 'note', at: n.created_at, userId: n.author_id, user: um.get(n.author_id)?.name || '–', clientId: n.cid, clientName: n.name, text: n.body.slice(0, 160) }));
-    db.prepare("SELECT m.id, m.title, m.created_at, m.meeting_at, m.owner_id, c.id AS cid, c.name FROM lists m LEFT JOIN clients c ON c.id=m.client_id WHERE m.kind='meeting' AND COALESCE(m.is_event,0)=0 ORDER BY m.id DESC LIMIT 30").all()
+    db.prepare("SELECT m.id, m.title, m.created_at, m.meeting_at, m.owner_id, c.id AS cid, c.name FROM lists m LEFT JOIN clients c ON c.id=m.client_id WHERE m.kind='meeting' AND COALESCE(m.is_event,0)=0 ORDER BY m.id DESC LIMIT 30").all().filter((m) => meetVisible(m, req.user, hideM))
       .forEach((m) => feed.push({ type: 'meeting', at: m.created_at, userId: m.owner_id, user: um.get(m.owner_id)?.name || '–', clientId: m.cid, clientName: m.name || '', text: `${m.title} – ${new Date(m.meeting_at).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`, meetingId: m.id }));
     db.prepare('SELECT id, number, client_name, client_id, created_by, created_at, status FROM complaints ORDER BY id DESC LIMIT 15').all()
       .forEach((k) => feed.push({ type: 'complaint', at: k.created_at, userId: k.created_by, user: um.get(k.created_by)?.name || '–', clientId: k.client_id, clientName: k.client_name, text: `Reklamacja ${k.number}${k.status === 'closed' ? ' (zamknięta)' : ''}` }));
@@ -1469,7 +1476,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
 
   return {
     lateMigrate,
-    guardClient, canSeeClient, canEditClient, isAdmin, isBoss, bossIds, visibleWhere, ensureCategory, roleOf, getConfig, typeLevel, feature,
+    guardClient, canSeeClient, canEditClient, isAdmin, isBoss, bossIds, mgmtIds, hiddenFor, meetVisible, visibleWhere, ensureCategory, roleOf, getConfig, typeLevel, feature,
     clientById, applyTaskFields, reminderTarget, rolesList, roleKeys, LEVEL_OF: LEVEL, noteLevel, visibleNoteKinds, requireSection, scopeAll, notifyMentions, getSetting, setSetting, LEVEL,
   };
 };

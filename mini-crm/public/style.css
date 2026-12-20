@@ -451,7 +451,19 @@ tr.r.sel td { background: rgba(87,154,222,.13); }
 .color-pick input:checked + .sw { outline: 3px solid var(--navy); outline-offset: 2px; }
 /* kto jest w trasie (Tablica ogólna) */
 .live-routes { display: grid; gap: 8px; margin-bottom: 12px; }
-.live-r { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 12px; border-left: 4px solid var(--green); }
+.live-wrap { border-radius: 12px; border-left: 4px solid var(--green); }
+.live-r { display: flex; gap: 10px; align-items: center; padding: 10px 14px; }
+.live-more { padding: 0 14px 10px 14px; }
+.live-more > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--blue); padding: 4px 0; list-style-position: inside; }
+.live-stops { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.live-stops li { display: flex; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 8px; background: rgba(127,127,127,.06); font-size: 14px; }
+.live-stops li.ls-day { background: none; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; opacity: .7; padding: 6px 2px 0; }
+.live-stops .ls-i { width: 24px; height: 24px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: rgba(127,127,127,.15); }
+.live-stops .ls-i.ok { background: var(--green); color: #fff; }
+.live-stops .ls-i.here { background: none; font-size: 16px; }
+.live-stops li.ls-here { outline: 2px solid var(--green); }
+.live-stops li.ls-todo, .live-stops li.ls-skipped { opacity: .75; }
+.live-stops .grow { flex: 1; min-width: 0; }
 .live-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 0 rgba(46,158,110,.6); animation: live 1.6s infinite; flex: none; }
 @keyframes live { 70% { box-shadow: 0 0 0 9px rgba(46,158,110,0); } 100% { box-shadow: 0 0 0 0 rgba(46,158,110,0); } }
 
