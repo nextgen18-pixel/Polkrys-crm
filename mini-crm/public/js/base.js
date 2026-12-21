@@ -16,7 +16,7 @@ const S = {
   lists: [], listsAt: 0,
   calMonth: (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })(),
   full: null,              // otwarte spotkanie / lista na pełnym ekranie
-  dash: { days: 7, scope: 'mine', owner: '', bok: '' },
+  dash: { days: 1, scope: 'mine', owner: '', bok: '' },
   sideOpen: false,
 };
 
@@ -458,9 +458,7 @@ const THEMES = [
 function applyTheme(t) {
   if (!THEMES.some((x) => x[0] === t)) t = 'classic';
   const h = document.documentElement;
-  const was = h.dataset.theme || 'classic';
   if (t === 'classic') delete h.dataset.theme; else h.dataset.theme = t;
-  if (was !== t) { if (t === 'classic') deiconize(); else if (document.body) iconize(document.body); }
   try { localStorage.setItem('crm_theme', t); } catch { /* bez pamięci przeglądarki */ }
   const meta = document.querySelector('meta[name=theme-color]');
   if (meta) meta.content = { classic: '#002776', biz: '#FFFFFF', night: '#121821', rose: '#FFFFFF', purple: '#2E1A47', burgund: '#3E101C' }[t];
@@ -537,11 +535,23 @@ document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="
  <symbol id="ti-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
  <symbol id="ti-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
  <symbol id="ti-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+ <symbol id="ti-video" viewBox="0 0 24 24"><rect x="2" y="6" width="13" height="12"/><path d="m15 11 7-4v10l-7-4"/></symbol>
+ <symbol id="ti-undo" viewBox="0 0 24 24"><path d="M9 5 4 10l5 5"/><path d="M4 10h10a6 6 0 0 1 0 12h-3"/></symbol>
+ <symbol id="ti-tag" viewBox="0 0 24 24"><path d="M3 3h9l9 9-9 9-9-9z"/><path d="M8 8h.01"/></symbol>
+ <symbol id="ti-flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L4 20h16L14 9V3M7 15h10"/></symbol>
+ <symbol id="ti-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M12 8l6-2M12 13l8.500-2.500M12 18l6-2"/></symbol>
+ <symbol id="ti-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l1-1"/></symbol>
+ <symbol id="ti-headset" viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6"/><rect x="17" y="14" width="4" height="6"/></symbol>
+ <symbol id="ti-block" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/></symbol>
+ <symbol id="ti-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5"/><path d="M5 9v11h14V9M10 13h4"/></symbol>
+ <symbol id="ti-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></symbol>
+ <symbol id="ti-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M8 15a6.500 6.500 0 1 1 8 0v1H8z"/></symbol>
+ <symbol id="ti-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
  <symbol id="ti-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5h4"/></symbol>
 </svg>`);
 
-/* Ikony konturowe zamiast emoji w przyciskach, zakładkach i nagłówkach – tylko w nowych motywach (w „Klasycznym” emoji).
- * Zamieniany jest wyłącznie znak na początku tekstu elementu; oryginał zostaje w data-emo i wraca po przełączeniu na „Klasyczny”. */
+/* Ikony konturowe zamiast emoji w przyciskach, zakładkach i nagłówkach – we wszystkich motywach.
+ * Zamieniany jest wyłącznie znak na początku tekstu elementu; oryginał zostaje w data-emo. */
 const EMO_ICON = {
   '⏰': 'alarm', '⏱': 'alarm', '🤝': 'meet2', '📎': 'clip', '⚑': 'complaints', '⚠': 'complaints', '❗': 'complaints', '✓': 'check', '✔': 'check', '✅': 'check', '☑': 'check',
   '📝': 'note', '🚗': 'car', '📞': 'phone', '☎': 'phone', '✉': 'mail', '📧': 'mail', '📨': 'mail', '📄': 'pdf', '📃': 'offers', '📊': 'xls', '✎': 'edit', '✏': 'edit', '⧉': 'copy',
@@ -549,12 +559,13 @@ const EMO_ICON = {
   '🔔': 'bell', '🔐': 'lock', '🔒': 'lock', '🔑': 'key', '📱': 'mobile', '⚙': 'admin', '🧮': 'calc', '⇩': 'download', '⬇': 'download', '📥': 'download', '⇧': 'upload', '⬆': 'upload', '📤': 'upload',
   '👁': 'eye', '⭐': 'star', '☆': 'star', '★': 'star', '🚚': 'truck', '📦': 'box', '💰': 'money', '💶': 'money', '🖼': 'image', '📷': 'image', '🎤': 'mic', '🔍': 'search', '⌕': 'search', '⚐': 'flag',
   '🏢': 'clients', '🗂': 'files', '📁': 'files', '💬': 'chat', '🎯': 'leads', '🌍': 'globe', '🗺': 'routes', '🛣': 'routes', '📋': 'pubboard', '🧾': 'offers',
+  '📹': 'video', '💡': 'bulb', '↺': 'undo', '↩': 'undo', '🏷': 'tag', '🧪': 'flask', '◐': 'theme', '🔗': 'link', '🎧': 'headset', '🚫': 'block', '🗄': 'archive', '🌴': 'sun', '⏳': 'alarm', '🏁': 'flag', '🎙': 'mic', '🔎': 'search', '⇪': 'upload',
 };
 const EMO_RE = new RegExp(`^(\\s*)(${Object.keys(EMO_ICON).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\uFE0F?`, 'u');
-const EI_SEL = 'button, .btn, h2, h3, h4, .pill, .fchip, .chip, .sec-h, .ntb-x, .tab, summary, legend, .of-tab';
+const EI_SEL = 'button, .btn, h2, h3, h4, .pill, .fchip, .chip, .sec-h, .ntb-x, .tab, summary, legend, .of-tab, .kpi span, .chip i, .ev-b b, .cal-who, .seg label, .cat-t';
 function iconizeEl(el) {
   if (el.dataset.ei || el.closest('.ntb, .emo-grid, .emo-tabs, .nav, [contenteditable], .bn-body')) return;
-  const t = [...el.childNodes].find((x) => x.nodeType === 3 ? x.textContent.trim() : true);
+  const t = [...el.childNodes].find((x) => x.nodeType === 3 ? x.textContent.trim() : x.tagName !== 'INPUT');
   if (!t || t.nodeType !== 3) return;
   const m = t.textContent.match(EMO_RE); if (!m) return;
   el.dataset.ei = '1';
@@ -565,15 +576,11 @@ function iconizeEl(el) {
   el.insertBefore(svg, t);
 }
 function iconize(root) {
-  if (!document.documentElement.dataset.theme || !root?.querySelectorAll) return;
+  if (!root?.querySelectorAll) return;
   if (root.matches?.(EI_SEL)) iconizeEl(root);
   root.querySelectorAll(EI_SEL).forEach(iconizeEl);
 }
-function deiconize() {
-  document.querySelectorAll('svg.ei').forEach((s) => { const p = s.parentElement; const nx = s.nextSibling; if (nx?.nodeType === 3) nx.textContent = s.dataset.emo + nx.textContent.replace(/^\s/, ' '); else s.after(document.createTextNode(s.dataset.emo)); s.remove(); if (p) delete p.dataset.ei; });
-}
 new MutationObserver((ms) => {
-  if (!document.documentElement.dataset.theme) return;
   for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) iconize(n); else if (n.nodeType === 3 && n.parentElement?.matches?.(EI_SEL)) { delete n.parentElement.dataset.ei; iconizeEl(n.parentElement); }
 }).observe(document.body, { childList: true, subtree: true });
 function navSvg(s) {
@@ -623,6 +630,8 @@ function renderShell() {
         </header>
         <main id="view" class="view"></main>
       </div>
+      <div class="plus-scrim" data-act="plus-close"></div><div class="plus-menu" id="plus-menu" role="menu"></div>
+      <nav class="bbar" id="bbar" aria-label="Najczęściej używane"></nav>
     </div>`;
   renderNav();
   const gs = document.getElementById('gsearch');
@@ -646,9 +655,42 @@ function renderNav() {
     return `<a data-sec="${esc(s.id)}" href="#/${esc(s.id)}" draggable="true" class="${S.view === s.id ? 'act' : ''}">
       <span class="grip">⋮⋮</span><span class="ic">${esc(s.icon || '•')}</span>${navSvg(s)}<span class="nm">${esc(s.name)}</span>${cnt}<button class="nav-edit" data-nav-edit="${esc(s.id)}" title="Zmień nazwę / usuń" aria-label="Edytuj pozycję menu">✎</button></a>`;
   }).join('') + `<a data-sec="__mail" href="#/__mail" class="${S.view === '__mail' ? 'act' : ''}"><span class="grip"></span><span class="ic">✉️</span>${navSvg({ type: 'mail' })}<span class="nm">Wiadomości</span>${typeof M !== 'undefined' && M.unread ? `<span class="cnt red">${M.unread}</span>` : ''}</a>`;
+  renderBottomBar();
   document.querySelectorAll('[data-sec="__admin"]').forEach((a) => a.classList.toggle('act', S.view === '__admin'));
   const ap = document.getElementById('adm-pend'); if (ap) { ap.hidden = !S.me?.pendingUsers; ap.textContent = S.me?.pendingUsers || ''; }
 }
+/** Telefon: dolny pasek z czterema najczęściej używanymi sekcjami i „＋” pośrodku (reszta w menu ☰) */
+function renderBottomBar() {
+  const bar = document.getElementById('bbar'); if (!bar) return;
+  const pick = []; const add = (t) => { const s = S.cfg.sections.find((x) => x.type === t && !pick.includes(x)); if (s && pick.length < 4) pick.push(s); };
+  ['dashboard', 'clients', 'calendar', 'routes'].forEach(add);
+  if (pick.length < 4) ['tasks', 'leads', 'offers', 'board', 'projects', 'complaints', 'files'].forEach(add);
+  const item = (s) => `<a data-sec="${esc(s.id)}" href="#/${esc(s.id)}" class="${S.view === s.id ? 'act' : ''}">${navSvg(s)}<span>${esc(s.name)}</span>${s.type === 'dashboard' && S.overdueCount ? `<i class="bd">${S.overdueCount}</i>` : ''}</a>`;
+  bar.innerHTML = `${pick.slice(0, 2).map(item).join('')}<button type="button" class="bb-plus" data-act="plus" aria-label="Dodaj" aria-haspopup="menu"><svg class="ics" aria-hidden="true"><use href="#ti-plus"/></svg></button>${pick.slice(2).map(item).join('')}`;
+}
+/** sekcja, do której trafi nowy klient: otwarta lista klientów albo pierwsza, w której można dodawać */
+function plusClientSec() {
+  const cur = sectionById(S.view);
+  if (cur && ['clients', 'leads'].includes(cur.type) && canEditSection(cur.id)) return cur;
+  return S.cfg.sections.find((s) => s.type === 'clients' && canEditSection(s.id));
+}
+function togglePlus(on) {
+  const m = document.getElementById('plus-menu'); if (!m) return;
+  if (on) {
+    const cs = plusClientSec();
+    const pj = S.cfg.sections.find((s) => s.type === 'projects');
+    const it = [['meet', 'meet2', 'Spotkanie'], ['task', 'tasks', 'Zadanie'], ['rem', 'alarm', 'Przypomnienie'], ['event', 'calendar', 'Wpis w kalendarzu']];
+    if (cs) it.push(['client', 'clients', cs.type === 'leads' ? 'Potencjalny klient' : 'Klient']);
+    if (pj) it.push(['project', 'projects', 'Projekty']);
+    m.innerHTML = it.map(([k, i, l]) => `<button type="button" role="menuitem" data-plus="${k}"><svg class="ics" aria-hidden="true"><use href="#ti-${i}"/></svg>${l}</button>`).join('');
+  }
+  document.querySelector('.shell')?.classList.toggle('plus-open', !!on);
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-plus]'); if (!b) return;
+  togglePlus(false); const k = b.dataset.plus;
+  if (k === 'client') { const s = plusClientSec(); if (s) newClientDialog(s); } else if (k === 'project') { const s = S.cfg.sections.find((x) => x.type === 'projects'); if (s) go(s.id); } else eventDialog({ type: k });
+});
 function navCount(s) {
   if (['clients', 'leads', 'clientlist'].includes(s.type)) {
     const n = clientsForSection(s).length;
@@ -738,8 +780,8 @@ const canEditSection = (secId) => levelOf(secId) === 'full';
 /* Globalne kliknięcia szkieletu */
 document.addEventListener('click', async (e) => {
   const a = e.target.closest('[data-act]');
-  const navA = e.target.closest('.nav a[data-sec]');
-  if (navA) { e.preventDefault(); go(navA.dataset.sec); return; }
+  const navA = e.target.closest('.nav a[data-sec], .bbar a[data-sec]');
+  if (navA) { e.preventDefault(); togglePlus(false); go(navA.dataset.sec); return; }
   if (!a) {
     if (!e.target.closest('#me-menu') && !e.target.closest('[data-act="me-menu"]')) document.getElementById('me-menu')?.classList.remove('open');
     return;
@@ -747,6 +789,8 @@ document.addEventListener('click', async (e) => {
   const act = a.dataset.act;
   if (act === 'side-toggle') { S.sideOpen = !S.sideOpen; document.querySelector('.shell').classList.toggle('side-open', S.sideOpen); }
   else if (act === 'side-close') { S.sideOpen = false; document.querySelector('.shell').classList.remove('side-open'); }
+  else if (act === 'plus') togglePlus(!document.querySelector('.shell').classList.contains('plus-open'));
+  else if (act === 'plus-close') togglePlus(false);
   else if (act === 'me-menu') { e.stopPropagation(); document.getElementById('me-menu').classList.toggle('open'); }
   else if (act === 'bell') { const d = S.cfg.sections.find((s) => s.type === 'dashboard'); if (d) go(d.id); }
   else if (act === 'mail') { M.open = null; go('__mail'); }

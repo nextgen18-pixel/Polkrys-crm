@@ -15,12 +15,21 @@ async function renderDashboard(v) {
     const doable = ['task', 'goal', 'reminder'].includes(e.type);
     return `<div class="ev ${e.overdue ? 'over' : ''}" data-ev='${esc(JSON.stringify({ type: e.type, id: e.id, src: e.src, clientId: e.clientId, listId: e.listId }))}'>
       <div class="when">${esc(fmtWhen(e.at, false))}<small>${e.type === 'goal' ? 'koniec mies.' : hm(e.at)}</small></div>
+      <svg class="ei ev-ic" aria-hidden="true"><use href="#ti-${e.isEvent ? 'calendar' : { task: 'tasks', goal: 'leads', reminder: 'alarm', 'meeting-nonote': 'note' }[e.type] || 'meet2'}"/></svg>
       <div class="ev-b"><b>${e.color ? `<span class="dot c-${e.color}"></span> ` : ''}${esc(e.title)}</b><span>${[typeName, where].filter(Boolean).join(' · ')}</span>
         ${e.overdue ? `<div class="btn-row">${doable ? '<button class="btn sm" data-ev-a="done">✓ Zrobione</button><button class="btn sm" data-ev-a="postpone">⏰ Przesuń</button>' : '<button class="btn sm" data-ev-a="open">📝 Uzupełnij notatkę</button>'}</div>` : ''}
       </div></div>`;
   };
-  const col = (title, cls, items, empty, extra = '') => `<div class="card glass dcol ${cls}"><div class="ch"><h3>${title}</h3><span class="pill ${cls === 'red' ? 'red' : 'blue'}">${items.length}</span></div>
-    <div class="dcol-b">${items.map(evRow).join('') || `<p class="m pad">${empty}</p>`}${extra}</div></div>`;
+  // jedna lista zamiast osobnych (często pustych) okien: zaległe na górze, potem po kolei dzień i godzina
+  const mineOnly = S.me.isAdmin || (q.scope === 'mine' && !q.owner && !q.bok);
+  const head = `${mineOnly ? 'Co mam' : 'Co jest'} ${q.days === 1 ? 'dziś zrobić' : `do zrobienia – ${q.days} dni`}`.replace('Co jest dziś zrobić', 'Co jest dziś do zrobienia');
+  const plan = [...d.meetings, ...d.tasks, ...d.reminders].sort((a, b) => a.at - b.at);
+  const dayName = (at) => { const x = new Date(at); const n = Math.round((new Date(x.getFullYear(), x.getMonth(), x.getDate()) - new Date().setHours(0, 0, 0, 0)) / 864e5); return n === 0 ? 'Dziś' : n === 1 ? 'Jutro' : x.toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' }); };
+  const groups = []; for (const e of plan) { const k = dayName(e.at); if (groups.at(-1)?.[0] !== k) groups.push([k, []]); groups.at(-1)[1].push(e); }
+  const todo = `<div class="card glass dcol dtodo"><div class="ch"><h3>${head}</h3><span class="pill blue">${d.overdue.length + plan.length}</span></div><div class="dcol-b">
+    ${d.overdue.length ? `<div class="dgrp red">Zaległe <b>${d.overdue.length}</b></div>${d.overdue.map(evRow).join('')}` : ''}
+    ${groups.map(([k, l]) => `<div class="dgrp">${esc(k)} <b>${l.length}</b></div>${l.map(evRow).join('')}`).join('')}
+    ${d.overdue.length + plan.length ? '' : `<p class="m pad dfree">${q.days === 1 ? 'Na dziś wszystko zrobione.' : 'Nic nie jest zaplanowane w tym okresie.'}</p>`}</div></div>`;
   const complRows = d.complaints.slice(0, 15).map((k) => `<div class="ev" data-compl="${k.id}"><div class="when">${esc(k.number.replace(/^R-\d{4}-/, 'R-'))}<small>${fmtDate(k.occurredAt)}</small></div>
     <div class="ev-b"><b>${esc(k.description.slice(0, 60))}</b><span>${complStatusPill(k.status)} ${esc(k.clientName)}</span></div></div>`).join('');
   v.innerHTML = `<div id="hub-cards"></div>
@@ -40,11 +49,8 @@ async function renderDashboard(v) {
       <div class="kpi glass"><span>Nowi klienci (30 dni)</span><b>${d.kpis.newClients}</b></div>
     </div>
     <div class="dash">
-      ${col('⚠ Zaległe', 'red', d.overdue, 'Brak zaległości 🎉')}
-      ${col('🤝 Spotkania', '', d.meetings, 'Brak spotkań w tym okresie.')}
-      ${col('✓ Zadania', '', d.tasks, 'Brak zadań z terminem.')}
-      ${col('⏰ Przypomnienia', '', d.reminders, 'Brak przypomnień.')}
-      ${hasCompl ? `<div class="card glass dcol"><div class="ch"><h3>⚑ Reklamacje</h3><span class="pill red">${d.complaints.length}</span></div><div class="dcol-b">${complRows || '<p class="m pad">Brak otwartych reklamacji.</p>'}</div></div>` : ''}
+      ${todo}
+      ${hasCompl && d.complaints.length ? `<div class="card glass dcol"><div class="ch"><h3>⚑ Reklamacje</h3><span class="pill red">${d.complaints.length}</span></div><div class="dcol-b">${complRows}</div></div>` : ''}
     </div>`;
   renderNav();
   if (typeof hubDash === 'function') hubDash();
@@ -175,7 +181,7 @@ async function renderCalendar(v) {
     <div class="cal-wrap">
       <div class="card glass cal-card">
         <div class="cal-grid"><div class="cal-dow cal-wkh" title="Numer tygodnia">tydz.</div>${['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd'].map((x) => `<div class="cal-dow">${x}</div>`).join('')}${cells}</div>
-        <div class="cal-legend">${[['meeting', 'meet', '🤝 spotkania'], ['event', 'evt', '📅 inne wpisy'], ['reminder', 'rem', '⏰ przypomnienia'], ['task', 'task', '✓ zadania'], ['goal', 'goal', '🎯 cele']].map(([k, c, l]) => `<button type="button" class="chip ${c} caltype ${S.calTypes.has(k) ? '' : 'off'}" data-caltype="${k}" title="${S.calTypes.has(k) ? 'Ukryj' : 'Pokaż'} w kalendarzu">${l}</button>`).join('')}${canEditSection(S.view) ? '<span class="m">Dotknij dnia, aby zaplanować spotkanie.</span>' : ''}</div>
+        <div class="cal-legend"><span class="m">Pokazuj:</span>${[['meeting', 'meet', '🤝 spotkania'], ['event', 'evt', '📅 inne wpisy'], ['reminder', 'rem', '⏰ przypomnienia'], ['task', 'task', '✓ zadania'], ['goal', 'goal', '🎯 cele']].map(([k, c, l]) => `<button type="button" class="chip ${c} caltype ${S.calTypes.has(k) ? '' : 'off'}" aria-pressed="${S.calTypes.has(k)}" data-caltype="${k}" title="${S.calTypes.has(k) ? 'Ukryj' : 'Pokaż'} w kalendarzu">${l}</button>`).join('')}${canEditSection(S.view) ? '<span class="m">Dotknij dnia, aby zaplanować spotkanie.</span>' : ''}</div>
       </div>
       <div class="card glass agenda"><div class="ch"><div class="seg"><button data-calf="agenda" data-v="" class="${f.agenda !== 'month' ? 'on' : ''}">Nadchodzące</button><button data-calf="agenda" data-v="month" class="${f.agenda === 'month' ? 'on' : ''}">Cały miesiąc</button></div></div>
         ${upcoming.length && canEditSection(S.view) ? `<div class="agbulk"><label class="chk"><input type="checkbox" data-agall ${upcoming.every((ev) => S.csel?.has(evKey(ev))) ? 'checked' : ''}> zaznacz wszystkie</label><span class="spacer"></span><button class="btn sm danger" data-agdel ${S.csel?.size ? '' : 'hidden'}>🗑 Usuń zaznaczone (${S.csel?.size || 0})</button></div>` : ''}

@@ -901,7 +901,8 @@ tr.of-row-ed{cursor:pointer}tr.of-row-ed:hover td{background:rgba(0,152,95,.08)}
 .rt-peek-h { margin-top: 8px; font-weight: 600; font-size: .92em; }
 
 .cal-legend .caltype { cursor: pointer; font: inherit; }
-.cal-legend .caltype.off { opacity: .4; text-decoration: line-through; filter: grayscale(1); }
+.cal-legend .caltype.off { background: transparent; color: var(--muted); border: 1px dashed var(--line2); }
+.cal-legend .caltype:not(.off)::before { content: "✓ "; font-weight: 700; }
 
 /* załączniki przy notatkach / zadaniach */
 .att-pick { position: relative; cursor: pointer; overflow: hidden; }
@@ -1322,3 +1323,65 @@ li.flash, [data-litem].flash, [data-tagged].flash { border-radius: 8px; backgrou
 .geo-opt { text-align: left; padding: 8px 10px; border: 1px solid rgba(120, 140, 180, .35); border-radius: 8px; background: rgba(255, 255, 255, .6); cursor: pointer; font: inherit; color: inherit; white-space: normal; }
 .geo-opt:hover { background: rgba(87, 154, 222, .15); }
 .ok-t { color: #1f8a4c; font-weight: 600; }
+
+/* ---------- Spokojne tło: grafika marki tylko na logowaniu i Pulpicie, w pozostałych sekcjach gładko ---------- */
+body[data-view]:not([data-view="dashboard"])::before { background: var(--bg); }
+html body[data-view]:not([data-view="dashboard"])::after { display: none; }
+
+/* ---------- Pulpit: jedna lista „Co mam dziś zrobić” ---------- */
+.dash:has(> .dcol + .dcol) { grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); }
+.dtodo .dcol-b { max-height: none; }
+.dgrp { padding: 8px 14px 4px; font-size: 12px; font-weight: 700; color: var(--navy); } .dgrp::first-letter { text-transform: uppercase; }
+.dgrp b { font-weight: 600; color: var(--muted); margin-left: 4px; } .dgrp.red { color: #C43B25; }
+.ev-ic { margin-top: 2px; } .ev.over .ev-ic { color: #C43B25 !important; } .dfree { margin: 0; padding: 18px 14px; font-size: 14px; }
+
+/* ---------- Dolny pasek i menu „＋” (telefon) ---------- */
+.bbar, .plus-menu, .plus-scrim, .of-ftog { display: none; }
+@media (max-width: 900px) {
+  :root { --bb: 62px; }
+  .bbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: stretch; position: fixed; left: 0; right: 0; bottom: 0; z-index: 24; height: calc(var(--bb) + env(safe-area-inset-bottom)); padding: 0 4px env(safe-area-inset-bottom);
+    background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -4px 18px rgba(10, 20, 50, .08); }
+  .bbar a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; color: var(--muted); text-decoration: none; font-size: 11.5px; font-weight: 500; }
+  .bbar a span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .bbar a.act { color: var(--navy); font-weight: 700; }
+  .bbar .ics, .plus-menu .ics { width: 22px; height: 22px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .bbar .bd { position: absolute; top: 5px; left: calc(50% + 6px); background: var(--orange); color: #fff; font: 700 10px/15px Inter, system-ui, sans-serif; border-radius: 9px; padding: 0 5px; }
+  .bb-plus { place-self: center; display: grid; place-items: center; width: 50px; height: 50px; border: 0; border-radius: 50%; background: var(--blue2); color: #fff; cursor: pointer; box-shadow: 0 4px 12px rgba(10, 20, 50, .25); }
+  .bb-plus .ics { width: 26px; height: 26px; stroke-width: 2.2; transition: transform .15s; } .plus-open .bb-plus .ics { transform: rotate(45deg); }
+  .plus-open .plus-scrim { display: block; position: fixed; inset: 0; z-index: 23; background: rgba(10, 15, 35, .35); }
+  .plus-open .plus-menu { display: grid; position: fixed; left: 12px; right: 12px; bottom: calc(var(--bb) + 12px + env(safe-area-inset-bottom)); z-index: 24; max-width: 420px; margin: 0 auto; padding: 6px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 16px 40px rgba(10, 20, 50, .3); }
+  .plus-menu button { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font-size: 15px; font-weight: 500; text-align: left; cursor: pointer; } .plus-menu button:active { background: var(--soft2); } .plus-menu .ics { color: var(--blue2); }
+  .shell.side-open .bbar, body:has(.modal) .bbar, body:has(.chat.has-conv) .bbar, body:has(#view textarea:focus) .bbar, body:has(#view input:not([type=checkbox]):not([type=radio]):not([type=file]):focus) .bbar { display: none; }
+  .view, body[data-view="files"] .view { padding-bottom: calc(var(--bb) + 90px + env(safe-area-inset-bottom)); }
+  .chat:not(.has-conv) { height: calc(100dvh - 84px - var(--bb) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  body[data-view="chat"] .view { padding-bottom: 10px; }
+  .fab { display: none; }
+  .bulk-bar, body:has(#bulk-bar) .bulk-bar { bottom: calc(var(--bb) + 10px + env(safe-area-inset-bottom)); } body:has(#bulk-bar) #view { padding-bottom: 220px; }
+  .toolbar [data-file-up] { bottom: calc(var(--bb) + 14px + env(safe-area-inset-bottom)); }
+
+  /* wszystkie przyciski paska widoczne od razu; tylko lista klientów (dużo filtrów) przewija się w bok, z „Dodaj” na początku */
+  .toolbar { flex-wrap: wrap; overflow: visible; gap: 8px; } .toolbar > .spacer { display: none; } .toolbar > .seg { max-width: 100%; flex-wrap: wrap; }
+  body:has(.modal) .ag-fab, body:has(.shell.side-open) .ag-fab, body:has(.shell.plus-open) .ag-fab { display: none; }
+  body[data-view="clients"] .toolbar, body[data-view="leads"] .toolbar, body[data-view="clientlist"] .toolbar { flex-wrap: nowrap; overflow-x: auto; }
+  .toolbar > .btn.pri, .toolbar > [data-act2="list-add"] { order: -1; }
+  body:not([data-view="clients"]):not([data-view="leads"]):not([data-view="clientlist"]) .toolbar > .chip-sel { flex: 1 1 calc(50% - 4px); min-width: 0; } .toolbar > .chip-sel select { flex: 1; min-width: 0; max-width: none; }
+  .toolbar > p { flex: 1 1 100%; } .toolbar > [data-dash-new] { flex: 1 1 calc(50% - 4px); order: -1; }
+  body[data-view="calendar"] .toolbar > .btn.pri { order: 0; } .cal-title { flex: 1 1 100%; order: -1; margin: 0; }
+
+  /* nazwa sekcji w całości, wyszukiwarka klientów w osobnym wierszu */
+  body[data-view="clients"] .top, body[data-view="leads"] .top, body[data-view="clientlist"] .top { height: auto; flex-wrap: wrap; padding-bottom: 8px; padding-top: calc(5px + env(safe-area-inset-top)); }
+  body[data-view="clients"] .top .search, body[data-view="leads"] .top .search, body[data-view="clientlist"] .top .search { order: 9; flex: 1 0 100%; }
+  .top h1 { min-width: 0; }
+
+  /* wygodne dotykanie: ok. 44 px */
+  .btn, .btn.sm, .chip-sel, .seg button, .seg label, .cat-t, .cat-add, .me, .menu button, .nav a, .nav-add { min-height: 44px; }
+  .btn.sm { font-size: 13px; padding: 0 12px; } .seg button, .seg label { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+  .chip-sel select, .chip-sel input { height: 42px; }
+  .icon-btn { min-width: 40px; min-height: 44px; display: inline-grid; place-items: center; } .icon-btn[hidden], .btn[hidden], .seg [hidden] { display: none; }
+  .ibtn, .ibtn.chatbtn { width: 44px; height: 44px; justify-content: center; padding: 0; }
+  .fchip { min-height: 40px; padding: 0 13px; font-size: 13px; } .cal-legend .chip { min-height: 40px; padding: 0 12px; font-size: 13px; } .cal-legend > .m { flex-basis: 100%; }
+  input:not([type=checkbox]):not([type=radio]):not([type=color]), select { min-height: 44px; } input[type=checkbox], input[type=radio] { min-width: 20px; min-height: 20px; }
+  .seg input { min-height: 0; } .adm-row .ord .icon-btn, .att-chip .x, .att-chip.img .x, table.it .icon-btn, table.lt .icon-btn, table.kt .icon-btn, .nav-edit { min-width: 0; min-height: 0; }
+  .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .kpi { padding: 8px 10px; } .kpi b { font-size: 20px; }
+  .dash, .dash:has(> .dcol + .dcol) { grid-template-columns: minmax(0, 1fr); } .ev { min-height: 48px; } .ev-b b { font-size: 14px; } .ev-b > span, .ev .when { font-size: 12.5px; }
+}
+#toast { z-index: 3500; } @media (max-width: 900px) { #toast { bottom: calc(var(--bb) + 16px + env(safe-area-inset-bottom)); } }

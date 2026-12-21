@@ -190,7 +190,31 @@
       const x = Math.min(Math.max(4, p.x * innerWidth), innerWidth - w - 4); const y = Math.min(Math.max(4, p.y * innerHeight), innerHeight - h - 4);
       Object.assign(fab.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' });
     };
-    place(); addEventListener('resize', place);
+    // przycisk nie zasłania innych przycisków: gdy pod nim coś jest, odsuwa się w górę (albo w bok) i sam wraca
+    const HIT = 'a[href],button,input,select,textarea,summary,label,[role=button],[contenteditable=true]';
+    const taken = (x, y, w, h) => {
+      for (const [dx, dy] of [[.5, .5], [.02, .02], [.98, .02], [.02, .98], [.98, .98], [.5, .02], [.5, .98], [.02, .5], [.98, .5]]) {
+        const el = document.elementsFromPoint(x + w * dx, y + h * dy).find((q) => !fab.contains(q));
+        if (el?.closest(HIT)) return true;
+      }
+      return false;
+    };
+    const dodge = () => {
+      if (st0 || document.hidden || document.body.classList.contains('ag-open') || fab.matches(':hover') || !fab.offsetWidth) return;
+      place();
+      const r = fab.getBoundingClientRect(); const { width: w, height: h } = r;
+      if (!taken(r.left, r.top, w, h)) return;
+      const right = r.left + w / 2 > innerWidth / 2;
+      for (const side of [0, w + 12]) for (let up = side ? 0 : 14; up < innerHeight * .6; up += 14) {
+        const x = right ? r.left - side : r.left + side; const y = r.top - up;
+        if (y < 60 || x < 4 || x + w > innerWidth - 4) break;
+        if (!taken(x, y, w, h)) { Object.assign(fab.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' }); return; }
+      }
+    };
+    let dt = 0; const later = (ms) => { clearTimeout(dt); dt = setTimeout(dodge, ms); };
+    addEventListener('scroll', () => later(250), { capture: true, passive: true }); addEventListener('hashchange', () => later(400));
+    document.addEventListener('click', () => later(450)); setInterval(dodge, 2000); later(600);
+    place(); addEventListener('resize', () => { place(); later(250); });
     let st0 = null; let moved = false; let timer = 0;
     const start = (e) => {
       if (e.button > 0) return;

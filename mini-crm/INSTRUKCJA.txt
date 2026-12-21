@@ -136,3 +136,7 @@ KONEKTOR CLAUDE – LOGOWANIE KONTEM CRM (connector.js, panel v1.67+)
 Panel centralny sprawdza tu login i hasło osoby, która łączy aplikację Claude ze swoim kontem (po sieci wewnętrznej, z HUB_KEY).
 Obowiązują blokady po błędnych próbach, 2FA i powiadomienie o nowym urządzeniu. Dostęp tylko z poziomem asystenta Podstawowy/Rozszerzony.
 Nie usuwaj connector.js ani linii require('./connector') w server.js – bez nich konektor Claude przestaje działać.
+
+TELEFON (od v7.43): na dole ekranu jest stały pasek: Pulpit, Klienci, „＋”, Kalendarz, Trasy.
+„＋” dodaje spotkanie, zadanie, przypomnienie, wpis albo klienta. Pozostałe sekcje są w menu ☰.
+Pulpit pokazuje jedną listę „Co mam dziś zrobić”: najpierw zaległe, potem według godziny.

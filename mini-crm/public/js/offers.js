@@ -51,7 +51,7 @@ async function ofList(body) {
   S.of.list = await api('/api/offers');
   if (!S.of.list.length) { body.innerHTML = `<div class="empty card glass">Nie masz jeszcze ofert. ${S.of.edit ? 'Kliknij „＋ Nowa oferta” albo „⇪ Oferta z cennika Excel”.' : ''}</div>`; return; }
   const f = S.of.lf;
-  body.innerHTML = `<div class="card glass pad of-lf"><label class="f grow">Szukaj (firma, numer oferty)<input type="search" data-oflf="q" value="${esc(f.q)}" placeholder="np. Pizzeria Wenecja, OF/2026/11"></label>
+  body.innerHTML = `<div class="card glass pad of-lf ${S.of.lfOpen ? 'open' : ''}"><label class="f grow">Szukaj (firma, numer oferty)<input type="search" data-oflf="q" value="${esc(f.q)}" placeholder="np. Pizzeria Wenecja, OF/2026/11"></label><button type="button" class="btn of-ftog" data-oflf-tog aria-expanded="${!!S.of.lfOpen}">Filtry<span id="of-lf-c"></span></button>
       <label class="f">Utworzona od<input type="date" data-oflf="from" value="${esc(f.from)}"></label><label class="f">do<input type="date" data-oflf="to" value="${esc(f.to)}"></label>
       <label class="f">Rodzaj<select data-oflf="sim">${optList([['', 'wszystkie'], ['real', 'prawdziwe oferty'], ['sim', '🧪 symulacje']], f.sim)}</select></label>
       ${S.me.isAdmin ? `<label class="chk"><input type="checkbox" data-oflf-all ${f.all ? 'checked' : ''}> oferty wszystkich użytkowników</label>` : ''}<button class="btn ghost sm" data-oflf-clear>Wyczyść</button><span class="m small" id="of-lf-n"></span></div><div id="of-lf-list"></div>`;
@@ -63,10 +63,11 @@ function ofDrawList() {
   const from = f.from ? new Date(`${f.from}T00:00:00`).getTime() : 0; const to = f.to ? new Date(`${f.to}T23:59:59`).getTime() : Infinity;
   const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const list = S.of.list.filter((o) => (f.all || o.ownerId === S.me.id) && (!q || norm(o.clientName).includes(q) || norm(o.number).includes(q) || norm(o.title).includes(q)) && o.createdAt >= from && o.createdAt <= to && (!f.sim || (f.sim === 'sim') === !!o.sim));
-  const n = document.getElementById('of-lf-n'); if (n) n.textContent = `${list.length} ${list.length === 1 ? 'oferta' : 'ofert'}`;
-  host.innerHTML = list.length ? `<div class="card glass tbl-wrap"><table class="t"><thead><tr><th>Numer</th><th>Klient</th><th>Rodzaj</th><th>Utworzona</th><th>Ważna do</th><th>Pozycje</th><th class="r">Wartość</th><th>Przygotował</th><th></th></tr></thead><tbody>
+  const n = document.getElementById('of-lf-n'); if (n) n.textContent = `${list.length} ${list.length === 1 ? 'oferta' : [2, 3, 4].includes(list.length % 10) && ![12, 13, 14].includes(list.length % 100) ? 'oferty' : 'ofert'}`;
+  const on = [f.from, f.to, f.sim, f.all].filter(Boolean).length; const fc = document.getElementById('of-lf-c'); if (fc) fc.textContent = on ? ` (${on})` : '';
+  host.innerHTML = list.length ? `<div class="card glass tbl-wrap of-cards"><table class="t"><thead><tr><th>Numer</th><th>Klient</th><th>Rodzaj</th><th>Utworzona</th><th>Ważna do</th><th>Pozycje</th><th class="r">Wartość</th><th>Przygotował</th><th></th></tr></thead><tbody>
     ${list.map((o) => { const mine = o.ownerId === S.me.id || S.me.isAdmin; return `<tr data-ofid="${o.id}" class="${S.of.edit && mine ? 'of-row-ed' : ''}"><td><b>${esc(o.number)}</b></td><td class="nm"><b>${o.clientName ? esc(o.clientName) : '<span class="m">bez nazwy klienta</span>'}</b></td><td>${o.sim ? '<span class="pill purple" title="Oferta symulowana – do wyliczeń, nie dla klienta">🧪 symulacja</span> ' : ''}${o.kind === 'pricelist' ? '<span class="pill blue">cennik</span>' : '<span class="pill grey">produkty</span>'}</td>
-      <td class="m">${fmtDate(o.createdAt)}${o.updatedAt && o.updatedAt - o.createdAt > 60000 ? `<br><small>zmieniona ${fmtDate(o.updatedAt)}</small>` : ''}</td><td class="m">${esc(o.validUntil.split('-').reverse().join('.'))}</td><td>${o.items}</td><td class="r">${o.total ? zl2(o.total) : '<span class="m">–</span>'}</td><td>${avatar(o.ownerId)}</td>
+      <td class="m" data-l="Utworzona">${fmtDate(o.createdAt)}${o.updatedAt && o.updatedAt - o.createdAt > 60000 ? `<br><small>zmieniona ${fmtDate(o.updatedAt)}</small>` : ''}</td><td class="m" data-l="Ważna do">${esc(o.validUntil.split('-').reverse().join('.'))}</td><td data-l="Pozycje">${o.items}</td><td class="r">${o.total ? zl2(o.total) : '<span class="m">–</span>'}</td><td>${avatar(o.ownerId)}</td>
       <td class="of-acts">${S.of.edit && mine ? '<button class="btn sm pri" data-ofa="edit" title="Otwórz i zmień tę ofertę (zapis nadpisze ją, numer zostaje)">✎ Edytuj</button>' : ''}<button class="btn sm" data-ofdl="/api/offers/${o.id}/pdf" title="Pobierz PDF">📄 PDF</button><button class="btn sm" data-ofdl="/api/offers/${o.id}/xlsx" title="Pobierz Excel">📊 Excel</button>
         ${S.of.edit ? `<button class="btn sm" data-ofa="copy" title="Nowa oferta na podstawie tej">⧉ Kopiuj</button>${mine ? '<button class="icon-btn del" data-ofa="del" title="Usuń">✕</button>' : ''}` : ''}</td></tr>`; }).join('')}
     </tbody></table></div>` : '<div class="empty card glass">Brak ofert spełniających kryteria.</div>';
@@ -75,6 +76,7 @@ document.addEventListener('input', (e) => { const k = e.target.dataset?.oflf; if
 document.addEventListener('click', (e) => {
   if (e.target.matches?.('[data-oflf-all]')) { S.of.lf.all = e.target.checked; return ofDrawList(); }
   const dl = e.target.closest('[data-ofdl]'); if (dl) { toast('Tworzę plik…'); return ofDownload(dl.dataset.ofdl); }
+  const tg = e.target.closest('[data-oflf-tog]'); if (tg) { S.of.lfOpen = !S.of.lfOpen; tg.setAttribute('aria-expanded', S.of.lfOpen); tg.closest('.of-lf').classList.toggle('open', S.of.lfOpen); return; }
   if (e.target.closest('[data-oflf-clear]')) { S.of.lf = { q: '', from: '', to: '', all: S.of.lf.all, sim: '' }; document.querySelectorAll('[data-oflf]').forEach((i) => { i.value = ''; }); return ofDrawList(); }
   // klik w wiersz (poza przyciskami) = edycja własnej oferty
   const tr = e.target.closest('tr.of-row-ed'); if (tr && !e.target.closest('a,button')) tr.querySelector('[data-ofa="edit"]')?.click();

@@ -77,11 +77,9 @@ html[data-theme] .me b { color: var(--side-text); } html[data-theme] .me small, 
 html[data-theme] .me:hover { background: var(--side-hover); }
 html[data-theme] .menu, html[data-theme] .menu button { color: var(--text); }
 /* ikony: konturowe SVG zamiast emoji */
-.nav a .ics, .ibtn .ics { display: none; }
-html[data-theme] .nav a .ic { display: none; }
-html[data-theme] .nav a .ics { display: block; width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
-html[data-theme] .ibtn .ic-emo { display: none; }
-html[data-theme] .ibtn .ics { display: block; width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.nav a .ic, .ibtn .ic-emo { display: none; }
+.nav a .ics { display: block; width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+.ibtn .ics { display: block; width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
 /* --- górny pasek --- */
 html[data-theme] .top { background: var(--surface); border-bottom: 1px solid var(--line) !important; }
@@ -153,7 +151,7 @@ html[data-theme] .menu, html[data-theme] .modal, html[data-theme] .dd { backgrou
 
 /* ikony konturowe zamiast emoji (wstawiane przez iconize() w base.js tylko w nowych motywach) */
 .ei-x { display: none; }
-html[data-theme] svg.ei { display: inline-block; width: 15px; height: 15px; flex: none; vertical-align: -2px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--blue2); }
-html[data-theme] :is(h2, h3, h4, .sec-h) > svg.ei { width: 17px; height: 17px; vertical-align: -3px; color: var(--navy); }
-html[data-theme] :is(.btn.pri, .btn.danger-solid, .btn.ok, .btn.go, .btn.orange, .seg .on, .cat-t.on, .fchip.on, .pill, .btn.danger) svg.ei { color: inherit; }
-html[data-theme] .btn.danger svg.ei { color: var(--red); }
+svg.ei { display: inline-block; width: 15px; height: 15px; flex: none; vertical-align: -2px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--blue2); }
+h2 > svg.ei, h3 > svg.ei, h4 > svg.ei, .sec-h > svg.ei { width: 17px; height: 17px; vertical-align: -3px; color: var(--navy); }
+:is(.btn.pri, .btn.danger-solid, .btn.ok, .btn.go, .btn.orange, .seg .on, .cat-t.on, .fchip.on, .pill, .chip, .seg :has(input:checked), .btn.danger) svg.ei { color: inherit; }
+.btn.danger svg.ei { color: var(--red); }
