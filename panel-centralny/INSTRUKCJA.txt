@@ -301,15 +301,16 @@ podwójne kliknięcie przywraca prawy dolny róg.
 
 WYBÓR MODELU: SONNET DO PROSTYCH, OPUS DO TRUDNYCH (od panelu v1.27, Polkrys v7.13, RTM v1.30)
 Kris sam wybiera model przy każdym pytaniu – to wciąż ten sam asystent (ta sama rozmowa, pamięć i narzędzia).
-  - Sonnet (AGENT_MODEL_FAST, domyślnie claude-sonnet-5-5): krótkie pytania o CRM, notatki, przypomnienia,
-    spotkania, zwykłe wiadomości, zwykłe oferty (np. „oferta dla Bagstar na kartony 32 cm po 0,59 zł”),
-    „tak” przy zatwierdzaniu.
-  - Od panelu v1.33 także szukanie i czytanie: internet, media społecznościowe, przetargi, nowe firmy (KRS/CEIDG,
-    Google Maps) – Sonnet, z instrukcją „jakość ponad ilość” (źródło, data, pewność wyniku).
-  - Opus (AGENT_MODEL): analizy, porównania, raporty, wyliczenia, rabaty, marża, negocjacje, dobór produktów
-    („zaproponuj, co mu zaoferować”), załączone pliki, długie polecenia i raport tygodniowy.
-    Zadania cykliczne – model wg treści polecenia.
-  - Gdy Sonnet potrzebuje więcej niż 8 kroków z narzędziami, rozmowa przechodzi na Opusa i już na nim zostaje.
+  - Od v1.71 zaczyna Sonnet (AGENT_MODEL_FAST, domyślnie claude-sonnet-5-6): pytania o CRM, notatki, spotkania,
+    zwykłe oferty i wyliczenia, odczyt plików, szukanie w internecie, rejestrach, przetargach.
+  - Trudne zadanie Sonnet sam przekazuje Opusowi (AGENT_MODEL, domyślnie claude-opus-5-6): analizy z wielu źródeł,
+    strategia, dobór oferty, umowy. Pytania ze słowami strategia, negocjacje, umowa, prognoza, „przemyśl” i raport
+    tygodniowy od razu dostają Opusa. Tak samo, gdy Sonnet potrzebuje więcej niż 8 kroków z narzędziami.
+  - Następne łatwe pytanie w tej samej rozmowie wraca na Sonneta.
+  - DŁUGIE ROZMOWY (od v1.71): przy ok. 150 tys. tokenów starsza część rozmowy jest streszczana i Kris pisze dalej.
+    W oknie czatu nadal widać całą rozmowę. Koszt streszczenia wlicza się do limitu osoby.
+  - ZMIANA MODELI NA NOWE: w .env na serwerze AGENT_MODEL=claude-opus-5-6 i AGENT_MODEL_FAST=claude-sonnet-5-6
+    (wpis w .env ma pierwszeństwo przed wartością domyślną z paczki).
   - ⚙ Ustawienia → „Dokładniej”: dana osoba zawsze dostaje Opusa.
   - USTAWIENIA ADMINISTRATORA (od v1.35): administrator panelu otwiera Krisa → ☰ → „Ustawienia administratora”
     i tam zmienia: automatyczny wybór modelu (wł./wył.), staranność myślenia (niska/średnia/wysoka) oraz limity
@@ -360,6 +361,9 @@ Wszystkie dane panelu są w /opt/panel-centralny/data:
   panel.db   prywatne notatki, „Moi klienci”, projekty, cele, ogłoszenia, ustawienia,
              rozmowy z asystentem AI i dziennik jego akcji
   uploads/   pliki z zakładki Pliki
+Od v1.71 panel sam robi codzienną kopię bazy do data/backups (ostatnie 14 dni).
+KOPIA NA KOMPUTER: administrator panelu → Moje konto → „Kopia zapasowa panelu” → hasło → „Pobierz kopię”.
+ODTWORZENIE: docker compose down, rozpakuj archiwum do data/, usuń stare panel.db-wal i panel.db-shm, uruchom panel.
 Dane handlowców (klienci, notatki, kalendarze) są dalej w CRM-ach – panel ich nie kopiuje.
 
 CO WIDZI PANEL (PRYWATNOŚĆ HANDLOWCÓW)

@@ -264,6 +264,9 @@ const syncGoalsSoon = () => { clearTimeout(goalTimer); goalTimer = setTimeout(()
 
 /* ======================= aplikacja ======================= */
 const app = express();
+// kompresja plików strony i odpowiedzi API (ok. 3× mniej danych); strumieni na żywo (czat, Kris) nie wolno buforować
+const compression = require('compression');
+app.use(compression({ filter: (req, res) => !/event-stream/i.test(String(res.getHeader('Content-Type') || '')) && compression.filter(req, res) }));
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use((req, res, next) => {
@@ -283,6 +286,7 @@ const userBySession = (req) => {
 };
 const auth = (req, res, next) => { const u = userBySession(req); if (!u) return res.status(401).json({ error: 'Zaloguj się' }); req.user = u; ALS.run(u, next); };
 const adminOnly = (req, res, next) => (req.user.role === 'admin' ? next() : res.status(403).json({ error: 'Konta panelu zakłada tylko administrator panelu' }));
+require('./backup')({ app, db, auth, wrap, HttpError, dataDir: DATA_DIR, dbName: 'panel.db', label: 'panel-centralny', isAdmin: (u) => u.role === 'admin', daily: true });
 const meShape = (u) => u && { id: u.id, login: u.login, name: u.name, title: u.title || '', kind: u.kind || 'dyrektor', kindName: KINDS[u.kind] || KINDS.dyrektor, role: u.role, roleName: ROLES[u.role] || '', admin: u.role === 'admin', view: u.role === 'view' };
 // konto „Tylko podgląd”: może czytać, zmieniać swoje hasło, imię, prywatne notatki i ustawienia – nic nie wysyła do CRM-ów
 const VIEW_OK = [/^\/(login|logout|setup|me|me\/password|notif\/read)$/, /^\/agent\/(chat|files|prefs|actions\/\d+\/cancel)$/, /^\/store\/(priv|mycl|chatg|prefs)$/, /^\/crm\/(pk|rtm)\/chat\/\d+\/read$/];

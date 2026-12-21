@@ -1424,10 +1424,15 @@ function usersHtml(){if(!ME.admin)return '';if(USERS===null){loadUsers().then(()
   <label>Rodzaj konta<select id="nuK">${Object.entries(KINDN).map(([k,l])=>`<option value="${k}" ${k==='prezes'?'selected':''}>${l}</option>`).join('')}</select></label>
   <label>Uprawnienia<select id="nuR">${Object.entries(ROLEN).map(([k,l])=>`<option value="${k}" ${k==='full'?'selected':''}>${l} – ${ROLED[k]}</option>`).join('')}</select></label>
   <button class="btn pri" style="justify-self:start">Załóż konto</button></form></details>`}
+let BK=null;
+function backupHtml(){if(!ME.admin)return '';if(BK===null){api('GET','/api/admin/backup').then(j=>{BK=j}).catch(()=>{BK={}}).then(()=>{if($('#bkInfo'))$('#bkInfo').textContent=bkTxt()})}
+  return `<h3 style="margin-top:22px">Kopia zapasowa panelu</h3><p class="mut" style="margin-top:0"><span id="bkInfo">${bkTxt()}</span> Pobieraj też kopię na swój komputer, np. raz w tygodniu. Plik zawiera wszystkie dane panelu – trzymaj go w bezpiecznym miejscu.</p>
+  <form class="form" id="acBk"><label>Twoje hasło do panelu<input type="password" id="bkP" required autocomplete="current-password"></label><label style="display:flex;gap:8px;align-items:center;flex-direction:row"><input type="checkbox" id="bkF" checked style="width:auto">Razem z plikami (zakładka Pliki, załączniki Krisa)</label><button class="btn pri" style="justify-self:start">Pobierz kopię</button></form>`}
+const bkTxt=()=>!BK?'Sprawdzam…':BK.last?`Ostatnia codzienna kopia bazy na serwerze: ${BK.last.day.split('-').reverse().join('.')} (przechowywane: ${BK.count}).`:'Na serwerze nie ma jeszcze codziennej kopii bazy.';
 function drAcct(){openDr(`<h2 style="margin-top:6px">Moje konto</h2><p class="mut">Login: <b>${esc(ME.login)}</b> · ${esc(ME.kindName||'')} · ${esc(ME.roleName||'')}. To konto panelu jest niezależne od kont w CRM-ach.</p>
   <form class="form" id="acName"><label>Imię i nazwisko (tak podpisujesz zadania, prośby i ogłoszenia w CRM-ach)<input id="acN" required value="${esc(ME.name)}"></label><label>Stanowisko (opcjonalnie)<input id="acT" maxlength="80" value="${esc(ME.title||'')}" placeholder="np. Dyrektor sprzedaży"></label><button class="btn pri" style="justify-self:start">Zapisz</button></form>
   <h3 style="margin-top:18px">Zmiana hasła</h3><form class="form" id="acPw"><label>Obecne hasło<input type="password" id="acP0" required autocomplete="current-password"></label><label>Nowe hasło (min. 8 znaków)<input type="password" id="acP1" required minlength="8" autocomplete="new-password"></label><button class="btn" style="justify-self:start">Zmień hasło</button></form>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px"><button class="btn" data-thm>Motyw kolorystyczny</button><button class="btn" data-refresh>Odśwież dane z CRM-ów</button><button class="btn" data-logout style="color:var(--bad)">Wyloguj</button></div>${usersHtml()}`)}
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px"><button class="btn" data-thm>Motyw kolorystyczny</button><button class="btn" data-refresh>Odśwież dane z CRM-ów</button><button class="btn" data-logout style="color:var(--bad)">Wyloguj</button></div>${backupHtml()}${usersHtml()}`)}
 
 /* ---------- eksport raportu ---------- */
 function exportCsv(){if(st.per==='custom'&&(RPT.busy||!RPT.data))return toast('Poczekaj, aż raport za ten zakres się policzy');
@@ -1485,7 +1490,7 @@ document.addEventListener('click',e=>{
 
 document.addEventListener('submit',e=>{
   const f=e.target;const id=f.id;const cls=f.classList;
-  const mine=['cin','mcForm','mcNoteF','mcMove','pForm','sForm','pEdit','gForm','gUpd','tForm','rqForm','vForm','rpForm','noteForm','fUp','acName','acPw','acNew','loginF'].includes(id)||cls.contains('ptadd')||cls.contains('pgadd');
+  const mine=['cin','mcForm','mcNoteF','mcMove','pForm','sForm','pEdit','gForm','gUpd','tForm','rqForm','vForm','rpForm','noteForm','fUp','acName','acPw','acBk','acNew','loginF'].includes(id)||cls.contains('ptadd')||cls.contains('pgadd');
   if(!mine)return;e.preventDefault();e.stopImmediatePropagation();const btn=f.querySelector('button:not([type=button])');
   return busy(btn,async()=>{
   if(id==='loginF')return doLogin(f);
@@ -1556,6 +1561,7 @@ document.addEventListener('submit',e=>{
     toast('Wysyłanie…');await api('POST',k==='panel'?'/api/files':`/api/crm/${k}/files`,fd2);await loadFiles(k);render();return toast(`Wysłano ${fl.length} ${fl.length===1?'plik':'plików'}`)}
   if(id==='acNew'){await api('POST','/api/users',{name:$('#nuN').value.trim(),title:$('#nuT').value.trim(),login:$('#nuL').value.trim(),password:$('#nuP').value,role:$('#nuR').value,kind:$('#nuK').value});await loadUsers();drAcct();return toast('Konto założone. Przekaż tej osobie login i hasło.')}
   if(id==='acName'){const n=$('#acN').value.trim();const ti=$('#acT').value.trim();await api('PATCH','/api/me',{name:n,title:ti});ME.name=n;ME.title=ti;D.me.name=n;D.me.title=ti;closeDr();render();return toast('Zapisano. Nowe podpisy pojawią się w CRM-ach.')}
+  if(id==='acBk'){const r=await api('POST','/api/admin/backup',{password:$('#bkP').value,files:$('#bkF').checked});$('#bkP').value='';const a=document.createElement('a');a.href=r.url;a.download='';document.body.append(a);a.click();a.remove();return toast('Przygotowuję kopię – pobieranie zaraz się zacznie')}
   if(id==='acPw'){await api('POST','/api/me/password',{current:$('#acP0').value,password:$('#acP1').value});closeDr();return toast('Hasło zmienione')}
   });
 },true);

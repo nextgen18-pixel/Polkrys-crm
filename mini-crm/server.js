@@ -215,6 +215,9 @@ function childOr404(table, id, req, needEdit) {
 const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
+// kompresja plików strony i odpowiedzi API (ok. 3× mniej danych); strumieni na żywo (czat, Kris) nie wolno buforować
+const compression = require('compression');
+app.use(compression({ filter: (req, res) => !/event-stream/i.test(String(res.getHeader('Content-Type') || '')) && compression.filter(req, res) }));
 app.use(express.json({ limit: '1mb' }));
 
 /* Każda akcja osoby z rolą BOK u klienta → powiadomienie push dla opiekuna klienta */
@@ -334,6 +337,7 @@ app.delete('/api/users/:id/members/:mid', auth, (req, res, next) => (req.user.is
   res.json({ ok: true });
 }));
 sec.routes();
+require('./backup')({ app, db, auth, wrap, HttpError, dataDir: DATA_DIR, dbName: 'crm.db', label: 'polkrys-crm', isAdmin: (u) => !!u.is_admin });
 const admin = (req, res, next) => (req.user && req.user.is_admin ? next() : res.status(403).json({ error: 'Tylko administrator' }));
 
 // Prosty limit prób logowania (na IP)

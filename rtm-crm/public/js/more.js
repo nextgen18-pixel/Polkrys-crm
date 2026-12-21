@@ -765,7 +765,7 @@ const NOTE_KINDS = [['main', '📝 Notatki (zwykłe)'], ['bok', '🎧 Notatki BO
 const FEATURE_NAMES = [['export', 'Eksport do Excela'], ['import', 'Import z Excela'], ['deleteClients', 'Usuwanie klientów'], ['changeOwner', 'Zmiana opiekuna / opiekuna BOK'], ['addNotes', 'Dodawanie notatek u widocznych klientów (także przy podglądzie)']];
 async function renderAdmin(v) {
   await loadConfig(); renderNav(); // licznik próśb o konto przy „Administracja”
-  const tabs = [['sections', 'Sekcje (zakładki)'], ['columns', 'Kolumny'], ['groups', 'Grupy klientów'], ['perms', 'Uprawnienia'], ['users', `Użytkownicy${S.me.pendingUsers ? ` ⏳ ${S.me.pendingUsers}` : ''}`], ['regions', '🗺 Regiony'], ['other', 'Statusy i kolory'], ['log', 'Dziennik logowań']];
+  const tabs = [['sections', 'Sekcje (zakładki)'], ['columns', 'Kolumny'], ['groups', 'Grupy klientów'], ['perms', 'Uprawnienia'], ['users', `Użytkownicy${S.me.pendingUsers ? ` ⏳ ${S.me.pendingUsers}` : ''}`], ['regions', '🗺 Regiony'], ['other', 'Statusy i kolory'], ['log', 'Logowania i kopia']];
   v.innerHTML = `<div class="toolbar"><div class="seg wrap">${tabs.map(([k, l]) => `<button data-atab="${k}" class="${S.adminTab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div><div id="admin-body"></div>`;
   const body = document.getElementById('admin-body');
   const fn = { sections: adminSections, columns: adminColumns, groups: adminGroups, perms: adminPerms, users: adminUsers, regions: adminRegions, other: adminOther, log: adminLog }[S.adminTab];
@@ -1168,9 +1168,26 @@ function adminOther(body) {
     try { await api('/api/admin/config', { method: 'PUT', body: { colors, statuses } }); await loadConfig(); toast('Zapisano'); } catch (er) { toast(er.message, true); }
   };
 }
+/* Kopia zapasowa: karta w „Administracja” + pobranie po podaniu hasła */
+const backupCard = (bk) => `<div class="card glass pad" style="margin-bottom:12px"><h3>Kopia zapasowa</h3>
+    <p class="m">${bk.last ? `Ostatnia codzienna kopia bazy na serwerze: <b>${esc(bk.last.day.split('-').reverse().join('.'))}</b> (przechowywane: ${bk.count}).` : 'Na serwerze nie ma jeszcze codziennej kopii bazy.'}
+    Pobieraj też kopię na swój komputer, np. raz w tygodniu. Plik zawiera wszystkie dane firmy – trzymaj go w bezpiecznym miejscu.</p>
+    <div class="btn-row"><button class="btn pri" data-backup="1">Pobierz kopię z plikami</button><button class="btn" data-backup="0">Pobierz samą bazę</button></div></div>`;
+function backupDialog(files) {
+  modal('Pobierz kopię zapasową', `<p>${files ? 'Baza i wszystkie pliki (załączniki, zdjęcia). Pobieranie może potrwać kilka minut.' : 'Sama baza, bez załączników.'}</p>
+    <label class="field"><span>Twoje hasło do CRM-u</span><input type="password" name="password" autocomplete="current-password" required></label>`, {
+    submit: 'Pobierz', cancel: 'Anuluj',
+    onSubmit: async (f) => {
+      const r = await api('/api/admin/backup', { method: 'POST', body: { password: f.get('password'), files } });
+      const a = document.createElement('a'); a.href = r.url; a.download = ''; document.body.append(a); a.click(); a.remove();
+      toast('Przygotowuję kopię – pobieranie zaraz się zacznie');
+    },
+  });
+}
 async function adminLog(body) {
-  const rows = await api('/api/admin/login-log');
-  body.innerHTML = `<div class="card glass"><div class="log-list">${rows.map((r) => `<div class="log-row ${r.ok ? '' : 'bad'}"><span>${r.ok ? '✅' : '❌'}</span>
+  body.onclick = (e) => { const b = e.target.closest('[data-backup]'); if (b) backupDialog(b.dataset.backup === '1'); };
+  const [rows, bk] = await Promise.all([api('/api/admin/login-log'), api('/api/admin/backup')]);
+  body.innerHTML = `${backupCard(bk)}<div class="card glass"><div class="log-list">${rows.map((r) => `<div class="log-row ${r.ok ? '' : 'bad'}"><span>${r.ok ? '✅' : '❌'}</span>
     <span class="grow"><b>${esc(r.name || r.login)}</b> · ${fmtDT(r.at)} · ${esc(r.device)} · IP ${esc(r.ip)}${r.reason ? ` · ${esc(r.reason)}` : ''}</span></div>`).join('') || '<p class="m pad">Brak wpisów.</p>'}</div></div>`;
 }
 

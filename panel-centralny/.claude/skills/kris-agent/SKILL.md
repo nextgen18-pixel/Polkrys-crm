@@ -19,7 +19,7 @@ description: Plan budowy asystenta AI „Kris” dla Grupy Polkrys (Panel centra
 - Odczyt obu CRM-ów przez `/api/hub/*` (`hub-agent.js`, SELECT tylko do odczytu), panel, pliki (PDF/XLSX/DOCX), internet (`web_search`/`web_fetch`), media społecznościowe (`social_search`).
 - Leady: KRS (Biuletyn), CEIDG, przetargi BZP (45 dni) i TED w kategoriach opakowania/jednorazowe/chemia/higiena, Google Maps (limity miesięczne), akcja `add_leads`.
 - Akcje do zatwierdzenia (`agent_actions`), raport tygodniowy, e-mail (SMTP).
-- Model: `claude-opus-5-5`, adaptive thinking, effort medium.
+- Modele: `claude-opus-5-6` i `claude-sonnet-5-6`, adaptive thinking, effort medium. Zaczyna Sonnet; `hand_over` przekazuje trudne zadanie Opusowi (tylko okno Krisa, nie konektor). Długa rozmowa: `compact_20260112` przy 150 tys. tokenów, `loadMsgs` wysyła historię od ostatniego bloku `compaction`; koszt streszczenia z `usage.iterations`.
 
 ## Dostęp i okno na telefon (panel v1.20, Polkrys v7.08, RTM v1.25 – 10.12.2026)
 
@@ -89,7 +89,7 @@ description: Plan budowy asystenta AI „Kris” dla Grupy Polkrys (Panel centra
 - Każdy użytkownik może nadać asystentowi własne imię (pole „Imię asystenta”), admin może to wyłączyć; w dziennikach i widokach wspólnych – nazwa domyślna.
 
 ## Modele i koszty
-- Ceny (USD/MTok, wejście/wyjście): Opus 5.5 4/20 (cache 0,20), Sonnet 5.5 2/10 (cache 0,10), Haiku 5.5 0,10/0,50. Web search 10 USD / 1000. Batch –50%.
+- Ceny (USD/MTok, wejście/wyjście): Opus 5.6 4/20 (cache 0,20), Sonnet 5.6 2/10 (cache 0,10), Haiku 5.5 0,10/0,50. Web search 10 USD / 1000. Batch –50%.
 - **Decyzja klienta (pkt 36):** proste rzeczy → Sonnet, reszta → Opus. Kris wybiera sam per zapytanie, może eskalować do Opusa; przycisk „Dokładniej” wymusza Opus; zadania automatyczne mają model na stałe. Haiku na razie nie (ewentualnie później do czytania maili).
 - Szacunek na handlowca (15 zapytań CRM + 5 enova dziennie, 35 maili odebranych, 5–10 wysłanych, raport tygodniowy, 10 leadów/tydz.): **~210 zł/mies.** (160–260); 7 osób ≈ 1 500 zł. Tylko Opus ~320 zł, z Haiku ~105–160 zł.
 - Rozliczenie: jedno firmowe konto Anthropic, **dwie przestrzenie robocze** (Workspaces) „Kris CRM” i „Kris Zarząd” z osobnymi kluczami i limitami; Kris wybiera klucz wg roli/zadania. Licznik kosztów w panelu per osoba i kategoria (CRM, osobiste, przeglądarka, poczta, automaty) + limity.

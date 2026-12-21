@@ -186,7 +186,7 @@ Firma pracuje na enova365.
 ## 9. Jak jest zbudowany (v1.01)
 
 - **Panel – `agent.js`** (moduł serwera, ładowany w `server.js`):
-  - pętla narzędzi Claude API (`@anthropic-ai/sdk`, `client.beta.messages.stream`), model `AGENT_MODEL` (domyślnie `claude-opus-5-5`), myślenie adaptacyjne, `AGENT_EFFORT`, cache promptu, serwerowy fallback przy odmowie (`server-side-fallback-2026-07-01`, `fallbacks: "default"`);
+  - pętla narzędzi Claude API (`@anthropic-ai/sdk`, `client.beta.messages.stream`), model `AGENT_MODEL` (domyślnie `claude-opus-5-6`), myślenie adaptacyjne, `AGENT_EFFORT`, cache promptu, serwerowy fallback przy odmowie (`server-side-fallback-2026-07-01`, `fallbacks: "default"`);
   - narzędzia odczytu: `get_snapshot`, `crm_schema`, `crm_query`, `get_client`, `search`, `panel_data`, `list_files`, `read_file` (PDF i zdjęcia trafiają do modelu jako dokument/obraz, xlsx/docx jako tekst) + `web_search` i `web_fetch` (serwerowe);
   - `social_search` (od v1.02): media społecznościowe – osobne wywołanie modelu z `web_search`/`web_fetch` ograniczonymi `allowed_domains` do wybranych serwisów (`SOCIAL`: LinkedIn, Facebook, Instagram, X, YouTube, TikTok, Reddit, Wykop), effort `low`; zwraca zestawienie i listę przejrzanych stron. Tylko treści publiczne – bez logowania na konta (regulaminy serwisów zabraniają automatów na kontach). Dostęp do własnych profili firmy (np. Meta Graph API, LinkedIn API) to ewentualny kolejny etap;
   - **nowi potencjalni klienci (od v1.03, moduł `leads.js`)** – do zewnętrznych usług idą tylko kryteria (branża, województwo, daty), nigdy dane klientów z CRM:

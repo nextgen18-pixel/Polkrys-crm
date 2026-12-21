@@ -107,6 +107,9 @@ Na serwerze, w folderze /opt/polkrys-crm:
      docker compose exec crm node admin-tool.js logout-all LOGIN
 
 KOPIE BAZY: CRM sam robi codzienną kopię bazy do data/backups (ostatnie 14 dni).
+KOPIA NA KOMPUTER (od v7.42): Administracja → Logowania i kopia → „Pobierz kopię z plikami” (hasło administratora).
+Rób ją np. raz w tygodniu. ODTWORZENIE: zatrzymaj CRM (docker compose down), rozpakuj archiwum do folderu data/
+(crm.db, uploads/, vapid.json), usuń stare data/crm.db-wal i data/crm.db-shm, uruchom CRM. Wszyscy logują się od nowa.
 
 
 ASYSTENT AI „KRIS” W CRM-IE (od Polkrys v7.06 / RTM v1.23, wymaga Panelu centralnego v1.18)
