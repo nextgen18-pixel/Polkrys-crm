@@ -81,7 +81,7 @@ module.exports = function mcp({ app, db, LEADS, oauth, bridge }) {
     name: t.name, title: t.title || TITLES[t.name] || t.name, description: t.description, inputSchema: t.input_schema,
     annotations: t.act
       ? { readOnlyHint: false, destructiveHint: t.confirm === true || t.name === 'crm_action', idempotentHint: false, openWorldHint: false }
-      : { readOnlyHint: true, openWorldHint: ['find_new_companies', 'find_tenders', 'google_places', 'open_link', 'find_buyers', 'find_buyers_result', 'trade_fairs', 'foreign_tenders'].includes(t.name) },
+      : { readOnlyHint: true, openWorldHint: ['find_new_companies', 'find_tenders', 'google_places', 'open_link', 'find_buyers', 'find_buyers_result', 'search_sources', 'trade_fairs', 'foreign_tenders'].includes(t.name) },
   }));
 
   // limit: 120 wywołań na 10 minut na osobę (ochrona CRM-ów, API urzędów i tokenu CEIDG)
