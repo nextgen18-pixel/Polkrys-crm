@@ -146,4 +146,5 @@ E-MAIL DO KLIENTA (od v7.53): na karcie klienta przycisk „E-mail” (gdy klien
 2. Każda osoba: w tym samym oknie swój adres i hasło do skrzynki, niżej podpis.
 Załączniki: z komputera, pliki klienta, oferty PDF; razem do 20 MB. Wysłany e-mail zapisuje się w notatkach klienta.
 Treść może napisać asystent (przyciski „Napisz w treści”, „Pokaż propozycję”), ale wysyła zawsze człowiek.
+Tłumacz pod treścią: wybierz język → „Przetłumacz i sprawdź”. AI tłumaczy, potem porównuje z oryginałem i pokazuje poprawki.
 Odpowiedzi klientów przychodzą do zwykłej skrzynki, nie do CRM-u. Po odtworzeniu CRM-u z kopii hasła do skrzynek trzeba wpisać od nowa.

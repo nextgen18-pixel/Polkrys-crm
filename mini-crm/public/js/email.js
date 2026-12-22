@@ -5,7 +5,9 @@ const emBtnHas = (d) => !!(d.email || d.contacts?.some((x) => x.email));
 const emailBtn = (d) => (emBtnHas(d) ? `<button type="button" class="btn sm" data-email="${d.id}" title="Napisz e-mail do klienta">✉️ E-mail</button>` : '');
 const EM = {};
 const emSize = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-const EM_LANG = [['', 'Język: automatycznie'], ['pl', 'Polski'], ['en', 'Angielski'], ['de', 'Niemiecki'], ['fr', 'Francuski'], ['it', 'Włoski'], ['es', 'Hiszpański'], ['cs', 'Czeski'], ['sk', 'Słowacki'], ['nl', 'Niderlandzki'], ['sv', 'Szwedzki'], ['da', 'Duński'], ['uk', 'Ukraiński'], ['lt', 'Litewski'], ['hu', 'Węgierski'], ['ro', 'Rumuński']];
+const EM_LANG = [['', 'Język: automatycznie'], ['pl', 'Polski'], ['en', 'Angielski'], ['de', 'Niemiecki'], ['fr', 'Francuski'], ['it', 'Włoski'], ['es', 'Hiszpański'], ['cs', 'Czeski'], ['sk', 'Słowacki'], ['nl', 'Niderlandzki'], ['sv', 'Szwedzki'], ['da', 'Duński'], ['uk', 'Ukraiński'], ['lt', 'Litewski'], ['hu', 'Węgierski'], ['ro', 'Rumuński'], ['pt', 'Portugalski'], ['no', 'Norweski'], ['fi', 'Fiński'], ['lv', 'Łotewski'], ['et', 'Estoński'], ['sl', 'Słoweński'], ['hr', 'Chorwacki'], ['sr', 'Serbski'], ['bg', 'Bułgarski'], ['el', 'Grecki'], ['tr', 'Turecki']];
+/** język podpowiadany w tłumaczu według kraju klienta */
+const EM_CTRY = { DE: 'de', AT: 'de', CH: 'de', LI: 'de', FR: 'fr', LU: 'fr', IT: 'it', ES: 'es', CZ: 'cs', SK: 'sk', NL: 'nl', BE: 'nl', SE: 'sv', DK: 'da', UA: 'uk', LT: 'lt', HU: 'hu', RO: 'ro', PT: 'pt', NO: 'no', FI: 'fi', LV: 'lv', EE: 'et', SI: 'sl', HR: 'hr', RS: 'sr', BG: 'bg', GR: 'el', TR: 'tr', GB: 'en', IE: 'en', US: 'en', CA: 'en', AU: 'en' };
 
 /** pasek z przyciskami zawsze widoczny na dole, komunikaty tuż nad nimi */
 const emBar = (form) => { form.classList.add('em-modal'); form.querySelector('.actions').prepend(form.querySelector('[data-err]')); };
@@ -63,6 +65,7 @@ async function emCompose(cid) {
         <div class="em-aib"><button type="button" class="btn sm pri" data-em-ai="fill">Napisz w treści</button><button type="button" class="btn sm" data-em-ai="show">Pokaż propozycję</button><button type="button" class="btn sm" data-em-ai="fix">Popraw mój tekst</button>${dictateBtn()}<select name="lang" aria-label="Język e-maila">${EM_LANG.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
         <div data-em-prop aria-live="polite"></div></div>` : ''}
       <label class="field"><span>Treść</span><textarea name="body" rows="13" maxlength="50000">${esc(dr.body || '')}</textarea></label>
+      ${kris ? `<div class="em-tr"><div class="em-aib"><select name="trlang" aria-label="Język tłumaczenia"><option value="">Przetłumacz na…</option>${EM_LANG.slice(1).map(([k, t]) => `<option value="${k}" ${k === EM_CTRY[String(d.client.country).toUpperCase()] ? 'selected' : ''}>${t}</option>`).join('')}</select><button type="button" class="btn sm" data-em-tr>Przetłumacz i sprawdź</button></div><div data-em-trout aria-live="polite"></div></div>` : ''}
       <div class="em-sig muted small">${box.signature ? `Podpis dodany automatycznie:<br>${esc(box.signature).replace(/\n/g, '<br>')}` : 'Nie masz jeszcze podpisu.'} <button type="button" class="lnk" data-em-box-open>${box.signature ? 'Zmień' : 'Dodaj podpis'}</button></div>
       <label class="chk em-copy"><input type="checkbox" name="copy" checked> Wyślij kopię do mojej skrzynki</label>
     </div>
@@ -92,6 +95,28 @@ async function emCompose(cid) {
   const prop = () => { const h = q('[data-em-prop]'); if (!h) return; const p = st.prop; h.innerHTML = p ? `<div class="em-prop"><b>${esc(p.subject)}</b><div class="em-t">${esc(p.body)}</div>${p.warn ? `<p class="small em-bad">Sprawdź: ${esc(p.warn)}</p>` : ''}<div class="btn-row"><button type="button" class="btn sm pri" data-em-use>Wstaw do e-maila</button><button type="button" class="btn sm" data-em-cp>Kopiuj</button><button type="button" class="btn sm ghost" data-em-drop>Odrzuć</button></div></div>`
     : st.undo ? `<p class="small em-done">${st.undo.warn ? `<span class="em-bad">Sprawdź: ${esc(st.undo.warn)}</span> ` : 'Treść wstawiona. Przeczytaj ją przed wysłaniem. '}<button type="button" class="lnk" data-em-undo>Cofnij</button></p>` : ''; };
   const use = (p) => { st.undo = { subject: E.subject.value, body: E.body.value, warn: p.warn }; if (p.subject && (!E.subject.value.trim() || !E.body.value.trim())) E.subject.value = p.subject; E.body.value = p.body; st.prop = null; prop(); touch(); };
+  /* tłumacz: AI tłumaczy, a potem osobno porównuje tłumaczenie z oryginałem; do e-maila trafia dopiero po „Wstaw” */
+  const T = { p: null, src: null, put: null, lang: '', busy: '' }; const lname = (k) => (EM_LANG.find((x) => x[0] === k)?.[1] || '').toLowerCase();
+  const trShow = () => {
+    const h = q('[data-em-trout]'); const p = T.p; if (!h) return; form.querySelectorAll('[data-em-tr],[data-em-chk],[data-em-tput]').forEach((x) => { x.disabled = !!T.busy; });
+    const chk = !p ? '' : T.busy ? '' : !p.checked ? '<p class="small em-bad">Tłumaczenie nie zostało sprawdzone.</p>' : p.fixes.length ? `<p class="small"><b>Sprawdzone z oryginałem, poprawiono: ${p.fixes.length}</b></p><ul class="em-fix">${p.fixes.map((f) => `<li>${f.from ? `<del>${esc(f.from)}</del> → ` : ''}<ins>${esc(f.to || 'usunięto')}</ins>${f.why ? ` <small>${esc(f.why)}</small>` : ''}</li>`).join('')}</ul>` : '<p class="small"><b>✓ Sprawdzone z oryginałem, bez błędów</b></p>';
+    h.innerHTML = `${T.busy ? `<p class="small muted">${T.busy}</p>` : ''}${p ? `<div class="em-prop">${p.subject ? `<b>${esc(p.subject)}</b>` : ''}<div class="em-t" lang="${T.lang}">${esc(p.body)}</div>${chk}${p.warn && !T.busy ? `<p class="small em-bad">Sprawdź: ${esc(p.warn)}</p>` : ''}${p.back && !T.busy ? `<details><summary>Co to znaczy po polsku</summary><div class="em-t">${esc(p.back)}</div></details>` : ''}
+      ${T.busy ? '' : `<div class="btn-row"><button type="button" class="btn sm pri" data-em-tput>Wstaw do e-maila</button><button type="button" class="btn sm" data-em-tcp>Kopiuj</button>${p.checked ? '' : '<button type="button" class="btn sm" data-em-chk>Sprawdź tłumaczenie</button>'}<button type="button" class="btn sm ghost" data-em-tdrop>Odrzuć</button></div>`}</div>`
+      : T.put && !T.busy ? `<p class="small em-done">Wstawiono tłumaczenie (${esc(lname(T.lang))}). Podpis zostaje bez zmian. <button type="button" class="lnk" data-em-chk>Sprawdź jeszcze raz</button> · <button type="button" class="lnk" data-em-tback>Wróć do oryginału</button></p>` : ''}`;
+  };
+  const trCall = (mode, tr) => api('/api/kris/mail-translate', { method: 'POST', keepalive: false, body: { mode, lang: T.lang, subject: T.src.subject, body: T.src.body, tr_subject: tr?.subject, tr_body: tr?.body } });
+  /** sprawdza tłumaczenie z okna propozycji albo to, które jest już w treści (np. po ręcznych poprawkach) */
+  async function trCheck() {
+    const tr = T.p || { subject: E.subject.value, body: E.body.value }; if (!tr.body.trim()) return err('Treść jest pusta');
+    err(''); T.busy = 'AI porównuje tłumaczenie z oryginałem…'; T.p = tr; trShow(); try { T.p = { ...await trCall('check', tr), checked: true }; } catch (x) { err(x.message); } finally { T.busy = ''; trShow(); }
+  }
+  async function trRun() {
+    const lang = E.trlang.value; if (!lang) { err('Wybierz język tłumaczenia'); return E.trlang.focus(); } if (!E.body.value.trim()) return err('Najpierw wpisz treść do przetłumaczenia');
+    // treść to nasze wstawione tłumaczenie → tłumaczymy z oryginału, nie z przekładu
+    if (!(T.put && T.src && E.body.value === T.put.body)) { T.src = { subject: E.subject.value, body: E.body.value }; T.put = null; }
+    err(''); T.lang = lang; T.p = null; T.busy = 'Tłumaczę…'; trShow();
+    try { T.p = await trCall('translate'); } catch (x) { err(x.message); } T.busy = ''; if (T.p) await trCheck(); else trShow();
+  }
   async function ai(kind, b) {
     const ask = E.ask.value.trim(); if (kind === 'fix' && !E.body.value.trim()) return err('Najpierw wpisz treść, którą mam poprawić'); if (kind !== 'fix' && !ask) { err('Napisz krótko, o czym ma być e-mail'); return E.ask.focus(); }
     err(''); const all = form.querySelectorAll('[data-em-ai]'); const t = b.textContent; all.forEach((x) => { x.disabled = true; }); b.textContent = 'Piszę…';
@@ -127,6 +152,10 @@ async function emCompose(cid) {
     if (D.emTo) { const l = list(E.to.value); if (!l.some((x) => x.toLowerCase() === D.emTo.toLowerCase())) { l.push(D.emTo); E.to.value = l.join(', '); touch(); } return; }
     if (D.emAi) return ai(D.emAi, b);
     if (D.emRm) { const id = Number(D.emRm); st.files = st.files.filter((f) => f.id !== id); files(); touch(); api(`/api/email/files/${id}`, { method: 'DELETE' }).catch(() => {}); return; }
+    if ('emTr' in D) return trRun(); if ('emChk' in D) return trCheck(); if ('emTdrop' in D) { T.p = null; return trShow(); }
+    if ('emTcp' in D) return navigator.clipboard.writeText(T.p.body).then(() => toast('Skopiowano ✓'), () => toast('Nie udało się skopiować', true));
+    if ('emTput' in D) { if (T.p.subject) E.subject.value = T.p.subject; E.body.value = T.p.body; T.put = { body: E.body.value }; T.p = null; st.undo = null; prop(); trShow(); return touch(); }
+    if ('emTback' in D) { E.subject.value = T.src.subject; E.body.value = T.src.body; T.put = null; trShow(); return touch(); }
     if ('emUse' in D) return use(st.prop); if ('emDrop' in D) { st.prop = null; return prop(); }
     if ('emCp' in D) return navigator.clipboard.writeText(st.prop.body).then(() => toast('Skopiowano ✓'), () => toast('Nie udało się skopiować', true));
     if ('emUndo' in D) { E.subject.value = st.undo.subject; E.body.value = st.undo.body; st.undo = null; prop(); return touch(); }
