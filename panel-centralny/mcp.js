@@ -24,7 +24,7 @@ const LEADS_INSTR = 'Wyszukiwanie potencjalnych klientów dla Grupy Polkrys (opa
   + 'nowo zarejestrowane firmy z KRS (spółki) i CEIDG (jednoosobowe działalności) oraz przetargi publiczne (BZP, TED). '
   + 'Pole „w CRM” mówi, czy firma jest już klientem w Polkrys CRM lub RTM CRM. Ten sposób połączenia tylko czyta.';
 const LEADS_ONLY = ['find_new_companies', 'find_tenders'];
-const TITLES = { find_new_companies: 'Nowe firmy (KRS, CEIDG)', find_tenders: 'Przetargi (BZP, TED)', crm_get: 'Dane z CRM', crm_read: 'Odczyt z CRM', crm_action: 'Zmiana w CRM',
+const TITLES = { find_buyers: 'Znajdź odbiorców', find_buyers_result: 'Wynik wyszukiwania', found_contacts: 'Znalezione kontakty', trade_fairs: 'Targi', foreign_tenders: 'Przetargi w Europie', trade_portals: 'Portale branżowe i przetargowe', save_contacts: 'Zapis kontaktów', find_new_companies: 'Nowe firmy (KRS, CEIDG)', find_tenders: 'Przetargi (BZP, TED)', crm_get: 'Dane z CRM', crm_read: 'Odczyt z CRM', crm_action: 'Zmiana w CRM',
   carton_price: 'Cena kartonów (kalkulator)', lita_price: 'Tacki – tektura lita', create_offer: 'Nowa oferta Polkrys', offer_pdf: 'PDF oferty', create_file: 'Plik do pobrania',
   find_client: 'Szukaj klienta', read_file: 'Odczyt pliku', add_client: 'Nowy klient', add_client_note: 'Notatka u klienta', add_reminder: 'Przypomnienie', add_meeting: 'Spotkanie',
   send_email: 'E-mail', send_chat: 'Wiadomość na czacie CRM' };
@@ -81,7 +81,7 @@ module.exports = function mcp({ app, db, LEADS, oauth, bridge }) {
     name: t.name, title: t.title || TITLES[t.name] || t.name, description: t.description, inputSchema: t.input_schema,
     annotations: t.act
       ? { readOnlyHint: false, destructiveHint: t.confirm === true || t.name === 'crm_action', idempotentHint: false, openWorldHint: false }
-      : { readOnlyHint: true, openWorldHint: ['find_new_companies', 'find_tenders', 'google_places', 'open_link'].includes(t.name) },
+      : { readOnlyHint: true, openWorldHint: ['find_new_companies', 'find_tenders', 'google_places', 'open_link', 'find_buyers', 'find_buyers_result', 'trade_fairs', 'foreign_tenders'].includes(t.name) },
   }));
 
   // limit: 120 wywołań na 10 minut na osobę (ochrona CRM-ów, API urzędów i tokenu CEIDG)

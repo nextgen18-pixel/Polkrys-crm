@@ -4,8 +4,9 @@
 const AP_GROUPS = [['decision', 'Decydenci'], ['buyers', 'Zakupy i logistyka'], ['all', 'Wszyscy']];
 const apDomain = (v) => { let d = String(v || '').trim().toLowerCase(); if (d.includes('@')) d = d.split('@').pop(); d = d.replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').split(/[/?#:\s]/)[0]; return /\.[a-z]{2,}$/.test(d) && !/^(gmail|wp|o2|onet|op|interia|poczta|tlen|vp|gazeta|yahoo|hotmail|outlook|live|icloud|gmx|web|t-online|me|int)\./.test(d) ? d : ''; };
 const apCall = (what, body) => api(`/api/kris/apollo/${what}`, { method: 'POST', body });
-function apolloDialog(cid) {
-  const d = S.detail.get(cid); if (!d) return;
+/** cid = karta klienta; albo ext = firma z wyszukiwarki kontaktów { name, website, email, save(osoba) } */
+function apolloDialog(cid, ext) {
+  const d = ext || S.detail.get(cid); if (!d) return;
   const st = { domain: apDomain(d.website) || apDomain(d.email) || (d.contacts || []).map((c) => apDomain(c.email)).find(Boolean) || '', group: 'decision', page: 1, people: null, total: 0, firms: null, got: new Map(), busy: '', err: '', cr: null };
   const m = modal('Osoby decyzyjne – Apollo', '<div class="ap" data-ap></div>', { cancel: 'Zamknij', wide: true });
   const host = m.form.querySelector('[data-ap]'); const alive = () => document.contains(host);
@@ -17,7 +18,7 @@ function apolloDialog(cid) {
         ${g.mobile ? `<span>📱 <a href="tel:${esc(g.mobile)}">${esc(g.mobile)}</a></span>` : g.phoneState === 'pending' ? '<span class="m">📱 Apollo szuka numeru… (do kilku minut)</span>' : g.phoneState === 'none' ? '<span class="m">📱 numeru komórkowego nie znaleziono</span>' : ''}
         ${g.companyPhone ? `<span class="m">telefon firmy: ${esc(g.companyPhone)}</span>` : ''}${g.linkedin ? `<a href="${esc(g.linkedin)}" target="_blank" rel="noopener noreferrer">LinkedIn</a>` : ''}`
         : `<span class="m small">${[p.hasEmail ? 'jest e-mail' : 'brak e-maila', p.hasPhone ? 'jest telefon' : ''].filter(Boolean).join(' · ')}</span>`}</div>
-      <div class="ap-b">${b ? '<span class="m">Pobieram…</span>' : g ? `<button type="button" class="btn sm pri" data-apb="save" ${g.saved ? 'disabled' : ''}>${g.saved ? 'Zapisane u klienta' : 'Dodaj do klienta'}</button>${!g.phoneState ? '<button type="button" class="btn sm" data-apb="phone">+ telefon (do 9 kredytów)</button>' : ''}`
+      <div class="ap-b">${b ? '<span class="m">Pobieram…</span>' : g ? `<button type="button" class="btn sm pri" data-apb="save" ${g.saved ? 'disabled' : ''}>${g.saved ? 'Zapisane' : ext ? 'Zapisz przy firmie' : 'Dodaj do klienta'}</button>${!g.phoneState ? '<button type="button" class="btn sm" data-apb="phone">+ telefon (do 9 kredytów)</button>' : ''}`
         : p.have ? '<button type="button" class="btn sm" data-apb="mail">Pokaż (już pobrane)</button>' : `<button type="button" class="btn sm" data-apb="mail" ${p.hasEmail ? '' : 'disabled'}>E-mail (1 kredyt)</button>${p.hasPhone ? '<button type="button" class="btn sm" data-apb="phone">E-mail i telefon (do 9)</button>' : ''}`}</div></div>`;
   };
   function draw() {
@@ -40,7 +41,8 @@ function apolloDialog(cid) {
     }
   }
   async function save(id) {
-    const g = st.got.get(id); const fresh = await api(`/api/clients/${cid}`); const cs = fresh.contacts || []; const nn = (t) => String(t || '').trim().toLowerCase(); const phone = g.mobile || g.companyPhone || '';
+    const g = st.got.get(id); if (ext) { await ext.save(g); g.saved = true; return toast('Zapisano osobę przy tej firmie'); }
+    const fresh = await api(`/api/clients/${cid}`); const cs = fresh.contacts || []; const nn = (t) => String(t || '').trim().toLowerCase(); const phone = g.mobile || g.companyPhone || '';
     const at = cs.findIndex((x) => (g.email && nn(x.email) === nn(g.email)) || (g.name && nn(x.name) === nn(g.name)));
     if (at < 0 && cs.length >= 20) throw new Error('Ten klient ma już 20 osób kontaktowych');
     const contacts = at < 0 ? [...cs, { name: g.name, role: String(g.title || '').slice(0, 80), phone, email: g.email }] : cs.map((x, k) => (k === at ? { ...x, role: x.role || String(g.title || '').slice(0, 80), phone: x.phone || phone, email: x.email || g.email } : x));

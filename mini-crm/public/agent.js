@@ -392,7 +392,7 @@
   /** administrator panelu: ustawienia Krisa dla całej firmy (panel i oba CRM-y) */
   /* Głosy ElevenLabs (administrator panelu albo Polkrys CRM): głos firmy + głosy, z których każdy wybiera swój */
   /** przycisk „Znajdź osoby (Apollo)” na karcie klienta widzi tylko osoba z licencją */
-  const markApollo = () => document.documentElement.classList.toggle('has-apollo', !!st.status?.apollo);
+  const markApollo = () => { document.documentElement.classList.toggle('has-apollo', !!st.status?.apollo); document.documentElement.classList.toggle('has-finder', !!st.status?.finder); };
   /** administrator: komu przydzielono licencje Apollo, limit kredytów */
   async function showApollo(data) {
     $('.ag-list')?.remove(); st.view = 'apollo'; setTitle('Apollo');

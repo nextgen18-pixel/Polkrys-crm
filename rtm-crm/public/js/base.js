@@ -423,7 +423,7 @@ async function boot() {
   const [fromHash, , cardFromHash] = location.hash.replace(/^#\/?/, '').split('/');
   const first = S.cfg.sections[0]?.id;
   if (sec === '__admin' && S.me.isAdmin) S.adminTab = 'users'; // powiadomienie o prośbie o konto → od razu lista do zatwierdzenia
-  go(sec === '__admin' && S.me.isAdmin ? '__admin' : S.cfg.sections.some((s) => s.id === sec) ? sec : S.cfg.sections.some((s) => s.id === fromHash) ? fromHash : (localStorage.getItem('crm_view') || first), true);
+  go(sec === '__admin' && S.me.isAdmin ? '__admin' : S.cfg.sections.some((s) => s.id === sec) ? sec : S.cfg.sections.some((s) => s.id === fromHash) || fromHash === '__find' ? fromHash : (localStorage.getItem('crm_view') || first), true);
   const cl = Number(params.get('client'));
   if (cl) openClient(cl);
   else if (Number(cardFromHash) && S.view === fromHash) openClientCard(Number(cardFromHash), true);
@@ -590,7 +590,7 @@ function navSvg(s) {
 }
 
 /* ---------------- Szkielet: menu boczne + górny pasek ---------------- */
-function sectionById(id) { return S.cfg.sections.find((s) => s.id === id) || (id === '__chat' ? { id: '__chat', type: 'chat', name: 'Czat', level: 'full' } : id === '__mail' ? { id: '__mail', type: 'mail', name: 'Wiadomości', level: 'full' } : undefined); }
+function sectionById(id) { return S.cfg.sections.find((s) => s.id === id) || (id === '__chat' ? { id: '__chat', type: 'chat', name: 'Czat', level: 'full' } : id === '__mail' ? { id: '__mail', type: 'mail', name: 'Wiadomości', level: 'full' } : id === '__find' ? { id: '__find', type: 'finder', name: 'Wyszukiwarka kontaktów', level: 'full' } : undefined); }
 function renderShell() {
   const sideTop = document.querySelector('.side')?.scrollTop || 0; // przewinięcie menu zostaje po odświeżeniu
   $app.innerHTML = `
@@ -654,7 +654,7 @@ function renderNav() {
     const cnt = navCount(s);
     return `<a data-sec="${esc(s.id)}" href="#/${esc(s.id)}" draggable="true" class="${S.view === s.id ? 'act' : ''}">
       <span class="grip">⋮⋮</span><span class="ic">${esc(s.icon || '•')}</span>${navSvg(s)}<span class="nm">${esc(s.name)}</span>${cnt}<button class="nav-edit" data-nav-edit="${esc(s.id)}" title="Zmień nazwę / usuń" aria-label="Edytuj pozycję menu">✎</button></a>`;
-  }).join('') + `<a data-sec="__mail" href="#/__mail" class="${S.view === '__mail' ? 'act' : ''}"><span class="grip"></span><span class="ic">✉️</span>${navSvg({ type: 'mail' })}<span class="nm">Wiadomości</span>${typeof M !== 'undefined' && M.unread ? `<span class="cnt red">${M.unread}</span>` : ''}</a>`;
+  }).join('') + `<a data-sec="__find" href="#/__find" class="nav-find ${S.view === '__find' ? 'act' : ''}"><span class="grip"></span><span class="ic">🌍</span><svg class="ics" aria-hidden="true"><use href="#ti-globe"/></svg><span class="nm">Wyszukiwarka kontaktów</span></a>` + `<a data-sec="__mail" href="#/__mail" class="${S.view === '__mail' ? 'act' : ''}"><span class="grip"></span><span class="ic">✉️</span>${navSvg({ type: 'mail' })}<span class="nm">Wiadomości</span>${typeof M !== 'undefined' && M.unread ? `<span class="cnt red">${M.unread}</span>` : ''}</a>`;
   renderBottomBar();
   document.querySelectorAll('[data-sec="__admin"]').forEach((a) => a.classList.toggle('act', S.view === '__admin'));
   const ap = document.getElementById('adm-pend'); if (ap) { ap.hidden = !S.me?.pendingUsers; ap.textContent = S.me?.pendingUsers || ''; }
@@ -751,7 +751,7 @@ async function renderView() {
   if (typeof leaveRoutes === 'function' && S.view !== S.routesView) leaveRoutes();
   const sec = S.view === '__admin' ? { id: '__admin', type: 'admin', name: 'Administracja' } : sectionById(S.view);
   if (!sec) { v.innerHTML = '<div class="empty card glass">Brak dostępnych sekcji. Skontaktuj się z administratorem.</div>'; return; }
-  setTitle(esc(sec.name), sec.type !== 'admin');
+  setTitle(esc(sec.name), !['admin', 'finder'].includes(sec.type));
   document.body.dataset.view = sec.type;
   try {
     if (S.cardId && ['clients', 'leads', 'clientlist'].includes(sec.type)) return await renderClientCard(v, S.cardId);
@@ -768,6 +768,7 @@ async function renderView() {
       case 'files': return await renderFiles(v, sec);
       case 'chat': return await renderChatPage(v, sec);
       case 'mail': return await renderMail(v, sec);
+      case 'finder': return await renderFinder(v);
       case 'admin': return await renderAdmin(v);
       default: v.innerHTML = '';
     }

@@ -349,6 +349,12 @@ z tego tygodnia” albo „otwarte przetargi na opakowania”:
       APOLLO_API_KEY=...
     Potem w oknie asystenta: ☰ → „Apollo – licencje i kredyty”: liczba wykupionych licencji, miesięczny
     limit kredytów i osoby z licencją. Apollo sprzedaje licencje na osobę i zabrania ich współdzielenia.
+  - Wyszukiwarka kontaktów (menu w obu CRM-ach): firmy w wybranym kraju po zdaniu albo zdjęciu produktu, przetargi,
+    targi, baza portali, archiwum, nauka z ocen. Działa bez dodatkowych kluczy. Koszt AI idzie w limit asystenta danej osoby.
+    Prawdziwe wyniki Google danego kraju: konto na serper.dev → API Key → w .env panelu:
+      SERPER_API_KEY=...
+      SERPER_MONTHLY_LIMIT=2000   (najwyżej tyle zapytań w miesiącu)
+    GOOGLE_MAPS_API_KEY (jeśli jest) dokłada Google Maps. Z Map bierzemy tylko adres strony firmy, resztę ze strony firmy.
 Wybrane firmy asystent proponuje dodać do „Moich klientów” – po zatwierdzeniu.
 
 Koszt: płatność za użycie w konsoli Anthropic – przy codziennej pracy jednej osoby zwykle

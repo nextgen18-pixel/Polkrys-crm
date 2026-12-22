@@ -230,6 +230,24 @@ module.exports = function leads({ db, now, str, HttpError, fmt, getStore, setSto
   const pkdMatch = (code, pre) => { const c = String(code || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase(); return pre.some((p) => c.startsWith(p)); };
   const kwRe = (list) => (Array.isArray(list) && list.length ? new RegExp(list.map((k) => plain(k).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).filter(Boolean).join('|'), 'i') : null);
 
+  /** Google Maps (Text Search) z limitem miesięcznym: region/język dowolnego kraju (domyślnie Polska) */
+  async function places(q, { lang = 'pl', region = 'PL', contacts = false, pages = 1 } = {}) {
+    const key = (process.env.GOOGLE_MAPS_API_KEY || '').trim(); const sku = contacts ? 'text_search_enterprise' : 'text_search_pro';
+    const cap = contacts ? Number(process.env.GOOGLE_MAPS_LIMIT_ENTERPRISE) || 900 : Number(process.env.GOOGLE_MAPS_LIMIT_PRO) || 4500;
+    const month = today().slice(0, 7); const used = () => db.prepare('SELECT n FROM lead_usage WHERE month=? AND sku=?').get(month, sku)?.n || 0;
+    if (used() + 1 > cap) throw Object.assign(new Error(`Miesięczny limit zapytań Google Maps (${sku}: ${cap}) jest wykorzystany – nie wysyłam, żeby nie generować kosztów. Limit zmienia się w .env (GOOGLE_MAPS_LIMIT_PRO / GOOGLE_MAPS_LIMIT_ENTERPRISE).`), { limit: true });
+    const mask = ['places.id', 'places.displayName', 'places.formattedAddress', 'places.primaryTypeDisplayName', 'places.businessStatus', 'places.googleMapsUri',
+      ...(contacts ? ['places.nationalPhoneNumber', 'places.websiteUri', 'places.rating', 'places.userRatingCount'] : []), 'nextPageToken'].join(',');
+    const found = []; let token = '';
+    for (let p = 0; p < pages && used() < cap; p++) {
+      const j = await getJson(PLACES_API, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': mask }, body: JSON.stringify({ textQuery: q, languageCode: lang, regionCode: region, pageSize: 20, ...(token ? { pageToken: token } : {}) }) }, 1);
+      db.prepare('INSERT INTO lead_usage (month,sku,n) VALUES (?,?,1) ON CONFLICT(month,sku) DO UPDATE SET n=n+1').run(month, sku);
+      for (const x of j?.places || []) if (!found.some((f) => f.id === x.id)) found.push(x);
+      token = j?.nextPageToken; if (!token) break;
+    }
+    return { found, used: used(), cap, sku };
+  }
+
   /* ======================= narzędzia odczytu ======================= */
   const READ = {
     async find_new_companies(i) {
@@ -351,23 +369,9 @@ module.exports = function leads({ db, now, str, HttpError, fmt, getStore, setSto
       const key = (process.env.GOOGLE_MAPS_API_KEY || '').trim();
       if (!key) return 'Google Maps jest wyłączone: brak GOOGLE_MAPS_API_KEY w .env panelu. Powiedz dyrektorowi, że to płatne API Google (z darmowym limitem miesięcznym) i że klucz trzeba założyć w Google Cloud. Zamiast tego możesz użyć web_search.';
       const q = str(i.query, 300).trim(); if (q.length < 3) throw new HttpError(400, 'query: np. „pizzeria Toruń”');
-      const contacts = !!i.with_contacts;
-      const sku = contacts ? 'text_search_enterprise' : 'text_search_pro';
-      const cap = contacts ? Number(process.env.GOOGLE_MAPS_LIMIT_ENTERPRISE) || 900 : Number(process.env.GOOGLE_MAPS_LIMIT_PRO) || 4500;
-      const month = today().slice(0, 7);
-      const used = () => db.prepare('SELECT n FROM lead_usage WHERE month=? AND sku=?').get(month, sku)?.n || 0;
-      const pages = Math.min(3, Math.max(1, Math.ceil((Number(i.max_results) || 20) / 20)));
-      if (used() + 1 > cap) return `Miesięczny limit zapytań Google Maps (${sku}: ${cap}) jest wykorzystany – nie wysyłam, żeby nie generować kosztów. Limit zmienia się w .env (GOOGLE_MAPS_LIMIT_PRO / GOOGLE_MAPS_LIMIT_ENTERPRISE).`;
-      const mask = ['places.id', 'places.displayName', 'places.formattedAddress', 'places.primaryTypeDisplayName', 'places.businessStatus', 'places.googleMapsUri',
-        ...(contacts ? ['places.nationalPhoneNumber', 'places.websiteUri', 'places.rating', 'places.userRatingCount'] : []), 'nextPageToken'].join(',');
-      const found = []; let token = '';
-      for (let p = 0; p < pages && used() < cap; p++) {
-        const body = { textQuery: q, languageCode: 'pl', regionCode: 'PL', pageSize: 20, ...(token ? { pageToken: token } : {}) };
-        const j = await getJson(PLACES_API, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': mask }, body: JSON.stringify(body) }, 1);
-        db.prepare('INSERT INTO lead_usage (month,sku,n) VALUES (?,?,1) ON CONFLICT(month,sku) DO UPDATE SET n=n+1').run(month, sku);
-        for (const x of j?.places || []) if (!found.some((f) => f.id === x.id)) found.push(x);
-        token = j?.nextPageToken; if (!token) break;
-      }
+      const contacts = !!i.with_contacts; let r;
+      try { r = await places(q, { contacts, pages: Math.min(3, Math.max(1, Math.ceil((Number(i.max_results) || 20) / 20))) }); } catch (e) { if (e.limit) return e.message; throw e; }
+      const { found, used, cap, sku } = r;
       const known = await knownNames(); const t = now();
       const rows = found.map((x) => {
         const seen = db.prepare('SELECT first_seen FROM lead_places WHERE place_id=?').get(x.id);
@@ -378,7 +382,7 @@ module.exports = function leads({ db, now, str, HttpError, fmt, getStore, setSto
           nowyWPanelu: !seen, pierwszyRazWidziany: seen ? fmt(seen.first_seen) : 'teraz', juzZnany: known.get(norm(x.displayName?.text)) || undefined, mapa: x.googleMapsUri };
       });
       return { zrodlo: 'Google Maps (Places API)', zapytanie: q, wynikow: rows.length, nowych: rows.filter((r) => r.nowyWPanelu).length,
-        zuzycieWMiesiacu: `${used()} / ${cap} zapytań (${sku})`, miejsca: i.only_new ? rows.filter((r) => r.nowyWPanelu) : rows,
+        zuzycieWMiesiacu: `${used} / ${cap} zapytań (${sku})`, miejsca: i.only_new ? rows.filter((r) => r.nowyWPanelu) : rows,
         uwaga: `„nowyWPanelu” = panel nie widział tego miejsca w poprzednich wyszukiwaniach (pierwsze wyszukiwanie w danym mieście pokazuje wszystkie jako nowe). ${contacts ? 'Mała liczba opinii często oznacza nowo otwarty lokal.' : 'Telefon, www i liczba opinii są dostępne z with_contacts=true (droższe zapytanie).'}` };
     },
   };
@@ -442,5 +446,5 @@ module.exports = function leads({ db, now, str, HttpError, fmt, getStore, setSto
   const LABELS = { find_new_companies: '🏢 Szukam nowych firm (KRS/CEIDG)', find_tenders: '📑 Szukam przetargów', google_places: '📍 Szukam w Google Maps' };
   const SYSTEM = `- Nowi potencjalni klienci: find_new_companies (nowe spółki z KRS i – jeśli jest token – jednoosobowe działalności z CEIDG, filtr po branży/PKD i województwie), find_tenders (przetargi w całej Polsce z BZP i TED – kategorie opakowania, jednorazowe, chemia, higiena albo własne CPV/słowa), google_places (lokale z Google Maps – płatne, oszczędnie). Przy leadach podawaj źródło, datę i dane identyfikacyjne (NIP/KRS). Wybrane firmy proponujesz dodać do Moich klientów akcją add_leads.`;
 
-  return { READ, ACT, TOOLS, LABELS, SYSTEM, syncAll, coverage };
+  return { READ, ACT, TOOLS, LABELS, SYSTEM, syncAll, coverage, places };
 };
