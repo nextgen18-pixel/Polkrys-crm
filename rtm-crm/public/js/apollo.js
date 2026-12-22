@@ -8,7 +8,7 @@ const apCall = (what, body) => api(`/api/kris/apollo/${what}`, { method: 'POST',
 function apolloDialog(cid, ext) {
   const d = ext || S.detail.get(cid); if (!d) return;
   const st = { domain: apDomain(d.website) || apDomain(d.email) || (d.contacts || []).map((c) => apDomain(c.email)).find(Boolean) || '', group: 'decision', page: 1, people: null, total: 0, firms: null, got: new Map(), busy: '', err: '', cr: null };
-  const m = modal('Osoby decyzyjne – Apollo', '<div class="ap" data-ap></div>', { cancel: 'Zamknij', wide: true });
+  const m = modal(ext?.title || 'Osoby decyzyjne – Apollo', `${ext?.hint ? `<p class="small">${esc(ext.hint)}</p>` : ''}<div class="ap" data-ap></div>`, { cancel: ext?.cancel || 'Zamknij', wide: true });
   const host = m.form.querySelector('[data-ap]'); const alive = () => document.contains(host);
   const credits = async () => { try { st.cr = await api('/api/kris/apollo'); draw(); } catch { /* bez licznika */ } };
   const card = (p) => {
@@ -59,5 +59,5 @@ function apolloDialog(cid, ext) {
     return run(id, async () => { const c = await apCall('reveal', { id, phone: a === 'phone' }); st.got.set(id, { ...c, saved: false }); if (c.phoneState === 'pending') poll(id); credits(); });
   });
   host.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-apd]')) { e.preventDefault(); st.domain = e.target.value; search(); } });
-  draw(); credits(); if (st.domain) search();
+  draw(); credits(); if (st.domain) search(); return m;
 }
