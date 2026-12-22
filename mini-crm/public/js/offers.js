@@ -75,7 +75,7 @@ function ofDrawList() {
 document.addEventListener('input', (e) => { const k = e.target.dataset?.oflf; if (!k) return; S.of.lf[k] = e.target.value; ofDrawList(); });
 document.addEventListener('click', (e) => {
   if (e.target.matches?.('[data-oflf-all]')) { S.of.lf.all = e.target.checked; return ofDrawList(); }
-  const dl = e.target.closest('[data-ofdl]'); if (dl) { toast('Tworzę plik…'); return ofDownload(dl.dataset.ofdl); }
+  const dl = e.target.closest('[data-ofdl]'); if (dl) return ofListDownload(dl.dataset.ofdl, dl.closest('tr')).catch((er) => toast(er.message, true));
   const tg = e.target.closest('[data-oflf-tog]'); if (tg) { S.of.lfOpen = !S.of.lfOpen; tg.setAttribute('aria-expanded', S.of.lfOpen); tg.closest('.of-lf').classList.toggle('open', S.of.lfOpen); return; }
   if (e.target.closest('[data-oflf-clear]')) { S.of.lf = { q: '', from: '', to: '', all: S.of.lf.all, sim: '' }; document.querySelectorAll('[data-oflf]').forEach((i) => { i.value = ''; }); return ofDrawList(); }
   // klik w wiersz (poza przyciskami) = edycja własnej oferty
@@ -371,6 +371,29 @@ async function ofDownload(url) {
   const blob = await r.blob(); const name = decodeURIComponent((r.headers.get('Content-Disposition') || '').match(/filename="?([^";]+)"?/)?.[1] || (url.endsWith('xlsx') ? 'oferta.xlsx' : 'oferta.pdf'));
   const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
 }
+/** kontrola przed pobraniem: bez uwag nic się nie pokazuje; uwagi raz zaakceptowane nie wracają przy tej samej ofercie.
+    Zwraca true = pobieraj. Gdy sprawdzenie się nie uda, nie blokujemy pracy. */
+const ofOkKey = (iss) => iss.map((x) => x.text).join('|');
+const ofOkRead = () => { try { return JSON.parse(localStorage.getItem('of_ok') || '{}') || {}; } catch { return {}; } };
+function ofOkSave(id, key) { try { const m = ofOkRead(); delete m[id]; m[id] = key; localStorage.setItem('of_ok', JSON.stringify(Object.fromEntries(Object.entries(m).slice(-60)))); } catch { /* pamięć przeglądarki niedostępna */ } }
+async function ofCheck({ id = null, body = null }) {
+  let r; try { r = body ? await api('/api/offers/check', { method: 'POST', body: { ...body, id } }) : await api(`/api/offers/${id}/check`); } catch { return { go: true, key: '' }; }
+  const iss = r.issues || []; const key = ofOkKey(iss);
+  if (!iss.length || (id && ofOkRead()[id] === key)) return { go: true, key: '' };
+  const go = await new Promise((resolve) => {
+    const m = modal('Zanim wyślesz tę ofertę', `<ul class="of-chk">${iss.map((x) => `<li>${esc(x.text)}</li>`).join('')}</ul><p class="m small">Nic nie zostało zmienione. To tylko podpowiedź – decyzja należy do Ciebie.</p>`, { submit: 'Pobierz mimo to', cancel: 'Popraw', onSubmit: () => resolve(true) });
+    m.form.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => resolve(false)));
+    m.form.closest('.modal-bg').addEventListener('mousedown', (e) => { if (e.target.classList.contains('modal-bg')) resolve(false); });
+  });
+  if (go && id) ofOkSave(id, key);
+  return { go, key };
+}
+/** pobranie z listy ofert: „Popraw” otwiera ofertę do edycji (autor / administrator) */
+async function ofListDownload(url, tr) {
+  const id = Number(url.match(/offers\/(\d+)\//)[1]); const c = await ofCheck({ id });
+  if (!c.go) { if (tr?.classList.contains('of-row-ed')) await ofOpen(id, false); return; }
+  toast('Tworzę plik…'); return ofDownload(url);
+}
 async function ofGenerate(what) {
   const d = S.of.draft;
   if (d.sim && !String(d.clientName || '').trim()) d.clientName = 'Klient testowy';
@@ -379,10 +402,12 @@ async function ofGenerate(what) {
   const noName = d.items.find((i) => !String(i.name || '').trim()); if (noName) throw new Error('Wpisz nazwę własnego produktu');
   const noPrice = d.items.filter((i) => i.price === null || i.price === undefined);
   if (noPrice.length) throw new Error(`Wpisz cenę przy: ${noPrice.slice(0, 3).map((i) => i.name).join(', ')}${noPrice.length > 3 ? '…' : ''}`);
-  await ofSaveTemplates(d.blocks);
   const body = { ...ofPayload(d, 'products'), items: d.items.map((i) => ({ name: i.name, price: i.price, unit: i.unit, pack: i.pack || null, custom: i.custom || undefined, base: i.custom ? i.base : undefined, size: i.custom ? i.size || '' : undefined, carton: i.carton || null, qty: d.withQty ? i.qty : null })) };
+  const chk = what === 'pdf' || what === 'xlsx' ? await ofCheck({ id: d.id, body }) : { go: true, key: '' };
+  if (!chk.go) return;
+  await ofSaveTemplates(d.blocks);
   const o = d.id ? await api(`/api/offers/${d.id}`, { method: 'PUT', body }) : await api('/api/offers', { method: 'POST', body });
-  d.id = o.id; S.of.blocks = null;
+  d.id = o.id; S.of.blocks = null; if (chk.key) ofOkSave(o.id, chk.key);
   if (what === 'pdf') { toast(`Tworzę PDF ${o.number}…`); ofDownload(`/api/offers/${o.id}/pdf`); }
   else if (what === 'xlsx') { toast(`Tworzę Excel ${o.number}…`); ofDownload(`/api/offers/${o.id}/xlsx`); }
   else toast(`Zapisano ofertę ${o.number}`);
@@ -441,8 +466,9 @@ async function ofImpGenerate(what) {
   const items = im.items.filter((x) => x.keep && x.price !== null);
   if (!items.length) throw new Error('Brak pozycji z ceną');
   const body = { ...ofPayload(im, 'pricelist'), items: items.map((x) => ({ name: x.name, price: x.price, unit: im.priceMode === 'szt' ? 'szt' : 'op', pack: x.pack, currency: x.currency || 'PLN' })) };
+  const chk = await ofCheck({ id: im.id, body }); if (!chk.go) return;
   const o = im.id ? await api(`/api/offers/${im.id}`, { method: 'PUT', body }) : await api('/api/offers', { method: 'POST', body });
-  im.id = o.id;
+  im.id = o.id; if (chk.key) ofOkSave(o.id, chk.key);
   toast(`Tworzę ${what === 'pdf' ? 'PDF' : 'Excel'} – ${o.number}…`);
   ofDownload(`/api/offers/${o.id}/${what}`);
 }
@@ -459,7 +485,7 @@ async function ofContactsFill() {
     </tbody></table></div><p class="m small">Zapisujesz przyciskiem „Zapisz ustawienia” na dole.</p>`;
 }
 async function ofSettings(body) {
-  const s = S.of.settings;
+  const s = S.of.settings; const chkOn = (await api('/api/offers/check-pref')).on;
   body.innerHTML = `<div class="of-set">
     <div class="card glass pad">
       <h3>Nagłówek, stopka i dane firmy</h3>
@@ -488,6 +514,11 @@ async function ofSettings(body) {
       <div class="btn-row end"><button class="btn pri" data-ofb="saveset">Zapisz ustawienia</button></div>
     </div>
     <div class="card glass pad">
+      <h3>Sprawdzanie oferty przed pobraniem</h3>
+      <label class="chk"><input type="checkbox" id="of-chk-on" ${chkOn ? 'checked' : ''}> pokaż uwagę, gdy coś wygląda na pomyłkę (cena, nadruk, koszty wewnętrzne, termin)</label>
+      <p class="m small">Ustawienie tylko dla Ciebie, zapisuje się od razu. Gdy oferta jest w porządku, nic się nie pokazuje.</p>
+    </div>
+    <div class="card glass pad">
       <h3>Stałe okna treści dodatkowej</h3>
       <p class="muted">Okna z zaznaczonym „dodawaj do każdej nowej oferty” pojawiają się automatycznie w nowych ofertach (można je tam zmienić lub usunąć).</p>
       <div id="of-blocks">${ofBlocksHtml(S.of.blocks, 'tpl')}</div>
@@ -499,6 +530,9 @@ async function ofSettings(body) {
       <div class="btn-row"><label class="btn sm">⇪ Dodaj produkty z Excela<input type="file" accept=".xlsx" data-ofcat="add" hidden></label><label class="btn sm" title="Podmienia tylko kategorię z pliku (np. samą tekturę litą) – reszta katalogu zostaje">⇪ Aktualizuj kategorię z pliku<input type="file" accept=".xlsx" data-ofcat="category" hidden></label><label class="btn sm">⇪ Zastąp całą listę plikiem Excel<input type="file" accept=".xlsx" data-ofcat="replace" hidden></label></div>
       <p class="m small">Plik: pierwsza kolumna = nazwa produktu (jak w Lita_CRM.xlsx). Kategoria, grupa, rozmiar i karton (np. „10xA100” = 10 op. po 100 szt.) odczytują się z nazwy. „Aktualizuj kategorię” podmienia tylko kategorie obecne w pliku (np. Tektura lita), reszta katalogu zostaje.</p>
     </div></div>`;
+  document.getElementById('of-chk-on').addEventListener('change', async (e) => {
+    try { await api('/api/offers/check-pref', { method: 'PUT', body: { on: e.target.checked } }); toast(e.target.checked ? 'Sprawdzanie ofert włączone' : 'Sprawdzanie ofert wyłączone'); } catch (er) { e.target.checked = !e.target.checked; toast(er.message, true); }
+  });
   if (S.me.isAdmin) ofContactsFill();
 }
 

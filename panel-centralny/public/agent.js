@@ -747,6 +747,8 @@
       ${sttHtml()}
       ${st.status?.modelFast ? `<h4>Model AI</h4>
       <label class="ag-vo ${st.status.precise ? 'cur' : ''}"><input type="checkbox" id="agPrecise" ${st.status.precise ? 'checked' : ''}><span><b>Dokładniej</b><small>zawsze najmocniejszy model – lepsze analizy, ale wolniej i drożej. Wyłączone: proste pytania obsługuje szybszy model, trudne (analizy, oferty, raporty, nowe firmy, pliki) mocniejszy.</small></span></label>` : ''}
+      ${s.offerCheck ? `<h4>Oferty</h4>
+      <label class="ag-vo"><input type="checkbox" id="agOfChk" disabled><span><b>Sprawdzaj ofertę przed pobraniem</b><small>odzywam się tylko, gdy coś wygląda na pomyłkę: cena, nadruk, koszty wewnętrzne, termin. Niczego sam nie zmieniam.</small></span></label>` : ''}
       <h4>Tryb jazdy</h4>
       <label class="ag-vo ${st.car ? 'cur' : ''}"><input type="checkbox" id="agCar" ${st.car ? 'checked' : ''}><span><b>Rozmowa bez rąk</b><small>po przeczytaniu odpowiedzi sam słucham dalej (gdy zaczniesz od „Mów”); „tak” zatwierdza propozycję, „koniec” kończy rozmowę</small></span></label>
       <h4>Zadania cykliczne</h4>
@@ -759,6 +761,12 @@
     $('#agCar').addEventListener('change', (e) => { st.car = e.target.checked; localStorage.setItem('ag_car', st.car ? '1' : '0'); e.target.closest('label').classList.toggle('cur', st.car); flash(st.car ? 'Tryb jazdy włączony – dotknij „Mów”' : 'Tryb jazdy wyłączony'); });
     $('#agPrecise')?.addEventListener('change', (e) => { e.target.closest('label').classList.toggle('cur', e.target.checked); savePrefs({ precise: e.target.checked }, e.target.checked ? 'Dokładniej: zawsze najmocniejszy model' : 'Model dobierany automatycznie'); });
     loadJobs();
+    if ($('#agOfChk')) { // ustawienie w CRM-ie (działa też bez asystenta), nie w panelu
+      const el = $('#agOfChk'); const set = (on) => { el.checked = on; el.closest('label').classList.toggle('cur', on); };
+      const call = (opt) => fetch('/api/offers/check-pref', { credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, ...opt }).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Błąd'); return j; });
+      call().then((j) => { set(j.on); el.disabled = false; }).catch(() => { el.closest('label').previousElementSibling.remove(); el.closest('label').remove(); });
+      el.addEventListener('change', () => call({ method: 'PUT', body: JSON.stringify({ on: el.checked }) }).then((j) => { set(j.on); flash(j.on ? 'Sprawdzanie ofert włączone' : 'Sprawdzanie ofert wyłączone'); }).catch((e) => { set(!el.checked); flash(e.message); }));
+    }
     $('#agSttOn')?.addEventListener('change', (e) => savePrefs({ stt_on: e.target.checked }, e.target.checked ? 'Dokładne rozpoznawanie mowy włączone' : 'Dyktowanie przez telefon'));
     $('#agTtsOn')?.addEventListener('change', (e) => { unlockSpeech(); savePrefs({ tts_on: e.target.checked }, e.target.checked ? 'Naturalny głos włączony' : 'Naturalny głos wyłączony – czytam głosem urządzenia'); });
     $('#agTtsTry')?.addEventListener('click', (e) => { e.preventDefault(); unlockSpeech(); say(`Cześć${st.status?.user?.first ? `, ${st.status.user.first}` : ''}! Tak brzmi mój naturalny głos.`, preset(), null, 'read'); });

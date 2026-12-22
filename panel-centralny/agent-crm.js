@@ -41,7 +41,7 @@ function humanize(body) {
   return out.slice(0, 30);
 }
 
-module.exports = function agentCrm({ crm, HttpError, str, out, coOf, coName, invalidate, FILES, UPLOAD_DIR, S }) {
+module.exports = function agentCrm({ crm, HttpError, str, out, coOf, coName, invalidate, FILES, UPLOAD_DIR, S, offerWarn }) {
   const words = (s) => String(s || '').toLowerCase().split(/[^\p{L}\d]+/u).filter((w) => w.length > 2);
   const SYN = { klient: 'clients', klienta: 'clients', notatk: 'notes', przypomn: 'reminders', reklamac: 'complaints', list: 'lists', projekt: 'projects', tras: 'routes', ofert: 'offers', plik: 'files', spotkan: 'meetings', urlop: 'absences', nieobecn: 'absences', zadani: 'checklist', cennik: 'pricelist', pomys: 'ideas', cel: 'goals' };
   /* link do firmy (też skrócony / „share” z Facebooka): przekierowania + publiczne znaczniki strony (tytuł, opis, kontakt) */
@@ -107,7 +107,7 @@ module.exports = function agentCrm({ crm, HttpError, str, out, coOf, coName, inv
   const ACT = {
     crm_action: {
       icon: '⚙', label: 'Zmiana w CRM',
-      async prepare(i, who) {
+      async prepare(i, who, said) {
         const crmWin = who?.kind === 'crm';
         const co = crmWin ? who.co : coOf(i.company);
         const method = String(i.method || '').toUpperCase();
@@ -157,7 +157,8 @@ module.exports = function agentCrm({ crm, HttpError, str, out, coOf, coName, inv
         const summary = [str(i.summary, 400).trim() || 'Zmiana w CRM', delNote,
           ...humanize(body),
           file && `Plik: ${file.name}`,
-          !crmWin && `${coName(co)} CRM · ${as ? `w imieniu: ${asName}` : 'jako konto Panelu centralnego'}`].filter(Boolean).join('\n');
+          !crmWin && `${coName(co)} CRM · ${as ? `w imieniu: ${asName}` : 'jako konto Panelu centralnego'}`,
+          ...(co === 'pk' && (/^offers$/.test(b) && method === 'POST' || /^offers\/\d+$/.test(b) && method === 'PUT') && body ? await offerWarn({ ...body, id: Number(b.split('/')[1]) || 0 }, as ? { headers: { 'X-Kris-As': String(as) } } : {}, said) : [])].filter(Boolean).join('\n');
         return { input: { co, method, path: b, body: body ?? undefined, file_id: file?.id || null, field: i.field === 'file' ? 'file' : 'files', as }, summary };
       },
       async run(i, ctx) {

@@ -1402,3 +1402,6 @@ html body[data-view]:not([data-view="dashboard"])::after { display: none; }
 
 /* karta klienta: pasek „Zaznaczono” dotyczy listy, więc na karcie się nie pokazuje */
 body:has(#view .card-full) #bulk-bar { display: none; }
+/* kontrola oferty przed pobraniem */
+.of-chk{margin:0 0 12px;padding:0;list-style:none;display:grid;gap:8px}
+.of-chk li{padding:10px 12px;border-radius:12px;border:1px solid var(--line,rgba(120,140,170,.3));border-left:4px solid #e08a00;line-height:1.45;overflow-wrap:anywhere}

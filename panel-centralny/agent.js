@@ -594,6 +594,27 @@ Zasady:
   Object.assign(READ, LEADS.READ);
 
   /* ---------- poziom podstawowy (okno Krisa w CRM): tylko to, co dana osoba widzi w swoim CRM-ie ---------- */
+  /** Kontrola oferty przed zatwierdzeniem: te same zasady co przy pobieraniu PDF (mini-crm/offer-check.js) + to, o co prosiła osoba w rozmowie.
+      Zwykły kod, bez modelu. Starszy CRM bez tej trasy albo błąd = brak uwag, oferta idzie dalej. */
+  const NO_PRINT_RX = /bez\s+(?:(?:na|za)druku|druku)/iu; const PRINT_RX = /(?:na|za)?druk\p{L}*\s*[:–-]?\s*(?:\d|jedno|dwu|trzy|cztero|pełno|full|cmyk)|\d\s*[-+]?\s*kolor|(?:jedno|dwu|trzy|cztero|pełno)kolor|z\s+(?:na|za)drukiem/iu;
+  async function offerWarn(body, h, said = [], raw = body.items) {
+    let on = false; let iss = [];
+    try { const r = await crm('pk', 'POST', 'offers/check', body, h); on = !!r?.on; iss = (r?.issues || []).map((x) => str(x.text, 300)); } catch { return []; }
+    if (!on) return [];
+    // ostatnia wiadomość, w której była mowa o nadruku; „jedna bez, druga z nadrukiem” = nie zgadujemy
+    const last = said.find((t) => NO_PRINT_RX.test(t) || PRINT_RX.test(t));
+    if (last && NO_PRINT_RX.test(last) && !PRINT_RX.test(last)) {
+      // raw = pozycje przed wycięciem danych wewnętrznych (uwaga „druk 1 kolor” nie trafia do oferty, ale cena ją zawiera)
+      const hit = (Array.isArray(raw) ? raw : []).map((x) => [x?.name, x?.note].filter(Boolean).join(' · ')).find((t) => PRINT_RX.test(t) && !NO_PRINT_RX.test(t));
+      if (hit) iss.unshift(`W rozmowie było „bez nadruku”, a pozycja jest policzona z nadrukiem: „${str(hit, 80)}”.`);
+    }
+    return iss.length ? ['', '⚠ Sprawdź przed zatwierdzeniem:', ...iss.map((t) => `– ${t}`)] : [];
+  }
+  /** wiadomości tej osoby w rozmowie, od najnowszej (bez wyników narzędzi) */
+  const saidIn = (cid) => (cid ? db.prepare("SELECT content FROM agent_msg WHERE conv_id=? AND role='user' ORDER BY id DESC LIMIT 40").all(cid).map((m) => {
+    let c; try { c = JSON.parse(m.content); } catch { return ''; }
+    return (typeof c === 'string' ? [{ type: 'text', text: c }] : c).filter((b) => b.type === 'text' && !b.text.startsWith('[Kontekst systemowy]')).map((b) => b.text).join('\n').trim();
+  }).filter(Boolean) : []);
   const asUser = (who) => ({ headers: { 'X-Kris-As': String(who.uid) } });
   /** dane z CRM-u tylko w zakresie uprawnień tej osoby: poziom podstawowy oraz każdy użytkownik CRM-u, który nie jest jego administratorem
    *  – każdy użytkownik okna Krisa w CRM-ie, także administrator (poziom rozszerzony poszerza tematy rozmowy, nie dostęp do danych);
@@ -859,7 +880,7 @@ Tablica: ${where}` };
     },
     create_offer: {
       icon: '📄', label: 'Oferta w Polkrys CRM (PDF)',
-      async prepare(i, who) {
+      async prepare(i, who, said) {
         if (who?.kind === 'crm' && who.co !== 'pk') throw new HttpError(400, 'W RTM CRM nie ma sekcji Oferty – oferty z numerem i szablonem są tylko w Polkrys CRM');
         const panel = who?.kind !== 'crm';
         const UNITS = { szt: 'szt.', op50: 'op. 50 szt.', op100: 'op. 100 szt.', op: 'opakowanie', k: '1000 szt.' };
@@ -898,7 +919,8 @@ Tablica: ${where}` };
           const list = add.slice(0, 40).map((x) => `• ${x.name}${x.price !== null ? ` – ${money(x.price)} zł netto / ${UNITS[x.unit]}` : ''}${x.qty ? ` × ${x.qty}` : ''}`);
           const summary = [`Dopisanie ${add.length} pozycji do oferty ${o.number} (${o.clientName || ''}) – było ${old.length}, będzie ${old.length + add.length}`,
             ...list, add.length > 40 && `… i ${add.length - 40} pozycji więcej`, dup && `Pominięte (już są w ofercie): ${dup}`,
-            cut.length && `Pominięte w uwagach (dane wewnętrzne): ${[...new Set(cut)].join(' ')}`, 'Pozostała treść oferty (bloki, uwagi, dodatki) bez zmian; po zatwierdzeniu nowy PDF.'].filter(Boolean).join('\n');
+            cut.length && `Pominięte w uwagach (dane wewnętrzne): ${[...new Set(cut)].join(' ')}`, 'Pozostała treść oferty (bloki, uwagi, dodatki) bez zmian; po zatwierdzeniu nowy PDF.',
+            ...await offerWarn({ ...o.data, id: oid, clientId: o.clientId, clientName: o.clientName, title: o.title, validUntil: o.validUntil, items: [...old, ...add] }, hh, said, i.items)].filter(Boolean).join('\n');
           return { input: { as: panel ? null : who.uid, offerId: oid, add }, summary };
         }
         let client = null;
@@ -923,7 +945,8 @@ Tablica: ${where}` };
           items.length > 60 && `… i ${items.length - 60} pozycji więcej (wszystkie trafią do oferty)`,
           withQty && `Razem netto: ${money(Math.round(sum * 100) / 100)} zł`, body.note && `Uwagi: ${body.note}`, body.validUntil && `Ważna do: ${body.validUntil}`,
           cut.length && `Pominięte w ofercie (dane wewnętrzne, klient ich nie zobaczy): ${[...new Set(cut)].join(' ')}`,
-          `Po zatwierdzeniu: oferta z numerem w sekcji Oferty Polkrys CRM${panel ? ` (autor: ${rep ? rep.name : who.name || 'konto panelu'})` : ' (Twoja)'} – w szablonie oferty z CRM-u – + PDF do pobrania.`].filter(Boolean).join('\n');
+          `Po zatwierdzeniu: oferta z numerem w sekcji Oferty Polkrys CRM${panel ? ` (autor: ${rep ? rep.name : who.name || 'konto panelu'})` : ' (Twoja)'} – w szablonie oferty z CRM-u – + PDF do pobrania.`,
+          ...await offerWarn(body, panel ? (rep ? { headers: { 'X-Kris-As': String(rep.id) } } : {}) : asUser(who), said, i.items)].filter(Boolean).join('\n');
         return { input: { as: panel ? (rep ? rep.id : null) : who.uid, body }, summary };
       },
       async run(i, ctx) {
@@ -983,7 +1006,7 @@ Tablica: ${where}` };
   /* ======================= definicje narzędzi dla modelu ======================= */
   const S = (props, req = []) => ({ type: 'object', properties: props, required: req, additionalProperties: false });
   // ogólny dostęp do CRM-ów: odczyt wszystkiego, co widzi ta osoba, i każda zmiana, którą może zrobić (po zatwierdzeniu)
-  const GEN = require('./agent-crm')({ crm, HttpError, str, out, coOf, coName, invalidate, FILES, UPLOAD_DIR, S });
+  const GEN = require('./agent-crm')({ crm, HttpError, str, out, coOf, coName, invalidate, FILES, UPLOAD_DIR, S, offerWarn: (...a) => offerWarn(...a) });
   Object.assign(READ, GEN.READ); Object.assign(ACT, GEN.ACT);
   // pamięć między rozmowami i zadania cykliczne (agent-jobs.js)
   const JOBS = require('./agent-jobs')({ db, now, str, HttpError, out, S, prefKey, crm, KRIS, coName,
@@ -1363,6 +1386,9 @@ Zmiany:
         if (!pr.ok) throw new HttpError(502, `CRM nie wygenerował pliku oferty (${pr.status}).`);
         const nm = `Oferta ${String(meta?.number || id).replace(/\//g, '-')}${meta?.clientName ? ` ${meta.clientName}` : ''}`.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 110);
         const f = FILES.save({ who, conv: cid, kind: 'gen', name: `${nm}.${fmt}`, mime: fmt === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buf: Buffer.from(await pr.arrayBuffer()), toolUseId });
+        // uwagi z kontroli (offer-check.js w CRM-ie) – asystent przekazuje je jednym zdaniem; błąd = brak uwag
+        const ck = await crm('pk', 'GET', `offers/${id}/check`, undefined, { headers: h }).catch(() => null);
+        f.warn = ck?.issues?.length ? ` UWAGA – przekaż krótko, że przed wysłaniem do klienta warto sprawdzić: ${ck.issues.map((x) => str(x.text, 300)).join(' ')}` : '';
         return f;
   }
 
@@ -1385,13 +1411,13 @@ Zmiany:
       if (u.name === 'offer_pdf') {
         const f = await offerPdf(input, who, cid, u.id);
         emit('file', FILES.shape(f));
-        return res(`Plik „${f.name}” (szablon CRM-u, file_id ${f.id}) jest załączony – użytkownik widzi przycisk „Pobierz”. Napisz tylko krótko, że oferta jest poniżej.`);
+        return res(`Plik „${f.name}” (szablon CRM-u, file_id ${f.id}) jest załączony – użytkownik widzi przycisk „Pobierz”. Napisz tylko krótko, że oferta jest poniżej.${f.warn}`);
       }
       if ((scoped(who) || u.name === 'crm_get') && READ_BASIC[u.name]) return res(await READ_BASIC[u.name](input, who));
       if (READ[u.name]) return res(await READ[u.name](input, who));
       const A = ACT[u.name];
       if (!A || opts.readOnly) return res(`Nieznane lub niedostępne narzędzie: ${u.name}`, true);
-      const p = await A.prepare(input, who);
+      const p = await A.prepare(input, who, saidIn(cid));
       const r = db.prepare('INSERT INTO agent_actions (conv_id,tool_use_id,tool,input,summary,created_at) VALUES (?,?,?,?,?,?)').run(cid, u.id, u.name, JSON.stringify(p.input), p.summary, now());
       const id = Number(r.lastInsertRowid);
       if (p.own) { // e-mail na własny adres dyrektora – od razu (AGENT.md)
@@ -1445,7 +1471,7 @@ Zmiany:
   function statusFor(who) {
     const first = firstName(who.name);
     const pr = prefsOf(who);
-    const base = { enabled: hasKey(), model: MODEL, modelFast: cfg().routing ? MODEL_FAST : '', adminSettings: who.kind === 'panel' && !!who.admin, voiceAdmin: canVoices(who), usage: usageOf(who), precise: !!pr.precise, look: pr.look || 'a', tts: (() => { const t = ttsOf(prefKey(who)); const C = cfg(); const fixed = !!t.voice; return { ...t, voice: undefined, on: !!pr.tts_on, mode: pr.tts_mode === 'all' ? 'all' : 'drive', voices: [], myVoice: '', fixedVoice: fixed }; })(), stt: { ...sttOf(prefKey(who)), on: !!pr.stt_on }, unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
+    const base = { offerCheck: who.kind === 'crm' && who.co === 'pk', enabled: hasKey(), model: MODEL, modelFast: cfg().routing ? MODEL_FAST : '', adminSettings: who.kind === 'panel' && !!who.admin, voiceAdmin: canVoices(who), usage: usageOf(who), precise: !!pr.precise, look: pr.look || 'a', tts: (() => { const t = ttsOf(prefKey(who)); const C = cfg(); const fixed = !!t.voice; return { ...t, voice: undefined, on: !!pr.tts_on, mode: pr.tts_mode === 'all' ? 'all' : 'drive', voices: [], myVoice: '', fixedVoice: fixed }; })(), stt: { ...sttOf(prefKey(who)), on: !!pr.stt_on }, unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
     if (who.kind !== 'crm') return { ...base, sub: 'Polkrys · RTM · panel · internet', intro: 'Widzę oba CRM-y (Polkrys i RTM), dane panelu, pliki i internet. Mogę też przygotować zadanie, ogłoszenie, spotkanie, wiadomość czy e-mail – wykonam je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.panel,
       directorEmail: DIRECTOR_EMAIL ? DIRECTOR_EMAIL.replace(/^(.).*(@.*)$/, '$1…$2') : '', report: true, log: true, readOnly: !!who.view };
     if (who.level === 'full') return { ...base, sub: `${coName(who.co)} CRM · internet · każdy temat`, intro: `Widzę w ${coName(who.co)} CRM to samo co Ty (klientów, notatki, oferty, pliki – według Twoich uprawnień)`+` i internet – i mogę rozmawiać na każdy temat.`+' Mogę dodać klienta, notatkę, przypomnienie, spotkanie, wiadomość czy e-mail – zapiszę je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.full };
@@ -1944,7 +1970,7 @@ Zmiany:
         const f = await FILES.create(input, who, { conv: null, toolUseId: null, brand: brandOf(who) });
         return [{ type: 'text', text: `Plik gotowy – ${fileTxt(f)}` }];
       }
-      if (name === 'offer_pdf') { const f = await offerPdf(input, who, null, null); return [{ type: 'text', text: `Plik oferty (szablon CRM-u) – ${fileTxt(f)}` }]; }
+      if (name === 'offer_pdf') { const f = await offerPdf(input, who, null, null); return [{ type: 'text', text: `Plik oferty (szablon CRM-u) – ${fileTxt(f)}${f.warn}` }]; }
       if ((scoped(who) || name === 'crm_get') && READ_BASIC[name]) return mcpContent(await READ_BASIC[name](input, who));
       if (READ[name]) return mcpContent(await READ[name](input, who));
       const A = ACT[name];

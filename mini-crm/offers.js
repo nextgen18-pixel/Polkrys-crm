@@ -125,6 +125,8 @@ const DEFAULT_SETTINGS = {
   contactEmail: {},
 };
 
+const { check: offerCheck } = require('./offer-check');
+
 module.exports = function offers({ app, db, auth, wrap, HttpError, now, getCore, UPLOAD_DIR }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS offer_products (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);
@@ -436,6 +438,35 @@ module.exports = function offers({ app, db, auth, wrap, HttpError, now, getCore,
     const o = offerOr404(req.params.id, req);
     if (o.owner_id !== req.user.id && !core().isAdmin(req.user)) throw new HttpError(403, 'Ofertę może zmienić autor lub administrator');
     writeOffer(req, o); res.json(shapeOffer(db.prepare('SELECT * FROM offers WHERE id=?').get(o.id)));
+  }));
+
+  /* ---------- Kontrola przed pobraniem (offer-check.js) – same uwagi, nic nie zmienia i nie blokuje ---------- */
+  if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'offer_check')) db.exec('ALTER TABLE users ADD COLUMN offer_check INTEGER NOT NULL DEFAULT 1');
+  const checkOn = (u) => db.prepare('SELECT offer_check FROM users WHERE id=?').get(u.id)?.offer_check !== 0;
+  function runCheck(req, { id, clientId, clientName, title, validUntil, data }) {
+    if (!checkOn(req.user) || data.sim) return { on: checkOn(req.user), issues: [] };
+    const cn = String(clientName || '').trim().toLowerCase();
+    // porównujemy tylko z ofertami, które ta osoba i tak widzi (cudze oferty są prywatne)
+    const refs = db.prepare('SELECT id, number, client_id, client_name, owner_id, data FROM offers WHERE id<? AND created_at>? ORDER BY id DESC LIMIT 400').all(Number(id) || Number.MAX_SAFE_INTEGER, now() - 365 * 864e5)
+      .filter((o) => canSeeOffer(req.user, o)).map((o) => ({ number: o.number, client: clientId ? o.client_id === clientId : !!cn && String(o.client_name || '').trim().toLowerCase() === cn, d: jparse(o.data, {}) }))
+      .filter((o) => !o.d.sim).map((o) => ({ number: o.number, client: o.client, items: o.d.items || [] }));
+    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' });
+    return { on: true, issues: offerCheck({ data, validUntil, title }, { today, refs, packOf: (n) => metaOf(n)?.defaultPack || null }) };
+  }
+  app.get('/api/offers/check-pref', auth, wrap((req, res) => { need(req, false); res.json({ on: checkOn(req.user) }); }));
+  app.put('/api/offers/check-pref', auth, wrap((req, res) => {
+    need(req, false); if (typeof req.body?.on !== 'boolean') throw new HttpError(400, 'on: true albo false');
+    db.prepare('UPDATE users SET offer_check=? WHERE id=?').run(req.body.on ? 1 : 0, req.user.id); res.json({ on: req.body.on });
+  }));
+  app.get('/api/offers/:id(\\d+)/check', auth, wrap((req, res) => {
+    need(req, false); const o = offerOr404(req.params.id, req);
+    res.json(runCheck(req, { id: o.id, clientId: o.client_id, clientName: o.client_name, title: o.title, validUntil: o.valid_until, data: offerData(jparse(o.data, {})) }));
+  }));
+  // oferta jeszcze niezapisana (edytor, cennik z Excela, propozycja Krisa); id = oferta, którą ta wersja zastąpi
+  app.post('/api/offers/check', auth, wrap((req, res) => {
+    need(req, false); const b = req.body || {}; let clientId = b.clientId ? Number(b.clientId) : null; let clientName = str(b.clientName, 200);
+    if (clientId) { const c = core().guardClient(req.user, core().clientById(clientId), false); clientId = c.id; clientName = c.name; }
+    res.json(runCheck(req, { id: Number(b.id) || 0, clientId, clientName, title: str(b.title, 200), validUntil: str(b.validUntil, 10), data: offerData(b) }));
   }));
   app.delete('/api/offers/:id(\\d+)', auth, wrap((req, res) => {
     need(req, true);
