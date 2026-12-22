@@ -865,5 +865,10 @@ ${variantsHtml(variantsOf(data), data.plate)}
     res.end(Buffer.from(buf));
   }));
 
-  return { productMeta };
+  /** oferty tego klienta, które ta osoba widzi (załączniki do e-maila) */
+  const listFor = (req, clientId) => { try { need(req, false); } catch { return []; }
+    return db.prepare('SELECT * FROM offers WHERE client_id=? ORDER BY id DESC LIMIT 20').all(clientId).filter((o) => canSeeOffer(req.user, o))
+      .map((o) => ({ id: o.id, number: o.number, title: o.title, at: o.created_at, issues: runCheck(req, { id: o.id, clientId: o.client_id, clientName: o.client_name, title: o.title, validUntil: o.valid_until, data: offerData(jparse(o.data, {})) }).issues.map((x) => x.text) })); };
+  const pdfOf = async (req, id) => { need(req, false); const o = offerOr404(id, req); return { name: `${fileBase(o)}.pdf`, pdf: Buffer.from(await renderPdf(docContext(o, req))) }; };
+  return { productMeta, listFor, pdfOf };
 };

@@ -81,7 +81,7 @@ module.exports = function backup({ app, db, auth, wrap, HttpError, dataDir, dbNa
     } catch (e) { clean(); throw e; }
     if (res.destroyed) return clean();
     const args = ['-czf', '-', '-C', tmp, dbName];
-    if (k.files) args.push('-C', dataDir, '--exclude=./backups', '--exclude=./*.db', '--exclude=./*.db-*', '.');
+    if (k.files) args.push('-C', dataDir, '--exclude=./backups', '--exclude=./*.db', '--exclude=./*.db-*', '--exclude=./email.key', '.');
     const day = new Date().toISOString().slice(0, 10);
     res.writeHead(200, { 'Content-Type': 'application/gzip', 'Cache-Control': 'private, no-store, no-transform',
       'Content-Disposition': `attachment; filename="kopia-${label}-${day}.tar.gz"` });

@@ -19,6 +19,7 @@
     "express": "^4.21.2",
     "mammoth": "^1.8.0",
     "multer": "^1.4.5-lts.1",
+    "nodemailer": "^10.6.11",
     "qrcode": "^1.5.4",
     "web-push": "^3.6.7",
     "ws": "^8.23.2"

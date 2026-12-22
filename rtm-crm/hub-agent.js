@@ -18,7 +18,8 @@ const Database = require('better-sqlite3');
 // tabele, których agent nie widzi w ogóle
 // (czaty i skrzynka Wiadomości są prywatne – panel ich nie widzi; pliki i listy – patrz widoki prywatności niżej)
 const HIDDEN_TABLES = ['sessions', 'push_subscriptions', 'google_accounts', 'geocache', 'messages', 'message_hidden', 'chat_files', 'chat_groups', 'chat_group_members',
-  'mail_threads', 'mail_members', 'mail_messages', 'mail_files', 'file_inbox', 'file_access', 'video_ring', 'login_events'];
+  'mail_threads', 'mail_members', 'mail_messages', 'mail_files', 'file_inbox', 'file_access', 'video_ring', 'login_events',
+  'email_server', 'email_accounts', 'email_signatures', 'email_drafts', 'email_messages', 'email_files'];
 // kolumny, których agent nie widzi (w żadnej tabeli)
 const SECRET_COL = /^(password_hash|totp_secret|totp_pending|totp_last_step|token_hash|ical_token|refresh_token|access_token|p256dh|auth|endpoint|perms)$/i;
 // słowa zakazane w zapytaniu (poza sprawdzeniem readonly – druga warstwa)

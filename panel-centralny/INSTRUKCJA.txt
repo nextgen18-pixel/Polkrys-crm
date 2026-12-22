@@ -352,12 +352,13 @@ z tego tygodnia” albo „otwarte przetargi na opakowania”:
   - Wyszukiwarka kontaktów (menu w obu CRM-ach): firmy w wybranym kraju po zdaniu albo zdjęciu produktu, przetargi,
     targi, baza portali, kontakty (listy, kolory, notatki, odrzucone), nauka z ocen. Działa bez dodatkowych kluczy.
     Szuka też grup zakupowych (HoReCa, żywność, opakowania): pole „Kto ma kupować” albo zakładka Portale.
+    Osobna grupa „Producenci żywności”: zakłady mięsne, pasztety, pierogi, dania gotowe, ryby (także zakładka Portale).
     „Kto szuka”: Claude = gotowy prompt do wklejenia w Claude (konektor zapisuje wyniki w CRM-ie, 0 tokenów asystenta),
     Kris = szuka sam, koszt AI idzie w limit asystenta danej osoby.
     Rejestry firm (28 krajów) i przetargi (TED, BZP, BOAMP, Contracts Finder, simap, TenderNed, Prozorro) są bez klucza.
     Prawdziwe wyniki Google danego kraju: konto na serper.dev → API Key → w .env panelu:
       SERPER_API_KEY=...
-      SERPER_MONTHLY_LIMIT=2000   (najwyżej tyle zapytań w miesiącu)
+      SERPER_MONTHLY_LIMIT=10000   (najwyżej tyle zapytań w miesiącu; bez tego wpisu też 10000)
     GOOGLE_MAPS_API_KEY (jeśli jest) dokłada Google Maps. Z Map bierzemy tylko adres strony firmy, resztę ze strony firmy.
 Wybrane firmy asystent proponuje dodać do „Moich klientów” – po zatwierdzeniu.
 

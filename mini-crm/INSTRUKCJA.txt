@@ -140,3 +140,10 @@ Nie usuwaj connector.js ani linii require('./connector') w server.js – bez nic
 TELEFON (od v7.43): na dole ekranu jest stały pasek: Pulpit, Klienci, „＋”, Kalendarz, Trasy.
 „＋” dodaje spotkanie, zadanie, przypomnienie, wpis albo klienta. Pozostałe sekcje są w menu ☰.
 Pulpit pokazuje jedną listę „Co mam dziś zrobić”: najpierw zaległe, potem według godziny.
+
+E-MAIL DO KLIENTA (od v7.53): na karcie klienta przycisk „E-mail” (gdy klient albo osoba kontaktowa ma adres).
+1. Administrator raz: menu konta (na dole menu) → „Poczta e-mail” → serwer SMTP i port (podaje firma, u której jest poczta; 465 albo 587).
+2. Każda osoba: w tym samym oknie swój adres i hasło do skrzynki, niżej podpis.
+Załączniki: z komputera, pliki klienta, oferty PDF; razem do 20 MB. Wysłany e-mail zapisuje się w notatkach klienta.
+Treść może napisać asystent (przyciski „Napisz w treści”, „Pokaż propozycję”), ale wysyła zawsze człowiek.
+Odpowiedzi klientów przychodzą do zwykłej skrzynki, nie do CRM-u. Po odtworzeniu CRM-u z kopii hasła do skrzynek trzeba wpisać od nowa.

@@ -602,6 +602,7 @@ Zasady:
     notify: (w, title, body) => (w.kind === 'crm' ? crm(w.co, 'POST', 'hub/kris-notify', { userId: w.uid, title, body }) : null),
     S: (props, req = []) => ({ type: 'object', properties: props, required: req, additionalProperties: false }) });
   Object.assign(READ, FINDER.READ);
+  const MAILDRAFT = require('./mail-draft')({ api: () => api(), MODEL_FAST, crm, asUser: (w) => asUser(w), KRIS, HttpError, str, recordUsage: (...a) => recordUsage(...a), checkLimit: (...a) => checkLimit(...a), coName });
 
   /* ---------- poziom podstawowy (okno Krisa w CRM): tylko to, co dana osoba widzi w swoim CRM-ie ---------- */
   /** Kontrola oferty przed zatwierdzeniem: te same zasady co przy pobieraniu PDF (mini-crm/offer-check.js) + to, o co prosiła osoba w rozmowie.
@@ -1104,7 +1105,7 @@ Tablica: ${where}` };
     { name: 'add_meeting', description: 'AKCJA (wymaga zatwierdzenia): spotkanie w kalendarzu tej osoby (opcjonalnie u klienta), z przypomnieniem 30 min wcześniej.',
       input_schema: S({ date: { type: 'string', description: 'RRRR-MM-DD' }, time: { type: 'string', description: 'GG:MM' }, duration_min: { type: 'integer' }, title: { type: 'string' }, client_id: { type: 'integer' }, location: { type: 'string' } }, ['date', 'time']) },
     own(byName('send_chat'), 'AKCJA (wymaga zatwierdzenia): wiadomość na czacie tego CRM-u do współpracownika, w imieniu osoby, z którą rozmawiasz. user_id współpracownika: z get_snapshot users albo zapytaj.'),
-    { ...byName('send_email'), description: 'AKCJA (zawsze wymaga zatwierdzenia): e-mail (np. do klienta; markdown w body jest zamieniany na HTML), z podpisem, w czyim imieniu wysłano. Bez załączników.', input_schema: S({ to: { type: 'array', items: { type: 'string' } }, subject: { type: 'string' }, body: { type: 'string' } }, ['to', 'subject', 'body']) },
+    { ...byName('send_email'), description: 'AKCJA (zawsze wymaga zatwierdzenia): e-mail z adresu panelu, np. do współpracownika (markdown w body jest zamieniany na HTML). Bez załączników. NIE do klientów z CRM-u – dla nich zapisz szkic (crm_action PUT clients/<id>/email-draft).', input_schema: S({ to: { type: 'array', items: { type: 'string' } }, subject: { type: 'string' }, body: { type: 'string' } }, ['to', 'subject', 'body']) },
   ];
   { // nowy klient także z panelu (np. z linku do strony firmy): crm = który CRM, as_user_id = opiekun
     const ac = CRM_ACTS.find((t) => t.name === 'add_client');
@@ -1198,7 +1199,7 @@ Co możesz w CRM-ie:
 - Szukanie firm i informacji (internet, rejestry, media społecznościowe, przetargi): jakość ponad ilość – konkretne firmy z miejscowością, źródłem i linkiem, datą, jeśli jest; oznacz, co pewne, a co domysł; sprawdź, czy firma jest już w CRM-ie; nie zgaduj telefonów ani adresów. Gdy zabrakło limitu wyszukiwań, napisz, czego nie sprawdziłeś.
 - Pamięć: gdy ktoś prosi „zapamiętaj …” albo poda trwałą preferencję – remember. Zadania cykliczne („codziennie / co tydzień / w piątek o 9 …”, „przypominaj mi”) – schedule_task z pełnym poleceniem; wyniki trafiają do rozmowy „Zadanie: …” i (w CRM-ie) jako powiadomienie na telefon. Lista zadań i pamięci jest też w ustawieniach asystenta.
 - Kalendarz: kalendarz CRM-u (crm_get calendar / crm_read calendar) zawiera też wydarzenia z Kalendarza Google, jeśli ta osoba połączyła Google w CRM-ie (Ustawienia → Kalendarz Google). Spotkania dodane przez Ciebie trafiają do Google tą samą drogą.
-- Usługi zewnętrzne CRM-u (jeśli włączone – crm_read integrations): dane firmy po NIP z GUS i białej listy VAT (crm_read nip/<NIP>) – używaj przy dodawaniu i uzupełnianiu klienta; wyszukiwanie firm z Google na mapie (crm_action POST places/search, places/add); SMS do klienta (crm_action POST clients/<id>/sms – zawsze z pełną treścią w podsumowaniu, tylko na wyraźną prośbę, po zatwierdzeniu); pliki przy zadaniach z list i punktach spotkań (list-items/<id>/files, lists/<id>/files z file_id).
+- Usługi zewnętrzne CRM-u (jeśli włączone – crm_read integrations): dane firmy po NIP z GUS i białej listy VAT (crm_read nip/<NIP>) – używaj przy dodawaniu i uzupełnianiu klienta; wyszukiwanie firm z Google na mapie (crm_action POST places/search, places/add); e-mail do klienta: nigdy go nie wysyłasz – piszesz szkic crm_action PUT clients/<id>/email-draft { subject, body } (zwykły tekst, bez podpisu, bez kosztów i marż), a osoba otwiera kartę klienta → „✉️ E-mail”, sprawdza i sama wysyła; wcześniejsze e-maile: crm_read clients/<id>/emails; SMS do klienta (crm_action POST clients/<id>/sms – zawsze z pełną treścią w podsumowaniu, tylko na wyraźną prośbę, po zatwierdzeniu); pliki przy zadaniach z list i punktach spotkań (list-items/<id>/files, lists/<id>/files z file_id).
 - Każda zmiana czeka na zatwierdzenie. Nigdy nie usuwasz klientów ani notatek i nie zmieniasz użytkowników, haseł, uprawnień ani ustawień firmy.
 
 Trzymanie się zasad:
@@ -1268,7 +1269,7 @@ ${LEADS.SYSTEM.replace('Wybrane firmy proponujesz dodać do Moich klientów akcj
 - Markdown: krótkie akapity, listy, tabele przy zestawieniach. Daty po polsku.
 
 Zmiany:
-- Możesz zaproponować: ${co === 'pk' ? 'ofertę w sekcji Oferty z PDF-em (create_offer), ' : ''}nowego klienta (add_client), notatkę u klienta (add_client_note), przypomnienie (add_reminder), spotkanie w kalendarzu (add_meeting), wiadomość na czacie do współpracownika (send_chat) i e-mail (send_email) – zawsze w imieniu tej osoby. Każda to narzędzie-AKCJA: tworzy propozycję, którą osoba zatwierdza przyciskiem „Wykonaj” albo słowem „tak”. Nie twierdź, że coś zostało zapisane, dopóki nie dostaniesz potwierdzenia.
+- Możesz zaproponować: ${co === 'pk' ? 'ofertę w sekcji Oferty z PDF-em (create_offer), ' : ''}nowego klienta (add_client), notatkę u klienta (add_client_note), przypomnienie (add_reminder), spotkanie w kalendarzu (add_meeting), wiadomość na czacie do współpracownika (send_chat), szkic e-maila do klienta (crm_action PUT clients/<id>/email-draft; wysyła osoba, nie Ty) i e-mail do współpracownika (send_email) – zawsze w imieniu tej osoby. Każda to narzędzie-AKCJA: tworzy propozycję, którą osoba zatwierdza przyciskiem „Wykonaj” albo słowem „tak”. Nie twierdź, że coś zostało zapisane, dopóki nie dostaniesz potwierdzenia.
 - Nigdy niczego nie usuwasz, nie zmieniasz haseł ani ustawień, nie wysyłasz danych klientów do zewnętrznych usług (poza e-mailem zatwierdzonym przez tę osobę).`;
 
   /** poziom rozszerzony dla osoby bez uprawnień administratora CRM-u: każdy temat, ale dane tylko jej własne (jak w CRM-ie) */
@@ -1665,6 +1666,7 @@ Zmiany:
     /** głosy ElevenLabs: lista z konta ElevenLabs + głos firmy + głosy do wyboru (administrator panelu albo Polkrys CRM) */
     APOLLO.mount(app, base, guard, wrap, W);
     FINDER.mount(app, base, guard, wrap, W);
+    MAILDRAFT.mount(app, base, guard, wrap, W);
     /** administrator: ile kredytów zostało w Apollo i ElevenLabs (stan prosto z ich kont, sprawdzenie nic nie kosztuje) */
     app.get(`${base}/credits`, guard, wrap(async (req, res) => {
       const w = W(req); if (!APOLLO.isAdmin(w)) throw new HttpError(403, 'Tylko administrator');

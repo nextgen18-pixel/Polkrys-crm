@@ -609,6 +609,7 @@ function renderShell() {
             <button data-m="away">🌴 Nieobecność / urlop</button>
             <button data-m="push">🔔 Powiadomienia push</button>
             <button data-m="google">📅 Synchronizacja kalendarza</button>
+            <button data-m="mailbox">✉️ Poczta e-mail (skrzynka)</button>
             ${S.cfg.features.export ? '<button data-m="excel">📊 Import / eksport Excel</button>' : ''}
             <button data-m="install">📱 Zainstaluj aplikację</button>
             <button data-m="security">🔐 Bezpieczeństwo (2FA, urządzenia)</button>
@@ -801,7 +802,7 @@ document.addEventListener('click', (e) => {
   const m = e.target.closest('#me-menu [data-m]');
   if (!m) return;
   document.getElementById('me-menu').classList.remove('open');
-  ({ theme: themeDialog, push: pushDialog, google: googleDialog, excel: excelDialog, install: installDialog, security: securityDialog, password: passwordDialog, minefirst: toggleMineFirst, logout, who: switchPerson, away: () => awayDialog() })[m.dataset.m]();
+  ({ theme: themeDialog, push: pushDialog, google: googleDialog, mailbox: () => emBoxDialog(), excel: excelDialog, install: installDialog, security: securityDialog, password: passwordDialog, minefirst: toggleMineFirst, logout, who: switchPerson, away: () => awayDialog() })[m.dataset.m]();
 });
 /* Zmiana nazwy sekcji: dwuklik na tytule (administrator) */
 document.addEventListener('dblclick', async (e) => {

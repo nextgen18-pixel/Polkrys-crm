@@ -8,9 +8,11 @@ const NO_ANY = [
   /^shares(\/|$)/, /^kris(\/|$)/, /^hub(\/|-|$)/, /^admin(\/|$)/, /^google(\/|$)/, /^push(\/|$)/, /^sms\/in(\/|$)/,
   /^import(\/|$)/, /^ws\/\d+\/import$/, /^clients\/bulk$/, /^ws\/\d+\/settings$/,
   /^categories$/, /^regions(\/|$)/, /^calc\/(publish|reset)$/, /^lita\/(publish|reset)$/, /^offers\/(settings|mockups)$/, /^routes\/settings$/,
+  // e-mail do klienta: wysyła tylko człowiek; asystent może najwyżej zapisać szkic (PUT clients/<id>/email-draft)
+  /^email(\/|$)/, /^clients\/\d+\/emails$/, /^clients\/\d+\/email-files$/,
   /^me\/(menu|mine-first)$/, /^presence$/, /^config$/,
 ];
-const NO_READ = [/^admin(\/|$)/, /^security(\/|$)/, /^users(\/\d+.*)?$/, /^pending-users$/, /^kris(\/|$)/, /^hub(\/|-|$)/, /^google(\/|$)/, /^push(\/|$)/, /^sms\/in(\/|$)/, /^shares$/, /^session(\/|$)/];
+const NO_READ = [/^email(\/|$)/, /^admin(\/|$)/, /^security(\/|$)/, /^users(\/\d+.*)?$/, /^pending-users$/, /^kris(\/|$)/, /^hub(\/|-|$)/, /^google(\/|$)/, /^push(\/|$)/, /^sms\/in(\/|$)/, /^shares$/, /^session(\/|$)/];
 const READ_OK_EXTRA = [/^users\/lookup$/];
 const NO_DELETE = [/^clients\/\d+$/, /^notes\/\d+$/];
 const bare = (p) => String(p || '').replace(/^\/?(api\/)?/, '').split('?')[0].replace(/\/+$/, '');

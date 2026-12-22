@@ -414,7 +414,7 @@ function detailHtml(d, full = false) {
   }).join('');
   const t = Date.now();
   const B1 = `<div class="blk">
-      ${full ? '' : `<div class="btn-row" style="justify-content:flex-end;margin-bottom:6px"><button type="button" class="btn sm pri" data-a="card-open" title="Otwórz pełną kartę klienta – wszystkie notatki, załączniki i zadania na całym ekranie">⤢ Karta klienta</button><button type="button" class="btn sm" data-mailref="client|${d.id}|${esc(d.name || '')}" data-mailto="${[d.ownerId, d.bokId].filter((x) => x && x !== S.me.id).join(',')}">✉️ Napisz w tej sprawie</button>${smsBtn(d)}</div>`}
+      ${full ? '' : `<div class="btn-row" style="justify-content:flex-end;margin-bottom:6px"><button type="button" class="btn sm pri" data-a="card-open" title="Otwórz pełną kartę klienta – wszystkie notatki, załączniki i zadania na całym ekranie">⤢ Karta klienta</button><button type="button" class="btn sm" data-mailref="client|${d.id}|${esc(d.name || '')}" data-mailto="${[d.ownerId, d.bokId].filter((x) => x && x !== S.me.id).join(',')}">💬 Napisz do zespołu</button>${emailBtn(d)}${smsBtn(d)}</div>`}
       <div class="owners">
         ${fieldRow('Opiekun', canOwner ? `<select data-cf="ownerId">${userOpts(d.ownerId, () => true, '— wybierz —')}</select>` : `<div>${avatar(d.ownerId)} ${esc(userName(d.ownerId))}</div>`)}
         ${fieldRow('<b class="bok-t">Opiekun BOK</b>', canOwner ? `<select data-cf="bokId">${userOpts(d.bokId, (u) => u.role === 'bok' || u.role === 'admin' || u.id === d.bokId, '— brak —')}</select>` : `<div>${d.bokId ? avatar(d.bokId) + ' ' + esc(userName(d.bokId)) : '–'}</div>`)}
@@ -503,11 +503,11 @@ function clientCardHead(d, ro) {
     <button type="button" class="btn sm" data-a="card-back" title="Wróć do listy">← Lista</button>
     <div class="cf-title">
       <h2>${clrDot(d)}${esc(d.name || 'Klient')}${d.stage === 'lead' ? ' <span class="pill orange">potencjalny</span>' : ''}</h2>
-      <div class="m">${[d.company && d.company !== d.name ? esc(d.company) : '', addr ? `📍 ${esc(addr)}` : '', tel ? `<a href="tel:${esc(tel.replace(/\s/g, ''))}">📞 ${esc(tel)}</a>` : '', d.email ? `<a href="mailto:${esc(d.email)}">✉ ${esc(d.email)}</a>` : '', d.ownerId ? `opiekun: ${esc(userName(d.ownerId))}` : ''].filter(Boolean).join(' · ')}</div>
+      <div class="m">${[d.company && d.company !== d.name ? esc(d.company) : '', addr ? `📍 ${esc(addr)}` : '', tel ? `<a href="tel:${esc(tel.replace(/\s/g, ''))}">📞 ${esc(tel)}</a>` : '', d.email ? `<a href="mailto:${esc(d.email)}" data-email="${d.id}">✉ ${esc(d.email)}</a>` : '', d.ownerId ? `opiekun: ${esc(userName(d.ownerId))}` : ''].filter(Boolean).join(' · ')}</div>
       <div class="m small">📝 ${nNotes} notatek · 📎 ${nFiles} plików · ✓ ${d.checklist.filter((i) => !i.done).length} otwartych zadań · ostatni kontakt ${fmtAgo(d.lastContact)}</div>
     </div>
     <div class="btn-row">
-      <button type="button" class="btn sm" data-mailref="client|${d.id}|${esc(d.name || '')}" data-mailto="${[d.ownerId, d.bokId].filter((x) => x && x !== S.me.id).join(',')}">✉️ Napisz</button>${smsBtn(d)}
+      <button type="button" class="btn sm" data-mailref="client|${d.id}|${esc(d.name || '')}" data-mailto="${[d.ownerId, d.bokId].filter((x) => x && x !== S.me.id).join(',')}">💬 Napisz do zespołu</button>${emailBtn(d)}${smsBtn(d)}
       ${ro ? '' : `<button class="btn sm" data-a="rem-add">⏰ Przypomnienie</button><button class="btn sm" data-a="meet-add">🤝 Spotkanie</button><label class="btn sm upload">📎 Dodaj pliki<input type="file" multiple data-a="att-up"></label>${camPick('data-a="att-up"', 'btn sm upload')}`}
     </div>
   </div>`;
