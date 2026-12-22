@@ -79,6 +79,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
   /* ======================= Migracje ======================= */
   db.exec(`
     CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, json TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS client_colors (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE, color TEXT NOT NULL, PRIMARY KEY (user_id, client_id));
     CREATE TABLE IF NOT EXISTS client_notes (
       id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
       author_id INTEGER REFERENCES users(id) ON DELETE SET NULL, body TEXT NOT NULL,
@@ -386,7 +387,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
     const columns = cfg.columns.map((c) => ({ ...c, level: columnLevel(u, c.key) })).filter((c) => c.level !== 'none');
     res.json({
       me: { id: u.id, name: u.name, login: u.login, role: roleOf(u), isAdmin: isAdmin(u), mineFirst: getSetting(`mine_first_${u.id}`, roleOf(u) !== 'bok'), theme: getSetting(`ui_theme_${u.id}`, null)?.t || null, pendingUsers: isAdmin(u) ? db.prepare("SELECT COUNT(*) n FROM users WHERE status='pending'").get().n : 0 },
-      roles: cfg.roles, sections, groups: cfg.groups, categories: cfg.categories, columns, builtinColumns, statuses: cfg.statuses, colors: cfg.colors,
+      roles: cfg.roles, sections, groups: cfg.groups, categories: cfg.categories, columns, builtinColumns, statuses: cfg.statuses, colors: cfg.colors, clientLegend: clientLegend(u.id),
       features: Object.fromEntries(FEATURES.map((f) => [f, feature(u, f)])),
       hiddenSections: sections.hiddenSecs || [],
       allowRegister: isAdmin(u) ? getSetting('allow_register', true) : undefined,
@@ -683,6 +684,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
       FROM clients c WHERE ${v.sql} ${extraWhere ? 'AND ' + extraWhere : ''} ORDER BY c.name COLLATE NOCASE`)
       .all({ t, uid: u.id }, ...v.params, ...extraParams);
     const ids = rows.map((r) => r.id);
+    const marks = new Map(db.prepare('SELECT client_id, color FROM client_colors WHERE user_id=?').all(u.id).map((x) => [x.client_id, x.color]));
     const lastNotes = new Map();
     const kinds = visibleNoteKinds(u);
     if (ids.length && kinds.length) {
@@ -693,7 +695,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
     return rows.map((c) => {
       const nexts = [['meet', c.next_meet], ['rem', c.next_rem], ['task', c.next_task]].filter((x) => x[1]).sort((a, b) => a[1] - b[1]);
       return {
-        id: c.id, name: c.name, stage: c.stage, group: c.group_key, category: c.category || '', ownerId: c.owner_id, bokId: c.bok_id,
+        id: c.id, name: c.name, stage: c.stage, group: c.group_key, category: c.category || '', color: marks.get(c.id) || '', ownerId: c.owner_id, bokId: c.bok_id,
         company: c.company, city: c.city, voivodeship: c.voivodeship, country: c.country, postal: c.postal,
         phone: c.phone, phoneCc: c.phone_cc, email: c.email, website: c.website, address: c.address, status: c.status, nip: c.nip || '',
         custom: filterCustom(u, c.custom), createdAt: c.created_at, updatedAt: c.updated_at,
@@ -706,6 +708,21 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
     });
   }
 
+  /* kolory klientów: osobiste oznaczenia użytkownika z własną legendą – inni ich nie widzą */
+  const CLIENT_LEGEND = { red: 'Ważny', orange: 'Do telefonu', yellow: 'W trakcie rozmów', green: 'Zainteresowany', blue: 'Wysłany e-mail', purple: 'Wrócić później' };
+  function clientLegend(uid) { return { ...CLIENT_LEGEND, ...getSetting(`client_legend_${uid}`, {}) }; }
+  app.post('/api/clients/colors', auth, wrap((req, res) => {
+    const color = String(req.body?.color || ''); if (color && !CLIENT_LEGEND[color]) throw new HttpError(400, 'Nieznany kolor');
+    const v = visibleWhere(req.user); const see = db.prepare(`SELECT c.id FROM clients c WHERE c.id=? AND ${v.sql}`); let done = 0;
+    db.transaction(() => { for (const id of [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).slice(0, 2000).map(Number))]) {
+      if (!Number.isInteger(id) || !see.get(id, ...v.params)) continue; done++;
+      if (color) db.prepare('INSERT INTO client_colors (user_id,client_id,color) VALUES (?,?,?) ON CONFLICT(user_id,client_id) DO UPDATE SET color=excluded.color').run(req.user.id, id, color); else db.prepare('DELETE FROM client_colors WHERE user_id=? AND client_id=?').run(req.user.id, id);
+    } })(); res.json({ done });
+  }));
+  app.put('/api/clients/colors/legend', auth, wrap((req, res) => {
+    const l = clientLegend(req.user.id); for (const k of Object.keys(CLIENT_LEGEND)) if (typeof req.body?.[k] === 'string') l[k] = req.body[k].trim().slice(0, 40);
+    setSetting(`client_legend_${req.user.id}`, l); res.json(l);
+  }));
   app.get('/api/clients', auth, (req, res) => {
     res.json(clientRows(req.user));
   });

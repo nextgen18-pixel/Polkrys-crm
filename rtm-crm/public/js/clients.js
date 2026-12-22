@@ -7,7 +7,7 @@ const OVERDUE_OPTS = [
 ];
 /** domyślnie (ustawienie konta) Klienci i Potencjalni klienci pokazują tylko moich klientów – „wszyscy” wybiera się w filtrze Opiekun */
 const mineByDefault = (secId) => S.me?.mineFirst && ['clients', 'leads'].includes(S.cfg?.sections?.find((s) => s.id === secId)?.type);
-const filtersFor = (secId) => (S.filters[secId] ||= { cat: '', group: '', voivodeship: '', city: '', country: '', owner: mineByDefault(secId) ? String(S.me.id) : '', bok: '', status: '', overdue: [], days: 30 });
+const filtersFor = (secId) => (S.filters[secId] ||= { cat: '', color: '', group: '', voivodeship: '', city: '', country: '', owner: mineByDefault(secId) ? String(S.me.id) : '', bok: '', status: '', overdue: [], days: 30 });
 const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l');
 
 function baseClients(sec) {
@@ -71,6 +71,7 @@ function clientsForSection(sec) {
   const t = Date.now();
   let list = baseClients(sec).filter((c) => {
     if (f.cat && (f.cat === '__none' ? c.category : c.category !== f.cat)) return false;
+    if (f.color && (f.color === 'none' ? c.color : c.color !== f.color)) return false;
     if (f.group && c.group !== f.group) return false;
     if (f.voivodeship && c.voivodeship !== f.voivodeship) return false;
     if (f.city && !fold(c.city).includes(fold(f.city))) return false;
@@ -145,6 +146,7 @@ async function renderClients(v, sec) {
       ${sel('bok', 'Opiekun BOK', `<option value="">wszyscy</option><option value="none" ${f.bok === 'none' ? 'selected' : ''}>— bez opiekuna BOK —</option>` + S.cfg.users.filter((u) => S.cfg.users.some((m) => m.parentId === u.id)).map((u) => `<option value="team:${u.id}" ${f.bok === `team:${u.id}` ? 'selected' : ''}>👥 ${esc(u.name)} – cały zespół</option>`).join('')
         + S.cfg.users.filter((u) => u.role === 'bok' || u.role === 'admin').map((u) => `<option value="${u.id}" ${Number(f.bok) === u.id ? 'selected' : ''}>${u.parentId ? '&nbsp;&nbsp;' : ''}${esc(u.name)}</option>`).join(''), f.bok)}
       ${sel('status', 'Status', `<option value="">wszystkie</option>${statuses.map((x) => `<option ${f.status === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}`, f.status)}
+      ${sel('color', 'Kolor', `<option value="">wszystkie</option>${COLORS.map((k) => `<option value="${k}" ${f.color === k ? 'selected' : ''}>${esc(S.cfg.clientLegend[k])} (${base.filter((c) => c.color === k).length})</option>`).join('')}<option value="none" ${f.color === 'none' ? 'selected' : ''}>bez koloru</option>`, f.color)}
       <div class="dd-wrap">
         <button class="chip-sel warn ${f.overdue.length ? 'on' : ''}" data-act2="od-toggle">⚠ Niewykonane${f.overdue.length ? ` (${f.overdue.length})` : ''} ▾</button>
         <div class="dd glass" id="od-dd">
@@ -196,6 +198,23 @@ function renderClientRowsOnly() {
   list.filter((c) => S.expanded.has(c.id)).forEach((c) => renderDetailInto(c.id));
   renderBulkBar();
 }
+/* ---------------- Kolory klientów: moje oznaczenia z legendą (wspólną z wyszukiwarką kontaktów) ---------------- */
+const clrDot = (c) => `<button type="button" class="clr ${c.color ? `c-${c.color}` : ''}" data-clr="${c.id}" title="${esc(c.color ? S.cfg.clientLegend[c.color] : 'Oznacz kolorem')}" aria-label="Kolor: ${esc(c.color ? S.cfg.clientLegend[c.color] : 'brak')}"></button>`;
+async function setClientColor(ids, color) {
+  const r = await api('/api/clients/colors', { method: 'POST', body: { ids, color } }); const has = new Set(ids);
+  (S.clients || []).forEach((c) => { if (has.has(c.id)) c.color = color; }); ids.forEach((id) => { const d = S.detail.get(id); if (d) d.color = color; }); return r;
+}
+async function saveClientLegend(l) { // jedna legenda: tu i w wyszukiwarce kontaktów
+  S.cfg.clientLegend = await api('/api/clients/colors/legend', { method: 'PUT', body: l });
+  if (document.documentElement.classList.contains('has-finder')) await fdCall('setup', { legend: S.cfg.clientLegend }).catch(() => {});
+}
+function clientColorDialog(ids) {
+  const one = ids.length === 1 && S.clients.find((c) => c.id === ids[0]); const L = S.cfg.clientLegend;
+  modal('Oznacz kolorem', `<p class="m">${one ? esc(one.name) : `Zaznaczeni klienci: ${ids.length}`}. Kolory widzisz tylko Ty.</p><div class="fd-cp">${['', ...COLORS].map((k) => `<label><input type="radio" name="color" value="${k}" ${k === ((one && one.color) || '') ? 'checked' : ''}><i class="fd-dot ${k ? `c-${k}` : ''}"></i>${k ? esc(L[k]) : 'bez koloru'}</label>`).join('')}</div>
+    <details><summary>Zmień legendę</summary>${COLORS.map((k) => `<label class="fd-lr"><i class="fd-dot c-${k}"></i><input type="text" name="${k}" value="${esc(L[k])}" maxlength="40" aria-label="Znaczenie koloru"></label>`).join('')}<p class="m small">Ta sama legenda działa w wyszukiwarce kontaktów.</p></details>`,
+  { onSubmit: async (fd) => { const l = Object.fromEntries(COLORS.map((k) => [k, String(fd.get(k) ?? L[k]).trim()])); if (COLORS.some((k) => l[k] !== L[k])) await saveClientLegend(l); const k = fd.get('color') || ''; await setClientColor(ids, k); S.selected.clear(); renderView(); toast(k ? `Oznaczono: ${S.cfg.clientLegend[k] || 'kolor'}` : 'Bez koloru'); } });
+}
+document.addEventListener('click', (e) => { const b = e.target.closest?.('[data-clr]'); if (!b) return; e.preventDefault(); e.stopPropagation(); clientColorDialog([Number(b.dataset.clr)]); }, true);
 /* ---------------- Zaznaczanie wielu klientów ---------------- */
 S.selected = new Set();
 function renderBulkBar() {
@@ -206,7 +225,7 @@ function renderBulkBar() {
   const f = S.cfg.features;
   bar.innerHTML = `<b>Zaznaczono: ${n}</b>
     ${f.changeOwner ? '<button class="btn sm" data-bulk="owner">👤 Opiekun</button><button class="btn sm" data-bulk="region" title="Przypisz opiekuna według regionu (województwa)">🗺 Wg regionu</button><button class="btn sm" data-bulk="bok">🎧 Opiekun BOK</button>' : ''}
-    <button class="btn sm" data-bulk="category" title="Przenieś zaznaczonych do kategorii asortymentu">🏷 Kategoria</button><button class="btn sm" data-bulk="group">⚑ Grupa</button><button class="btn sm" data-bulk="status">Status</button><button class="btn sm" data-bulk="stage">⇄ Przenieś</button>
+    <button class="btn sm" data-bulk="category" title="Przenieś zaznaczonych do kategorii asortymentu">🏷 Kategoria</button><button class="btn sm" data-bulk="color" title="Twoje własne oznaczenie, inni go nie widzą">Kolor</button><button class="btn sm" data-bulk="group">⚑ Grupa</button><button class="btn sm" data-bulk="status">Status</button><button class="btn sm" data-bulk="stage">⇄ Przenieś</button>
     ${S.cfg.sections.some((x) => x.manual && (x.own || x.level === 'full')) ? '<button class="btn sm" data-bulk="tolist">📋 Przenieś na listę</button>' : ''}
     ${sectionById(S.view)?.manual ? '<button class="btn sm" data-bulk="fromlist">⇄ Przenieś do Klientów</button>' : ''}
     ${S.cfg.sections.some((x) => x.type === 'routes' && x.level === 'full') ? '<button class="btn sm" data-bulk="route">🚗 Dodaj do trasy</button>' : ''}
@@ -217,6 +236,7 @@ async function bulkAction(act) {
   const ids = [...S.selected].filter((id) => S.clients.some((c) => c.id === id));
   if (act === 'clear') { S.selected.clear(); return renderClientRowsOnly(); }
   if (act === 'route') return addToRouteDialog(ids);
+  if (act === 'color') return clientColorDialog(ids);
   if (act === 'category') {
     const cats = S.cfg.categories || [];
     return modal(`Kategoria – ${ids.length} klientów`, `<label class="field"><span>Przenieś do kategorii</span><select name="v">${cats.map((c) => `<option value="${esc(c.key)}">${esc((c.icon ? c.icon + ' ' : '') + c.name)}</option>`).join('')}<option value="">— bez kategorii —</option><option value="__new">＋ nowa kategoria…</option></select></label>
@@ -310,8 +330,8 @@ function cellHtml(c, col) {
 function rowHtml(c, cols) {
   const open = S.expanded.has(c.id);
   const sel = S.selected.has(c.id);
-  return `<tr class="r ${open ? 'open' : ''} ${sel ? 'sel' : ''}" data-cid="${c.id}"><td class="w-sel"><input type="checkbox" data-sel="${c.id}" ${sel ? 'checked' : ''} aria-label="Zaznacz"></td><td class="w-ch"><span class="chev">${open ? '▾' : '▸'}</span></td>
-    <td class="nm"><b>${esc(c.name)}</b>${c.category && !filtersFor(S.view).cat ? ` <span class="cat-pill">${esc(catName(c.category))}</span>` : ''}${c.company && c.company !== c.name ? `<small>${esc(c.company)}</small>` : ''}</td>
+  return `<tr class="r ${open ? 'open' : ''} ${sel ? 'sel' : ''} ${c.color ? `cl-c c-${c.color}` : ''}" data-cid="${c.id}"><td class="w-sel"><input type="checkbox" data-sel="${c.id}" ${sel ? 'checked' : ''} aria-label="Zaznacz"></td><td class="w-ch"><span class="chev">${open ? '▾' : '▸'}</span></td>
+    <td class="nm">${clrDot(c)}<b>${esc(c.name)}</b>${c.category && !filtersFor(S.view).cat ? ` <span class="cat-pill">${esc(catName(c.category))}</span>` : ''}${c.company && c.company !== c.name ? `<small>${esc(c.company)}</small>` : ''}</td>
     ${cols.map((col) => `<td>${cellHtml(c, col)}</td>`).join('')}</tr>
     ${open ? `<tr class="exp" data-exp="${c.id}"><td colspan="${cols.length + 3}"><div class="detail-host" id="dh-${c.id}"><div class="loading">Wczytywanie…</div></div></td></tr>` : ''}`;
 }
@@ -319,9 +339,9 @@ function cardHtml(c) {
   const open = S.expanded.has(c.id);
   const od = cellHtml(c, { key: 'overdue' });
   const sel = S.selected.has(c.id);
-  return `<div class="ccard glass ${open ? 'open' : ''} ${sel ? 'sel' : ''}" data-cid="${c.id}">
+  return `<div class="ccard glass ${open ? 'open' : ''} ${sel ? 'sel' : ''} ${c.color ? `cl-c c-${c.color}` : ''}" data-cid="${c.id}">
     <div class="cc-h" data-cardtoggle><input type="checkbox" class="cc-sel" data-sel="${c.id}" ${sel ? 'checked' : ''} aria-label="Zaznacz">
-      <div class="cc-main"><b>${flag(c.group)} ${esc(c.name)}</b>
+      <div class="cc-main"><b>${clrDot(c)}${flag(c.group)} ${esc(c.name)}</b>
         <small>${[c.city, c.country !== 'PL' ? ctry(c.country) : ''].filter(Boolean).join(' · ') || '&nbsp;'}</small>
         <div class="cc-meta">${c.overdue || c.openComplaints || c.meetNoNote ? od : ''}${c.next ? cellHtml(c, { key: 'next' }) : ''}
           ${c.tasksTotal ? `<span class="m">✓ ${c.tasksDone}/${c.tasksTotal}</span>` : ''}</div></div>
@@ -482,7 +502,7 @@ function clientCardHead(d, ro) {
   return `<div class="cf-head glass">
     <button type="button" class="btn sm" data-a="card-back" title="Wróć do listy">← Lista</button>
     <div class="cf-title">
-      <h2>${esc(d.name || 'Klient')}${d.stage === 'lead' ? ' <span class="pill orange">potencjalny</span>' : ''}</h2>
+      <h2>${clrDot(d)}${esc(d.name || 'Klient')}${d.stage === 'lead' ? ' <span class="pill orange">potencjalny</span>' : ''}</h2>
       <div class="m">${[d.company && d.company !== d.name ? esc(d.company) : '', addr ? `📍 ${esc(addr)}` : '', tel ? `<a href="tel:${esc(tel.replace(/\s/g, ''))}">📞 ${esc(tel)}</a>` : '', d.email ? `<a href="mailto:${esc(d.email)}">✉ ${esc(d.email)}</a>` : '', d.ownerId ? `opiekun: ${esc(userName(d.ownerId))}` : ''].filter(Boolean).join(' · ')}</div>
       <div class="m small">📝 ${nNotes} notatek · 📎 ${nFiles} plików · ✓ ${d.checklist.filter((i) => !i.done).length} otwartych zadań · ostatni kontakt ${fmtAgo(d.lastContact)}</div>
     </div>
