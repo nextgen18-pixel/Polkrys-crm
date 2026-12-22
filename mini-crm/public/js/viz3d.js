@@ -2,7 +2,7 @@
 /* ================= Wizualizacja 3D kartonu na pizzę (Oferty → 🎨 Wizualizacja 3D) =================
  * Rozmiary z katalogu produktów (np. „Pizza 320/40 EBSK”): wymiar wewn. / wysokość, fala E/B (grubość),
  * BS biało-szary / SS szaro-szary, rogi K proste / Ś ścięte. Grafika klienta na wieku (druk 1 kolor lub pełny kolor).
- * Szczegóły: bigi (zaokrąglone zgięcia), podwójne ścianki z zawinięciem, języczek wieka, wycięcie na palec,
+ * Szczegóły: bigi (zaokrąglone zgięcia), ścianki z jednej warstwy tektury, języczek wieka, wycięcie na palec,
  * klapki boczne, przekrój fali na krawędziach cięcia. Obraz statyczny JPG/PNG do oferty lub maila.
  */
 S.viz = {
@@ -396,7 +396,7 @@ function vizFootprint(Lx, Lz, ch) {
 }
 function vizBox() {
   const T = VZ.T; const v = S.viz;
-  const t = v.wave === 'B' ? 0.03 : 0.016; const th = 2 * t; // podwójne ścianki
+  const t = v.wave === 'B' ? 0.026 : 0.015; const th = t; // tektura 3-warstwowa: B ok. 2,6 mm, E ok. 1,5 mm; ścianka = jedna warstwa (podwójna wyglądała jak deska)
   // wysokość kartonu = wymiar z nazwy (np. 35 mm) liczony z dnem i wiekiem – ścianka jest niższa o 2 grubości tektury
   const L = v.L / 100; const H = Math.max(0.08, v.H / 100 - 2 * t - 0.004); const Lx = L + 2 * th; const Lz = (v.W || v.L) / 100 + 2 * th; const Lo = Math.max(Lx, Lz); const ch = v.corner === 'Ś' ? Math.min(Lx, Lz) * 0.1 : 0;
   const flapsOut = v.flapsOut ?? !!ch;
@@ -447,7 +447,7 @@ function vizBox() {
       for (const f of [0.27, 0.73]) {
         const w = Math.min(0.36, len * 0.1); const hh = 2 * t + 0.022; /* zaczep wystaje nad wieko tylko ~2 mm */ const sh = new T.Shape();
         sh.moveTo(0, 0); sh.lineTo(w, 0); sh.lineTo(w, hh - 0.025); sh.quadraticCurveTo(w, hh, w - 0.03, hh); sh.lineTo(0.03, hh); sh.quadraticCurveTo(0, hh, 0, hh - 0.025); sh.closePath();
-        const tab = vizPanel(sh, t, VZ.mats.out, VZ.mats.out); tab.position.set(len * f - w / 2, H, -th * 0.75); g.add(tab);
+        const tab = vizPanel(sh, t, VZ.mats.out, VZ.mats.out); tab.position.set(len * f - w / 2, H, -th); g.add(tab);
       }
     }
   }
@@ -517,7 +517,7 @@ function vizBuild() {
   for (const [l, q] of [[k, Math.max(R * 1.3, far)], [VZ.dome, Math.max(R * 1.1, far)]]) { Object.assign(l.shadow.camera, { left: -q, right: q, top: q, bottom: -q, near: 0.05, far: R * 14 }); l.shadow.camera.updateProjectionMatrix(); }
   VZ.dirty = true; VZ.live = undefined;
   const d = document.getElementById('viz-dims');
-  if (d) d.innerHTML = `${esc(v.key || 'Własny wymiar')} · wewn. ${v.L}×${v.W || v.L} mm · wys. całk. ${v.H} mm<br>fala ${v.wave} (${v.wave === 'B' ? '≈3' : '≈1,5'} mm) · rogi ${v.corner === 'Ś' ? 'ścięte' : 'proste'}`;
+  if (d) d.innerHTML = `${esc(v.key || 'Własny wymiar')} · wewn. ${v.L}×${v.W || v.L} mm · wys. całk. ${v.H} mm<br>fala ${v.wave} (${v.wave === 'B' ? '≈2,6' : '≈1,5'} mm) · rogi ${v.corner === 'Ś' ? 'ścięte' : 'proste'}`;
 }
 function vizCamera(force) {
   if (!VZ) return;
