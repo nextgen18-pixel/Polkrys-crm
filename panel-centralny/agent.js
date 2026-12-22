@@ -593,6 +593,10 @@ Zasady:
   const LEADS = require('./leads')({ db, now, str, HttpError, fmt, getStore, setStore, getSnap });
   Object.assign(READ, LEADS.READ);
 
+  /* ---------- Apollo.io (osoby decyzyjne) – apollo.js; tylko osoby z przypisaną licencją ---------- */
+  const APOLLO = require('./apollo')({ db, now, str, HttpError, getSnap, prefKey: (w) => prefKey(w), whoLabel, coName, coOf, crm: (...a) => crm(...a), invalidate: (...a) => invalidate(...a), periodOf: (...a) => periodOf(...a), S: (props, req = []) => ({ type: 'object', properties: props, required: req, additionalProperties: false }) });
+  Object.assign(READ, APOLLO.READ);
+
   /* ---------- poziom podstawowy (okno Krisa w CRM): tylko to, co dana osoba widzi w swoim CRM-ie ---------- */
   /** Kontrola oferty przed zatwierdzeniem: te same zasady co przy pobieraniu PDF (mini-crm/offer-check.js) + to, o co prosiła osoba w rozmowie.
       Zwykły kod, bez modelu. Starszy CRM bez tej trasy albo błąd = brak uwag, oferta idzie dalej. */
@@ -805,6 +809,7 @@ Tablica: ${where}` };
       async run(i) { await sendMail(i); return `E-mail wysłany do ${i.to.join(', ')}`; },
     },
     ...LEADS.ACT,
+    ...APOLLO.ACT,
     // ---- tylko z okna Krisa w CRM-ie: zapis w CRM-ie tej osoby, jako ta osoba (jej uprawnienia) ----
     add_client: {
       icon: '➕', label: 'Nowy klient w CRM',
@@ -1134,6 +1139,13 @@ Tablica: ${where}` };
   const ownTools = (list) => list.map((t) => (READ_ONE.has(t.name) && t.name !== 'social_search' && !LEADS.TOOLS.some((x) => x.name === t.name) ? noCo(t) : t));
   /** zestaw narzędzi, prompt i nazwy według tego, kto pyta */
   function setFor(who, readOnly) {
+    const r = setBase(who, readOnly);
+    if (!APOLLO.can(who)) return r;
+    const ap = APOLLO.TOOLS.filter((t) => !readOnly || READ[t.name]).map((t) => (who.kind === 'crm' ? noCo(t) : t));
+    // narzędzia Apollo przed plikami i internetem (kolejność stała = działa pamięć podręczna promptu)
+    return { ...r, tools: [...ap, ...r.tools], system: r.system + APOLLO.SYSTEM };
+  }
+  function setBase(who, readOnly) {
     const pk = who.kind !== 'crm' || who.co === 'pk';
     const offer = pk ? (readOnly ? [CALC_TOOL, LITA_TOOL, OFFER_FILE_TOOL] : [CALC_TOOL, LITA_TOOL, OFFER_TOOL, OFFER_FILE_TOOL]) : [];
     if (who.kind !== 'crm') return { tools: readOnly ? [...READ_ONLY_TOOLS, ...offer, ...FILE_TOOLS, ...WEB()] : [...TOOLS, ...offer, ...FILE_TOOLS, ...WEB()], system: SYSTEM };
@@ -1365,6 +1377,7 @@ Zmiany:
     return final.trim();
   }
   const LABELS = { hand_over: 'Przechodzę na dokładniejszy model', get_snapshot: '📊 Sprawdzam dane CRM', crm_schema: '🗂️ Sprawdzam strukturę bazy', crm_query: '🔎 Przeszukuję bazę CRM', get_client: '👤 Czytam kartę klienta', search: '🔎 Szukam',
+    ...APOLLO.LABELS,
     panel_data: '📋 Sprawdzam dane panelu', create_file: '📄 Tworzę plik', stats: 'Liczę średnią', offer_pdf: '📄 Pobieram PDF oferty z CRM-u', find_client: '🔎 Szukam podobnej nazwy klienta', carton_price: '🧮 Liczę cenę w kalkulatorze', lita_price: '🧮 Liczę tacki w kalkulatorze lita', crm_get: '📊 Sprawdzam dane w CRM', social_search: '📱 Szukam w mediach społecznościowych', list_files: '📁 Przeglądam pliki', read_file: '📄 Czytam plik', ...LEADS.LABELS };
   const toolLabel = (n) => LABELS[n] || (ACT[n] ? `${ACT[n].icon} Przygotowuję: ${ACT[n].label.charAt(0).toLowerCase()}${ACT[n].label.slice(1)}` : n);
 
@@ -1471,7 +1484,7 @@ Zmiany:
   function statusFor(who) {
     const first = firstName(who.name);
     const pr = prefsOf(who);
-    const base = { offerCheck: who.kind === 'crm' && who.co === 'pk', enabled: hasKey(), model: MODEL, modelFast: cfg().routing ? MODEL_FAST : '', adminSettings: who.kind === 'panel' && !!who.admin, voiceAdmin: canVoices(who), usage: usageOf(who), precise: !!pr.precise, look: pr.look || 'a', tts: (() => { const t = ttsOf(prefKey(who)); const C = cfg(); const fixed = !!t.voice; return { ...t, voice: undefined, on: !!pr.tts_on, mode: pr.tts_mode === 'all' ? 'all' : 'drive', voices: [], myVoice: '', fixedVoice: fixed }; })(), stt: { ...sttOf(prefKey(who)), on: !!pr.stt_on }, unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
+    const base = { apollo: APOLLO.can(who), apolloAdmin: APOLLO.isAdmin(who), offerCheck: who.kind === 'crm' && who.co === 'pk', enabled: hasKey(), model: MODEL, modelFast: cfg().routing ? MODEL_FAST : '', adminSettings: who.kind === 'panel' && !!who.admin, voiceAdmin: canVoices(who), usage: usageOf(who), precise: !!pr.precise, look: pr.look || 'a', tts: (() => { const t = ttsOf(prefKey(who)); const C = cfg(); const fixed = !!t.voice; return { ...t, voice: undefined, on: !!pr.tts_on, mode: pr.tts_mode === 'all' ? 'all' : 'drive', voices: [], myVoice: '', fixedVoice: fixed }; })(), stt: { ...sttOf(prefKey(who)), on: !!pr.stt_on }, unread: unreadOf(who), name: nameOf(who), defaultName: AGENT_NAME, customNames: CUSTOM_NAMES, voice: VOICES.includes(pr.voice) ? pr.voice : '', user: { name: who.name, first }, email: smtpOn(), level: who.level };
     if (who.kind !== 'crm') return { ...base, sub: 'Polkrys · RTM · panel · internet', intro: 'Widzę oba CRM-y (Polkrys i RTM), dane panelu, pliki i internet. Mogę też przygotować zadanie, ogłoszenie, spotkanie, wiadomość czy e-mail – wykonam je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.panel,
       directorEmail: DIRECTOR_EMAIL ? DIRECTOR_EMAIL.replace(/^(.).*(@.*)$/, '$1…$2') : '', report: true, log: true, readOnly: !!who.view };
     if (who.level === 'full') return { ...base, sub: `${coName(who.co)} CRM · internet · każdy temat`, intro: `Widzę w ${coName(who.co)} CRM to samo co Ty (klientów, notatki, oferty, pliki – według Twoich uprawnień)`+` i internet – i mogę rozmawiać na każdy temat.`+' Mogę dodać klienta, notatkę, przypomnienie, spotkanie, wiadomość czy e-mail – zapiszę je dopiero po Twoim zatwierdzeniu.', suggestions: SUGG.full };
@@ -1633,6 +1646,7 @@ Zmiany:
       res.set('Cache-Control', 'no-store').type('audio/mpeg').send(buf);
     }));
     /** głosy ElevenLabs: lista z konta ElevenLabs + głos firmy + głosy do wyboru (administrator panelu albo Polkrys CRM) */
+    APOLLO.mount(app, base, guard, wrap, W);
     app.get(`${base}/admin-voices`, guard, wrap(async (req, res) => {
       const w = W(req); if (!canVoices(w)) throw new HttpError(403, 'Tylko administrator');
       const C = cfg(); let el = []; let elError = '';

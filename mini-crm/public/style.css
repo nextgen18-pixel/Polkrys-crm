@@ -1405,3 +1405,10 @@ body:has(#view .card-full) #bulk-bar { display: none; }
 /* kontrola oferty przed pobraniem */
 .of-chk{margin:0 0 12px;padding:0;list-style:none;display:grid;gap:8px}
 .of-chk li{padding:10px 12px;border-radius:12px;border:1px solid var(--line,rgba(120,140,170,.3));border-left:4px solid #e08a00;line-height:1.45;overflow-wrap:anywhere}
+/* Apollo – osoby decyzyjne na karcie klienta */
+.apollo-btn{display:none}.has-apollo .apollo-btn{display:inline-flex}
+.ap{display:grid;gap:12px}.ap-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.ap-l{display:grid;gap:8px}.ap-p{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+.ap-n{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.ap-b{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;flex-shrink:0;max-width:46%}
+.ap-f{display:grid;gap:2px;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:none;color:inherit;font:inherit;cursor:pointer}.ap-f:hover{border-color:var(--line2)}.ap-f:disabled{opacity:.55;cursor:default}
+@media (max-width:640px){.ap-p{flex-direction:column;align-items:stretch}.ap-b{max-width:none;justify-content:flex-start}.ap-b .btn{flex:1}}

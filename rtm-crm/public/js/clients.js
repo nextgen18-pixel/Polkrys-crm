@@ -425,7 +425,7 @@ function detailHtml(d, full = false) {
             <input data-ctf="name" value="${esc(ct.name)}" placeholder="Imię i nazwisko" ${dis}><input data-ctf="role" value="${esc(ct.role)}" placeholder="Stanowisko" ${dis}>
             <input data-ctf="phone" value="${esc(ct.phone)}" placeholder="Telefon" type="tel" ${dis}><input data-ctf="email" value="${esc(ct.email)}" placeholder="E-mail" type="email" ${dis}>
             ${ct.phone ? `<a class="icon-btn" href="tel:${esc(ct.phone)}" title="Zadzwoń">📞</a>` : ''}${ro ? '' : '<button class="icon-btn del" data-a="ct-del" title="Usuń">✕</button>'}</div>`).join('') || '<p class="m">Brak osób kontaktowych.</p>'}
-          ${ro ? '' : '<button class="btn ghost sm" data-a="ct-add">＋ Osoba kontaktowa</button>'}
+          ${ro ? '' : '<button class="btn ghost sm" data-a="ct-add">＋ Osoba kontaktowa</button> <button class="btn ghost sm apollo-btn" data-a="apollo">🔎 Znajdź osoby (Apollo)</button>'}
         </div>
       </details>
     </div>`;
@@ -691,6 +691,7 @@ document.addEventListener('click', async (e) => {
   const d = S.detail.get(cid);
   const act = a.dataset.a;
   try {
+    if (act === 'apollo') return apolloDialog(cid);
     if (act === 'ct-add') { const contacts = [...(d.contacts || []), { name: '', role: '', phone: '', email: '' }]; await api(`/api/clients/${cid}`, { method: 'PATCH', body: { contacts } }); (S.openContact ||= new Set()).add(cid); return refreshClient(cid); }
     if (act === 'ct-del') { const i = Number(a.closest('[data-ct]').dataset.ct); const contacts = d.contacts.filter((_, k) => k !== i); await api(`/api/clients/${cid}`, { method: 'PATCH', body: { contacts } }); return refreshClient(cid); }
     if (act === 'note-add') {

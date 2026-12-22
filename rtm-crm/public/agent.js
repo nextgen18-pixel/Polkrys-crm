@@ -357,6 +357,7 @@
         <button class="ag-c" data-ag="settings">${ic('gear')}<span>Ustawienia: imię, głos, tryb jazdy, zadania, pamięć</span></button>
         ${st.status?.adminSettings ? `<button class="ag-c" data-ag="admin">${ic('gear')}<span>Ustawienia administratora: model, limity wyszukiwań</span></button>` : ''}
         ${st.status?.voiceAdmin ? `<button class="ag-c" data-ag="voices">${ic('gear')}<span>Głos Krisa (ElevenLabs)</span></button>` : ''}
+        ${st.status?.apolloAdmin ? `<button class="ag-c" data-ag="apollo">${ic('gear')}<span>Apollo – licencje i kredyty</span></button>` : ''}
         ${st.status?.canManage ? `<button class="ag-c" data-ag="access">${ic('users')}<span>Dostęp do asystenta (kto i jaki poziom)</span></button>` : ''}
         ${st.status?.log ? `<button class="ag-c" data-ag="log">${ic('book')}<span>Dziennik wykonanych akcji</span></button>` : ''}
         ${st.status?.email && st.status?.report && !st.status?.readOnly ? `<button class="ag-c" data-ag="report">${ic('chart')}<span>Raport tygodniowy teraz (e-mail)</span></button>` : ''}
@@ -390,6 +391,33 @@
 
   /** administrator panelu: ustawienia Krisa dla całej firmy (panel i oba CRM-y) */
   /* Głosy ElevenLabs (administrator panelu albo Polkrys CRM): głos firmy + głosy, z których każdy wybiera swój */
+  /** przycisk „Znajdź osoby (Apollo)” na karcie klienta widzi tylko osoba z licencją */
+  const markApollo = () => document.documentElement.classList.toggle('has-apollo', !!st.status?.apollo);
+  /** administrator: komu przydzielono licencje Apollo, limit kredytów */
+  async function showApollo(data) {
+    $('.ag-list')?.remove(); st.view = 'apollo'; setTitle('Apollo');
+    let j = data;
+    if (!j) { body().innerHTML = '<div class="ag-think"><i></i><i></i><i></i></div>'; try { j = await api('/api/agent/apollo/access'); } catch (x) { body().innerHTML = `<div class="ag-set"><p class="ag-hello">${esc(x.message)}</p></div>`; return; } }
+    body().innerHTML = `<div class="ag-set">
+      <div class="ag-hello" style="padding-bottom:4px">Apollo znajduje osoby decyzyjne w firmach: stanowisko, służbowy e-mail, telefon. Korzystasz z tego w rozmowie z asystentem i na karcie klienta.</div>
+      ${j.key ? '' : '<p class="ag-hello" style="color:var(--err,#b42318)">Brakuje klucza Apollo. W Apollo: Settings → Integrations → API Keys → nowy klucz typu master. Wpisz go w pliku .env panelu jako APOLLO_API_KEY i uruchom panel ponownie. Nie wklejaj klucza na czacie.</p>'}
+      <h4>Kredyty w tym miesiącu</h4>
+      <p class="ag-hello">Wykorzystano <b>${j.used}</b> z <b>${j.limit}</b>. Szukanie osób 0, szukanie firm 1, e-mail 1, telefon komórkowy dodatkowo 8.</p>
+      <label class="ag-adm"><span><b>Miesięczny limit kredytów</b><small>Dla całej firmy. Po przekroczeniu asystent nic nie pobiera. 0 = blokada.</small></span><input type="number" id="agApLim" min="0" max="1000000" step="1" value="${j.limit}" inputmode="numeric"></label>
+      <h4>Licencje (${j.taken} z ${j.seats})</h4>
+      <label class="ag-adm"><span><b>Wykupione licencje</b><small>Tyle, ile osób masz opłaconych w Apollo.</small></span><input type="number" id="agApSeats" min="0" max="500" step="1" value="${j.seats}" inputmode="numeric"></label>
+      <p class="ag-hello">Regulamin Apollo sprzedaje licencje na osobę i zabrania ich współdzielenia, także na zmianę. Zaznacz tylko osoby, które mają własną licencję. Konta tej samej osoby w kilku programach liczą się jako jedna.</p>
+      ${j.people.map((p) => `<label class="ag-vo ${p.on ? 'cur' : ''}"><input type="checkbox" data-apo="${esc(p.owner)}" ${p.on ? 'checked' : ''}><span><b>${esc(p.name)}</b><small>${p.on ? `ma licencję · ${p.used} kredytów w tym miesiącu` : p.used ? `${p.used} kredytów w tym miesiącu` : 'bez dostępu'}</small></span></label>`).join('')}
+    </div>`;
+    const save = async (b, msg) => {
+      const y = body().scrollTop;
+      try { const r = await api('/api/agent/apollo/access', { method: 'POST', body: JSON.stringify(b) }); st.status = { ...st.status, ...(await api('/api/agent/status')) }; markApollo(); if (st.view === 'apollo') { showApollo(r); body().scrollTop = y; } flash(msg); } catch (x) { flash(x.message); if (st.view === 'apollo') { showApollo(j); body().scrollTop = y; } }
+    };
+    const num = (el) => (/^\d+$/.test(el.value.trim()) ? Number(el.value) : -1);
+    $('#agApLim').addEventListener('change', (e) => save({ limit: num(e.target) }, 'Limit kredytów zapisany'));
+    $('#agApSeats').addEventListener('change', (e) => save({ seats: num(e.target) }, 'Liczba licencji zapisana'));
+    body().querySelectorAll('[data-apo]').forEach((c) => c.addEventListener('change', () => save({ owner: c.dataset.apo, on: c.checked }, c.checked ? 'Dostęp do Apollo włączony' : 'Dostęp do Apollo wyłączony')));
+  }
   async function showVoices() {
     $('.ag-list')?.remove(); st.view = 'voices'; setTitle('Głos Krisa');
     body().innerHTML = '<div class="ag-think"><i></i><i></i><i></i></div>';
@@ -1056,6 +1084,7 @@
     else if (a === 'access') showAccess();
     else if (a === 'admin') showAdmin();
     else if (a === 'voices') showVoices();
+    else if (a === 'apollo') showApollo();
     else if (a === 'settings') showSettings();
     else if (a === 'savename') saveName();
     else if (a === 'shush') shush();
@@ -1079,6 +1108,7 @@
   async function check() {
     try {
       st.status = await api('/api/agent/status');
+      markApollo();
       // w CRM-ie: bez dostępu do asystenta przycisk się nie pokazuje (administrator zawsze widzi, żeby móc nadać dostęp)
       if (IN_CRM && st.status.level === 'none' && !st.status.canManage) return true;
       mount();

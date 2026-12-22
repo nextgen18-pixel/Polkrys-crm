@@ -344,6 +344,11 @@ z tego tygodnia” albo „otwarte przetargi na opakowania”:
       GOOGLE_MAPS_API_KEY=...
     Panel sam pilnuje limitu (GOOGLE_MAPS_LIMIT_PRO=4500, GOOGLE_MAPS_LIMIT_ENTERPRISE=900 zapytań
     miesięcznie – poniżej darmowych progów Google), więc przy tych ustawieniach koszt wynosi 0 zł.
+  - Apollo.io – osoby decyzyjne w firmach (stanowisko, służbowy e-mail, telefon); płatne kredytami Apollo.
+    Klucz: Apollo → Settings → Integrations → API Keys → nowy klucz typu „master”. W .env panelu:
+      APOLLO_API_KEY=...
+    Potem w oknie asystenta: ☰ → „Apollo – licencje i kredyty”: liczba wykupionych licencji, miesięczny
+    limit kredytów i osoby z licencją. Apollo sprzedaje licencje na osobę i zabrania ich współdzielenia.
 Wybrane firmy asystent proponuje dodać do „Moich klientów” – po zatwierdzeniu.
 
 Koszt: płatność za użycie w konsoli Anthropic – przy codziennej pracy jednej osoby zwykle
