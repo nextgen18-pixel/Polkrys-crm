@@ -24,7 +24,7 @@ const metaOf = (r) => { const o = r.orig || {}; return [o.tektura, o.gsm ? `${o.
 async function calcLoad(force) {
   if (S.calc.rows && !force) return;
   const d = await api('/api/calc');
-  S.calc.rows = d.rows; S.calc.global = d.global; S.calc.byId = new Map(d.rows.map((r) => [r.id, r]));
+  S.calc.rows = d.rows; S.calc.global = d.global; S.calc.own = d.own; S.calc.admin = d.admin; S.calc.byId = new Map(d.rows.map((r) => [r.id, r]));
 }
 const calcChosen = () => [...new Set([...S.calc.fromList, ...S.calc.fromText])].filter((id) => !S.calc.removed.has(id) && S.calc.byId.has(id));
 /** Cena pozycji wg wariantu, z nadpisaniami z polecenia */
@@ -87,8 +87,8 @@ async function renderCalc(body) {
     <div id="calc-und">${calcUnderstoodHtml()}</div>
   </div>
   <div class="card glass kcal">
-    <div class="sec-h"><h3>🧮 Kalkulator (${c.rows.length} pozycji)</h3><span class="m small">Zmiany w tabeli zapisują się na stałe dla wszystkich · zaznaczenie = do oferty</span><span class="spacer"></span>
-      <button class="btn sm pri" data-cadd title="Dodaj nową pozycję do kalkulatora (te same pola i formuły co pozycje z Excela)">＋ Dodaj karton</button><a class="btn sm" href="/api/calc/xlsx">⇩ Excel z formułami</a><button class="btn sm ghost" data-creset>↺ Przywróć wartości z Excela</button></div>
+    <div class="sec-h"><h3>🧮 Kalkulator (${c.rows.length} pozycji)</h3><span class="m small">Twoje własne wartości – zostają na Twoim koncie, inni ich nie widzą · zaznaczenie = do oferty</span><span class="spacer"></span>
+      <button class="btn sm pri" data-cadd title="Dodaj nową pozycję do kalkulatora (te same pola i formuły co pozycje z Excela)">＋ Dodaj karton</button><a class="btn sm" href="/api/calc/xlsx">⇩ Excel z formułami</a>${c.own ? '<button class="btn sm ghost" data-creset title="Usuwa Twoje własne wartości">↺ Wartości firmowe</button>' : ''}${c.admin ? `<button class="btn sm ghost" data-cexcel title="Pierwotne wartości z pliku Excel">↺ Z Excela</button>${c.own ? '<button class="btn sm" data-cpub title="Twoje wartości zobaczy każdy, kto nie wpisał własnych">Zapisz moje jako firmowe</button>' : ''}` : ''}</div>
     <div class="ktool">
       <input type="search" data-ctq value="${esc(c.tbl.q)}" placeholder="Szukaj kodu, np. 32 essk">
       <select data-ctgrp><option value="">produkty: wszystkie</option>${[...new Set(c.rows.map((r) => grpOf(r.code)))].map((g) => `<option value="${esc(g)}" ${c.tbl.grp === g ? 'selected' : ''}>${esc(CGRP[g] || g)} (${c.rows.filter((r) => grpOf(r.code) === g).length})</option>`).join('')}</select>
@@ -167,7 +167,7 @@ const calcRedrawUnd = () => { const h = document.getElementById('calc-und'); if 
 /** Ręczne dodanie kartonu do kalkulatora: kod + wymiary arkusza, użytki, paleta, surowiec, druk, transport, BOBST */
 function calcAddDialog() {
   const g = S.calc.global; const f = (k, label, ph, req, hint) => `<label class="f">${label}${req ? ' *' : ''}<input name="${k}" inputmode="decimal" placeholder="${ph}" ${req ? 'required' : ''}>${hint ? `<small class="m">${hint}</small>` : ''}</label>`;
-  const m = modal('Dodaj karton do kalkulatora', `<p class="m small">Pozycja działa tak samo jak te z Excela: cena = (Szer. × Dł. × Surowiec) / Uż. + BOBST / Uż. + Transport / Il. na palecie (+ Druk / Uż. przy nadruku).</p>
+  const m = modal('Dodaj karton do kalkulatora', `<p class="m small">Pozycję zobaczą wszyscy; jej wartości każdy może potem zmienić u siebie. Działa tak samo jak te z Excela: cena = (Szer. × Dł. × Surowiec) / Uż. + BOBST / Uż. + Transport / Il. na palecie (+ Druk / Uż. przy nadruku).</p>
     <label class="f">Kod kartonu *<input name="code" required placeholder="np. 33 EBSK/4,0 albo 33 EBSK/4,0 (NADRUK)"><small class="m">rozmiar w cm, skrót (fala, kolor, rogi), wysokość – tak jak w kalkulatorze</small></label>
     <div class="row3">${f('w', 'Szer. arkusza', 'np. 1,055', true)}${f('l', 'Dł. arkusza', 'np. 0,745', true)}${f('u', 'Użytki', 'np. 2', true)}</div>
     <div class="row3">${f('pal', 'Ilość na palecie', 'np. 1200', true)}${f('mat', 'Surowiec (zł/m²)', 'np. 0,92', true)}${f('bobst', 'BOBST', 'np. 0,40')}</div>
@@ -285,12 +285,20 @@ document.addEventListener('click', async (e) => {
     if (t.closest('[data-cclear]')) { c.fromList = []; c.fromText = []; c.removed.clear(); c.ov = []; c.amb = []; c.unknown = []; c.cmd = ''; return renderView(); }
     if (t.closest('[data-cadd]')) return calcAddDialog();
     const cdel = t.closest('[data-cdel]');
-    if (cdel) { const r = c.byId.get(Number(cdel.dataset.cdel)); if (!r || !(await confirmDialog(`Usunąć pozycję „${r.code}” z kalkulatora?`))) return; await api(`/api/calc/rows/${r.id}`, { method: 'DELETE' }); await calcLoad(true); toast('Usunięto pozycję'); return renderView(); }
+    if (cdel) { const r = c.byId.get(Number(cdel.dataset.cdel)); if (!r || !(await confirmDialog(`Usunąć pozycję „${r.code}” z kalkulatora${c.admin ? ' dla całej firmy' : ' (tylko u Ciebie)'}?`))) return; await api(`/api/calc/rows/${r.id}`, { method: 'DELETE' }); await calcLoad(true); toast('Usunięto pozycję'); return renderView(); }
     if (t.closest('[data-cshow]')) { c.tbl.onlyChosen = true; calcRedrawTbl(); const chk = document.querySelector('[data-ctonly]'); if (chk) chk.checked = true; return document.getElementById('calc-tbl')?.scrollIntoView({ behavior: 'smooth' }); }
     const g = t.closest('[data-cgen]'); if (g) return await calcGenerate(g.dataset.cgen);
     if (t.closest('[data-creset]')) {
-      if (!(await confirmDialog('Przywrócić wszystkie wartości kalkulatora (i transport wspólny 140 zł) z pliku Excel? Twoje zmiany w tabeli zostaną zastąpione.', 'Przywróć'))) return;
-      await api('/api/calc/reset', { method: 'POST', body: { global: true } }); await calcLoad(true); toast('Przywrócono wartości z Excela'); return renderView();
+      if (!(await confirmDialog('Wrócić do wartości firmowych? Twoje własne wartości w tabeli i transport zostaną usunięte.', 'Przywróć'))) return;
+      await api('/api/calc/reset', { method: 'POST', body: { global: true } }); await calcLoad(true); toast('Przywrócono wartości firmowe'); return renderView();
+    }
+    if (t.closest('[data-cexcel]')) {
+      if (!(await confirmDialog('Ustawić u Ciebie wszystkie wartości (i transport wspólny 140 zł) z pliku Excel? Twoje zmiany w tabeli zostaną zastąpione.', 'Ustaw'))) return;
+      await api('/api/calc/reset', { method: 'POST', body: { global: true, excel: true } }); await calcLoad(true); toast('Ustawiono wartości z Excela'); return renderView();
+    }
+    if (t.closest('[data-cpub]')) {
+      if (!(await confirmDialog('Zapisać Twoje wartości jako firmowe? Zobaczy je każdy, kto nie wpisał własnych. Własne wartości innych osób się nie zmienią.', 'Zapisz'))) return;
+      await api('/api/calc/publish', { method: 'POST', body: {} }); await calcLoad(true); toast('Zapisano jako wartości firmowe'); return renderView();
     }
     if (t.matches('[data-cmark]')) {
       const id = Number(t.closest('[data-crow]').dataset.crow); const mk = c.tbl.mark;
@@ -303,7 +311,7 @@ document.addEventListener('click', async (e) => {
     if (t.closest('[data-cbmdel]')) {
       const ids = [...c.tbl.mark]; if (!ids.length) return;
       const names = ids.slice(0, 6).map((id) => c.byId.get(id)?.code).filter(Boolean).join(', ');
-      if (!(await confirmDialog(`Usunąć ${ids.length} ${ids.length === 1 ? 'produkt' : 'produktów'} z kalkulatora na stałe?\n${names}${ids.length > 6 ? '…' : ''}`))) return;
+      if (!(await confirmDialog(`Usunąć ${ids.length} ${ids.length === 1 ? 'produkt' : 'produktów'} z kalkulatora ${c.admin ? 'dla całej firmy' : '(tylko u Ciebie)'}?\n${names}${ids.length > 6 ? '…' : ''}`))) return;
       const r = await api('/api/calc/rows/delete', { method: 'POST', body: { ids } });
       c.tbl.mark.clear(); c.tbl.bv = {}; ids.forEach((id) => c.chosen?.delete?.(id));
       await calcLoad(true); toast(`Usunięto: ${r.deleted}`); return;
@@ -315,7 +323,7 @@ document.addEventListener('click', async (e) => {
       const sc = document.querySelector('[data-cbscope]').value; const ids = sc === 'mark' ? [...c.tbl.mark] : sc === 'sel' ? calcChosen() : calcVisibleRows().map((r) => r.id);
       if (!ids.length && sc === 'mark') throw new Error('Zaznacz pozycje w kolumnie ✎ tabeli (pole w nagłówku zaznacza wszystkie)');
       if (!ids.length) throw new Error('Brak pozycji do zmiany');
-      if (!(await confirmDialog(`Zmienić ${Object.keys(set).map((k) => CF.find((x) => x[0] === k)[1]).join(', ')} w ${ids.length} pozycjach? Zmiana zapisze się na stałe.`, 'Zmień'))) return;
+      if (!(await confirmDialog(`Zmienić ${Object.keys(set).map((k) => CF.find((x) => x[0] === k)[1]).join(', ')} w ${ids.length} pozycjach? Zmiana zapisze się na Twoim koncie.`, 'Zmień'))) return;
       await api('/api/calc/rows', { method: 'PATCH', body: { ids, set } }); await calcLoad(true); toast(`Zmieniono ${ids.length} pozycji`); return renderView();
     }
   } catch (er) { toast(er.message, true); }
@@ -341,7 +349,7 @@ async function calcBulkMark() {
   if (!Object.keys(set).length) throw new Error('Wpisz wartość w wierszu „Zaznaczone” (np. w kolumnie BOBST)');
   if (!ids.length) throw new Error('Zaznacz pozycje w kolumnie ✎');
   const what = Object.entries(set).map(([k, v]) => `${CF.find((x) => x[0] === k)[1]} = ${v === null ? 'wspólny' : fmtN(v)}`).join(', ');
-  if (!(await confirmDialog(`Ustawić ${what} dla ${ids.length} zaznaczonych pozycji? Zmiana zapisze się na stałe dla wszystkich.`, 'Zmień'))) return;
+  if (!(await confirmDialog(`Ustawić ${what} dla ${ids.length} zaznaczonych pozycji? Zmiana zapisze się na Twoim koncie.`, 'Zmień'))) return;
   await api('/api/calc/rows', { method: 'PATCH', body: { ids, set } });
   await calcLoad(true); c.tbl.bv = {}; calcRedrawTbl(); calcRedrawUnd(); toast(`Zmieniono ${ids.length} pozycji: ${what}`);
 }

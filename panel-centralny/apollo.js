@@ -8,6 +8,7 @@
  *   administratora i nie więcej, niż wpisano wykupionych licencji. Nie obchodzić tego ograniczenia.
  *  Koszt (dokumentacja API, 12.2026): szukanie osób 0 kredytów; szukanie firm 1 za stronę; e-mail 1; telefon komórkowy +8.
  *   Pobranie kontaktu w rozmowie to AKCJA do zatwierdzenia; raz pobrany kontakt przez 90 dni nie kosztuje drugi raz.
+ *  TYLKO NA PROŚBĘ: Kris nie sięga po Apollo sam z siebie – pilnuje tego asked() w agent.js (runTool), nie tylko prompt.
  *   Miesięczny limit kredytów pilnuje panel (0 = blokada).
  *  Do Apollo wychodzą tylko: domena lub nazwa firmy, stanowiska, lokalizacja, identyfikator osoby z Apollo. Nigdy notatki,
  *   kontakty ani inne dane z CRM-u. Prywatnych e-maili (reveal_personal_emails) nie pobieramy.
@@ -144,6 +145,23 @@ module.exports = function apollo({ db, now, str, HttpError, getSnap, prefKey, wh
   }
   const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
+  /* ---------- tylko na wyraźną prośbę ---------- */
+  const ASK_RX = /apol/i; const YES_RX = /^\W*(tak|ok|okej|okay|dobra|dobrze|jasne|pewnie|zgoda|poproszę|prosz[ęe]|szukaj|poszukaj|sprawdź|dawaj|zrób)/i;
+  /** said = wiadomości użytkownika od najnowszej, lastReply = ostatnia odpowiedź asystenta przed nią; null = konektor Claude (bez podglądu rozmowy) */
+  function asked(said, lastReply) {
+    if (!said) return true;
+    return said.slice(0, 8).some((t) => ASK_RX.test(t)) || (ASK_RX.test(lastReply || '') && YES_RX.test(said[0] || ''));
+  }
+  const NOT_ASKED = 'Apollo uruchamia się tylko na wyraźną prośbę, a użytkownik w tej rozmowie o nie nie prosił. Nie używaj narzędzi Apollo; dokończ zadanie bez nich. Jeśli zadania nie da się wykonać bez osoby kontaktowej, zapytaj jednym zdaniem, czy poszukać w Apollo.';
+
+  /** stan konta Apollo (0 kredytów): ile zostało w bieżącym okresie planu */
+  async function balance() {
+    const j = await call('POST', '/usage_stats/credit_usage_stats'); const s = j.credit_usage_stats || {};
+    const one = (k) => { const x = s[k]; return x && Number(x.limit) > 0 ? { limit: Number(x.limit), used: Number(x.consumed) || 0, left: Number(x.left_over) || 0 } : null; };
+    const t = Date.parse(j.current_credit_cycle?.end_date || ''); // null = brak aktywnego okresu
+    return { main: one('lead_credit'), mobile: one('direct_dial_credit'), export: one('export_credit'), to: Number.isFinite(t) ? t : null };
+  }
+
   /* ---------- administrator: licencje i limit ---------- */
   async function access(w) {
     if (!isAdmin(w)) throw new HttpError(403, 'Tylko administrator');
@@ -221,17 +239,18 @@ module.exports = function apollo({ db, now, str, HttpError, getSnap, prefKey, wh
     return `${at < 0 ? 'Dopisane do' : 'Uzupełnione w'} osobach kontaktowych: ${i.client.name}`;
   }
   const loc = { type: 'array', items: { type: 'string' }, description: 'siedziba firmy po angielsku: „Poland”, „Germany”, „Warsaw, Poland”' }; const emp = { type: 'array', items: { type: 'string' }, description: 'zatrudnienie „od,do”, np. ["51,200","201,500"]' };
+  const ONLY = 'TYLKO gdy użytkownik wyraźnie poprosił o szukanie w Apollo – nigdy z własnej inicjatywy.';
   const TOOLS = [
-    { name: 'apollo_people', description: 'Apollo: osoby w firmach (stanowiska, bez e-maila i telefonu). Bezpłatne (0 kredytów). Najlepiej z domain = strona firmy. group: decision = właściciele, zarząd, dyrektorzy, kierownicy (domyślnie); buyers = zakupy, zaopatrzenie, logistyka; all = wszyscy. Do sieci i większych firm, także zagranicznych – małych lokali Apollo zwykle nie ma (do nich google_places i CEIDG).',
+    { name: 'apollo_people', description: 'Apollo: osoby w firmach (stanowiska, bez e-maila i telefonu). Bezpłatne (0 kredytów). Najlepiej z domain = strona firmy. group: decision = właściciele, zarząd, dyrektorzy, kierownicy (domyślnie); buyers = zakupy, zaopatrzenie, logistyka; all = wszyscy. Do sieci i większych firm, także zagranicznych – małych lokali Apollo zwykle nie ma (do nich google_places i CEIDG). ' + ONLY,
       input_schema: S({ domain: { type: 'string', description: 'np. firma.pl' }, group: { type: 'string', enum: ['decision', 'buyers', 'all'] }, titles: { type: 'array', items: { type: 'string' }, description: 'stanowiska po angielsku i po polsku' }, person_name: { type: 'string' }, locations: loc, employees: emp, keywords: { type: 'string' }, page: { type: 'integer' } }) },
-    { name: 'apollo_companies', description: 'Apollo: firmy po nazwie, branży (keywords po angielsku) i lokalizacji – zwraca stronę, telefon, wielkość. KOSZT: 1 kredyt za stronę wyników. Gdy znasz stronę firmy, nie używaj – od razu apollo_people.',
+    { name: 'apollo_companies', description: 'Apollo: firmy po nazwie, branży (keywords po angielsku) i lokalizacji – zwraca stronę, telefon, wielkość. KOSZT: 1 kredyt za stronę wyników. Gdy znasz stronę firmy, nie używaj – od razu apollo_people. ' + ONLY,
       input_schema: S({ name: { type: 'string' }, keywords: { type: 'array', items: { type: 'string' } }, locations: loc, employees: emp, page: { type: 'integer' } }) },
-    { name: 'apollo_contact', description: 'AKCJA (wymaga zatwierdzenia, zużywa kredyty): służbowy e-mail osoby z Apollo (1 kredyt), z with_phone=true także telefon komórkowy (+8 kredytów – tylko gdy użytkownik chce telefon). Z client_id od razu zapisuje osobę w kontaktach tego klienta.',
+    { name: 'apollo_contact', description: 'AKCJA (wymaga zatwierdzenia, zużywa kredyty): służbowy e-mail osoby z Apollo (1 kredyt), z with_phone=true także telefon komórkowy (+8 kredytów – tylko gdy użytkownik chce telefon). Z client_id od razu zapisuje osobę w kontaktach tego klienta. ' + ONLY,
       input_schema: S({ person_id: { type: 'string', description: 'id z apollo_people' }, person: { type: 'string', description: 'imię, stanowisko i firma – do podsumowania' }, with_phone: { type: 'boolean' }, client_id: { type: 'integer' }, company: { type: 'string', enum: ['pk', 'rtm'], description: 'CRM klienta (tylko w panelu)' } }, ['person_id', 'person']) },
     { name: 'apollo_phone', description: 'Apollo: sprawdza, czy zamówiony wcześniej telefon (apollo_contact z with_phone) już przyszedł. 0 kredytów.', input_schema: S({ person_id: { type: 'string' } }, ['person_id']) },
   ];
   const NAMES = new Set(TOOLS.map((t) => t.name));
   const LABELS = { apollo_people: '👥 Szukam osób w Apollo', apollo_companies: '🏢 Szukam firm w Apollo', apollo_phone: '📱 Sprawdzam telefon w Apollo' };
-  const SYSTEM = '\n- Apollo (ta osoba ma licencję): osoby decyzyjne w firmach – apollo_people (0 kredytów), firmy – apollo_companies (1 kredyt), e-mail i telefon – akcja apollo_contact. Nie zgaduj adresów e-mail ani telefonów; podawaj tylko to, co zwróciło narzędzie. Telefon komórkowy proponuj tylko na życzenie, bo kosztuje 8 kredytów.';
-  return { READ, ACT, TOOLS, NAMES, LABELS, SYSTEM, can, isAdmin, mount, domainOf };
+  const SYSTEM = '\n- Apollo (ta osoba ma licencję) uruchamiasz TYLKO na wyraźną prośbę o Apollo. Nie używaj go sam z siebie: ani przy dodawaniu lub uzupełnianiu klienta i kontaktu, ani przy przygotowaniu do spotkania, szukaniu firm czy w zadaniach cyklicznych, i nie dopisuj na końcu propozycji szukania w Apollo. Na prośbę: osoby decyzyjne w firmach – apollo_people (0 kredytów), firmy – apollo_companies (1 kredyt), e-mail i telefon – akcja apollo_contact. Nie zgaduj adresów e-mail ani telefonów; podawaj tylko to, co zwróciło narzędzie. Telefon komórkowy proponuj tylko na życzenie, bo kosztuje 8 kredytów.';
+  return { READ, ACT, TOOLS, NAMES, LABELS, SYSTEM, can, isAdmin, mount, asked, NOT_ASKED, balance, access, hasKey: () => !!KEY() };
 };

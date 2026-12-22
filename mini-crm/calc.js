@@ -5,6 +5,8 @@
  *   1 kolor     = Bez nadruku + Druk 1K / Uż
  *   2 kolory    = Bez nadruku + Druk 2K / Uż
  * Transport: wartość przy pozycji albo wspólna (jak komórka $M$1 w Excelu).
+ * Wartości są OSOBISTE (calc_own): zmiana dotyczy tylko osoby, która ją wpisała, i zostaje na jej koncie. calc_rows = wartości
+ *   firmowe – widzi je każdy, kto nie wpisał własnych; zmienia je administrator („Zapisz moje jako firmowe”). Lista pozycji jest wspólna.
  * Dostęp: administrator i osoby z uprawnieniem „Kalkulator kartonów”.
  */
 const fs = require('fs');
@@ -36,8 +38,19 @@ module.exports = function calc({ app, db, auth, wrap, HttpError, now, getCore })
       db.transaction(() => missing.forEach((r) => ins.run(r.code, ++pos, r.w, r.l, r.u, r.pal, r.mat, r.p1, r.p2, r.tr, r.bobst, JSON.stringify(r))))();
     }
   }
+  db.exec('CREATE TABLE IF NOT EXISTS calc_own (user_id INTEGER NOT NULL, row_id INTEGER NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, row_id))');
   const DEFAULT_GLOBAL = { transport: 140, rounding: 2 };
-  const global = () => ({ ...DEFAULT_GLOBAL, ...core().getSetting('calc_global', {}) });
+  // row_id 0 = ustawienia ogólne (transport wspólny, zaokrąglenie)
+  const ownOf = (user) => new Map(db.prepare('SELECT row_id, data FROM calc_own WHERE user_id=?').all(user.id).map((r) => [r.row_id, JSON.parse(r.data)]));
+  const setOwn = (user, id, set) => {
+    const cur = db.prepare('SELECT data FROM calc_own WHERE user_id=? AND row_id=?').get(user.id, id);
+    db.prepare('INSERT INTO calc_own (user_id,row_id,data,updated_at) VALUES (?,?,?,?) ON CONFLICT(user_id,row_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at').run(user.id, id, JSON.stringify({ ...(cur ? JSON.parse(cur.data) : {}), ...set }), now());
+  };
+  const isAdm = (user) => !!core().isAdmin(user);
+  const baseGlobal = () => ({ ...DEFAULT_GLOBAL, ...core().getSetting('calc_global', {}) });
+  const global = (user) => ({ ...baseGlobal(), ...(ownOf(user).get(0) || {}) });
+  /** pozycje kalkulatora z wartościami tej osoby (bez tych, które u siebie usunęła) */
+  const rowsOf = (user) => { const own = ownOf(user); return db.prepare('SELECT * FROM calc_rows ORDER BY position, id').all().filter((r) => !own.get(r.id)?.hidden).map((r) => ({ ...r, ...own.get(r.id) })); };
   const need = (req) => {
     if (!core().feature(req.user, 'calculator')) throw new HttpError(403, 'Brak uprawnień do kalkulatora kartonów');
   };
@@ -45,15 +58,15 @@ module.exports = function calc({ app, db, auth, wrap, HttpError, now, getCore })
 
   app.get('/api/calc', auth, wrap((req, res) => {
     need(req);
-    res.json({ global: global(), rows: db.prepare('SELECT * FROM calc_rows ORDER BY position, id').all().map(shape) });
+    res.json({ global: global(req.user), rows: rowsOf(req.user).map(shape), own: ownOf(req.user).size, admin: isAdm(req.user) });
   }));
   app.put('/api/calc/global', auth, wrap((req, res) => {
     need(req);
-    const b = req.body || {}; const g = global();
+    const b = req.body || {}; const g = {};
     if (Number(b.transport) > 0) g.transport = Math.round(Number(b.transport) * 100) / 100;
     if ([2, 3].includes(Number(b.rounding))) g.rounding = Number(b.rounding);
-    core().setSetting('calc_global', g);
-    res.json(g);
+    if (Object.keys(g).length) setOwn(req.user, 0, g);
+    res.json(global(req.user));
   }));
   /**
    * Wycena z polecenia (asystent Kris): te same reguły i formuły co szybka oferta w kalkulatorze.
@@ -66,9 +79,9 @@ module.exports = function calc({ app, db, auth, wrap, HttpError, now, getCore })
     const text = String(req.body?.text || '').slice(0, 3000);
     const codes = (Array.isArray(req.body?.codes) ? req.body.codes : []).map((c) => String(c).trim()).filter(Boolean).slice(0, 50);
     if (!text.trim() && !codes.length) throw new HttpError(400, 'text: podaj kartony, np. „32/4 ebsk bez nadruku”, albo codes: nazwy pozycji (np. pudełka z tektury falistej)');
-    const rows = db.prepare('SELECT * FROM calc_rows ORDER BY position, id').all().map(shape);
+    const rows = rowsOf(req.user).map(shape);
     const byId = new Map(rows.map((r) => [r.id, r]));
-    const g = global(); const f = 10 ** (g.rounding || 2); const rnd = (v) => Math.round(v * f + 1e-9) / f;
+    const g = global(req.user); const f = 10 ** (g.rounding || 2); const rnd = (v) => Math.round(v * f + 1e-9) / f;
     const P = CP.parse(text || ' ', rows, []);
     // pozycje podane nazwą (pudełka, torty, hamburgery z tektury falistej albo dokładny kod kartonu)
     const fold = (x) => String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/[^a-z0-9/]+/g, ' ').trim();
@@ -123,9 +136,9 @@ module.exports = function calc({ app, db, auth, wrap, HttpError, now, getCore })
       if (!Number.isFinite(v) || v < 0 || ((k === 'u' || k === 'pal') && v <= 0)) throw new HttpError(400, `Nieprawidłowa wartość: ${FIELDS[k]}`);
       return v;
     });
-    const st = db.prepare(`UPDATE calc_rows SET ${keys.map((k) => `${k}=?`).join(',')}, updated_by=?, updated_at=? WHERE id=?`);
-    db.transaction(() => ids.forEach((id) => st.run(...vals, req.user.id, now(), id)))();
-    res.json({ ok: true, changed: ids.length });
+    const has = db.prepare('SELECT 1 FROM calc_rows WHERE id=?'); const own = Object.fromEntries(keys.map((k, i) => [k, vals[i]])); let n = 0;
+    db.transaction(() => ids.forEach((id) => { if (has.get(id)) { setOwn(req.user, id, own); n++; } }))();
+    res.json({ ok: true, changed: n });
   }));
   /** Nowa pozycja dodana ręcznie (np. „33 EBSK/4,0”) – te same pola i formuły co pozycje z Excela */
   app.post('/api/calc/rows', auth, wrap((req, res) => {
@@ -150,45 +163,69 @@ module.exports = function calc({ app, db, auth, wrap, HttpError, now, getCore })
     })();
     res.json({ ok: true, row: shape(db.prepare('SELECT * FROM calc_rows WHERE lower(code)=lower(?)').get(code)) });
   }));
-  /** Usunięcie pozycji z kalkulatora (całkowicie). Kod trafia na listę usuniętych, żeby nie wrócił z pliku startowego. */
+  /** Usunięcie: administrator usuwa pozycję z listy firmy, pozostali tylko u siebie (wraca po „Przywróć wartości firmowe”). */
+  const drop = (user, ids) => {
+    if (isAdm(user)) return delRows(ids);
+    const has = db.prepare('SELECT 1 FROM calc_rows WHERE id=?'); let n = 0;
+    db.transaction(() => ids.forEach((id) => { if (has.get(Number(id))) { setOwn(user, Number(id), { hidden: true }); n++; } }))();
+    return n;
+  };
+  /** Usunięcie z listy firmy (całkowicie). Kod trafia na listę usuniętych, żeby nie wrócił z pliku startowego. */
   const delRows = (ids) => {
     const gone = core().getSetting('calc_deleted', []);
     const sel = db.prepare('SELECT * FROM calc_rows WHERE id=?'); const del = db.prepare('DELETE FROM calc_rows WHERE id=?');
     let n = 0;
-    db.transaction(() => ids.forEach((id) => { const r = sel.get(Number(id)); if (!r) return; del.run(r.id); n++; if (!JSON.parse(r.orig || '{}').manual) gone.push(r.code); }))();
+    db.transaction(() => ids.forEach((id) => { const r = sel.get(Number(id)); if (!r) return; del.run(r.id); db.prepare('DELETE FROM calc_own WHERE row_id=?').run(r.id); n++; if (!JSON.parse(r.orig || '{}').manual) gone.push(r.code); }))();
     core().setSetting('calc_deleted', [...new Set(gone)].slice(-2000));
     return n;
   };
   app.delete('/api/calc/rows/:id', auth, wrap((req, res) => {
     need(req);
-    if (!delRows([req.params.id])) throw new HttpError(404, 'Nie ma takiej pozycji');
+    if (!drop(req.user, [req.params.id])) throw new HttpError(404, 'Nie ma takiej pozycji');
     res.json({ ok: true });
   }));
   app.post('/api/calc/rows/delete', auth, wrap((req, res) => {
     need(req);
     const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number).filter(Boolean).slice(0, 2000) : [];
     if (!ids.length) throw new HttpError(400, 'Nic nie zaznaczono');
-    res.json({ ok: true, deleted: delRows(ids) });
+    res.json({ ok: true, deleted: drop(req.user, ids), all: isAdm(req.user) });
   }));
-  /** Przywrócenie wartości z Excela (wybranych pozycji albo wszystkich) */
+  /** Powrót do wartości firmowych (usuwa własne) albo – excel:true – własne wartości = pierwotne z pliku Excel */
   app.post('/api/calc/reset', auth, wrap((req, res) => {
     need(req);
-    const ids = Array.isArray(req.body?.ids) && req.body.ids.length ? req.body.ids.map(Number) : db.prepare('SELECT id FROM calc_rows').all().map((r) => r.id);
-    const st = db.prepare('UPDATE calc_rows SET w=?, l=?, u=?, pal=?, mat=?, p1=?, p2=?, tr=?, bobst=?, updated_by=?, updated_at=? WHERE id=?');
-    db.transaction(() => ids.forEach((id) => {
-      const r = db.prepare('SELECT orig FROM calc_rows WHERE id=?').get(id); if (!r) return;
-      const o = JSON.parse(r.orig);
-      st.run(o.w, o.l, o.u, o.pal, o.mat, o.p1, o.p2, o.tr ?? null, o.bobst, req.user.id, now(), id);
-    }))();
-    if (req.body?.global) core().setSetting('calc_global', DEFAULT_GLOBAL);
+    const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(Boolean);
+    db.transaction(() => {
+      if (ids.length) ids.forEach((id) => db.prepare('DELETE FROM calc_own WHERE user_id=? AND row_id=?').run(req.user.id, id));
+      else db.prepare(`DELETE FROM calc_own WHERE user_id=?${req.body?.global ? '' : ' AND row_id<>0'}`).run(req.user.id);
+      if (req.body?.excel !== true) return;
+      for (const r of db.prepare('SELECT id, orig FROM calc_rows').all()) {
+        if (ids.length && !ids.includes(r.id)) continue; const o = JSON.parse(r.orig || '{}'); if (o.w === undefined) continue;
+        setOwn(req.user, r.id, { ...Object.fromEntries(Object.keys(FIELDS).map((k) => [k, o[k] ?? null])) });
+      }
+      if (req.body?.global) setOwn(req.user, 0, DEFAULT_GLOBAL);
+    })();
     res.json({ ok: true });
+  }));
+  /** Administrator: jego wartości stają się firmowymi. Własne wartości innych osób zostają bez zmian. */
+  app.post('/api/calc/publish', auth, wrap((req, res) => {
+    need(req); if (!isAdm(req.user)) throw new HttpError(403, 'Wartości firmowe zmienia administrator');
+    let n = 0;
+    db.transaction(() => {
+      for (const [id, own] of ownOf(req.user)) {
+        const ks = Object.keys(own).filter((k) => k in FIELDS);
+        if (!id) core().setSetting('calc_global', { ...baseGlobal(), ...own });
+        else if (ks.length) { db.prepare(`UPDATE calc_rows SET ${ks.map((k) => `${k}=?`).join(',')}, updated_by=?, updated_at=? WHERE id=?`).run(...ks.map((k) => own[k]), req.user.id, now(), id); n++; }
+      }
+      db.prepare('DELETE FROM calc_own WHERE user_id=?').run(req.user.id);
+    })();
+    res.json({ ok: true, changed: n });
   }));
 
   /** Kalkulator do Excela – ten sam układ i formuły co w pliku źródłowym */
   app.get('/api/calc/xlsx', auth, wrap(async (req, res) => {
     need(req);
-    const g = global();
-    const rows = db.prepare('SELECT * FROM calc_rows ORDER BY position, id').all();
+    const g = global(req.user);
+    const rows = rowsOf(req.user);
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Kalkulator', { views: [{ state: 'frozen', ySplit: 5 }] });
     ws.columns = [{ width: 50 }, ...Array(9).fill({ width: 11 }), { width: 13 }, { width: 13 }, { width: 13 }, { width: 12 }, { width: 8 }, { width: 12 }, { width: 11 }];

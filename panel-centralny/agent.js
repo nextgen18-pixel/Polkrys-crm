@@ -619,6 +619,13 @@ Zasady:
     let c; try { c = JSON.parse(m.content); } catch { return ''; }
     return (typeof c === 'string' ? [{ type: 'text', text: c }] : c).filter((b) => b.type === 'text' && !b.text.startsWith('[Kontekst systemowy]')).map((b) => b.text).join('\n').trim();
   }).filter(Boolean) : []);
+  /** ostatnia odpowiedź asystenta przed najnowszą wiadomością użytkownika (np. pytanie „poszukać w Apollo?”) */
+  const replyBefore = (cid) => {
+    const txt = (c) => { let x; try { x = JSON.parse(c); } catch { return ''; } return (typeof x === 'string' ? [{ type: 'text', text: x }] : x).filter((b) => b.type === 'text' && !b.text.startsWith('[Kontekst systemowy]')).map((b) => b.text).join('\n').trim(); };
+    let user = false;
+    for (const m of db.prepare('SELECT role, content FROM agent_msg WHERE conv_id=? ORDER BY id DESC LIMIT 60').all(cid || 0)) { const t = txt(m.content); if (!t) continue; if (m.role === 'user') { if (user) return ''; user = true; } else if (user) return t; }
+    return '';
+  };
   const asUser = (who) => ({ headers: { 'X-Kris-As': String(who.uid) } });
   /** dane z CRM-u tylko w zakresie uprawnień tej osoby: poziom podstawowy oraz każdy użytkownik CRM-u, który nie jest jego administratorem
    *  – każdy użytkownik okna Krisa w CRM-ie, także administrator (poziom rozszerzony poszerza tematy rozmowy, nie dostęp do danych);
@@ -1109,7 +1116,7 @@ Tablica: ${where}` };
   ];
   const OFFER_FILE_TOOL = { name: 'offer_pdf', description: 'Załącza w czacie plik istniejącej oferty Polkrys z sekcji Oferty – PDF (albo Excel) w szablonie CRM-u, z numerem. Używaj, gdy ktoś prosi o PDF/plik oferty, „wyślij mi ofertę”, „załącz ofertę”. offer = numer (np. OF/2026/12/015) albo id oferty. Użytkownik dostaje przycisk „Pobierz”.',
     input_schema: S({ offer: { type: 'string', description: 'numer oferty (OF/2026/12/015) albo id' }, format: { type: 'string', enum: ['pdf', 'xlsx'], description: 'domyślnie pdf' } }, ['offer']) };
-  const CALC_TOOL = { name: 'carton_price', description: 'Cena kartonów (pizza, pudełka) z kalkulatora Polkrys CRM – liczy CRM dokładnie tymi samymi formułami co kalkulator. ZAWSZE używaj go do cen kartonów; nie licz sam i nie sumuj kolumn z tabeli calc_rows. text = polecenie jak w szybkiej ofercie kalkulatora: kartony (np. „32/4 ebsk”, „26/4 ebsk”, „wszystkie 32”), opcjonalnie zmienione wartości („surowiec 0,92”, „fala E surowiec 0,97”, „bobst 0,40”, „transport 120”, „druk 1k 0,15”, „użytki 3”, „paleta 3000”, „format 1,2 x 0,6”) i wariant: „bez nadruku”, „1 kolor”, „2 kolory”. WARIANT: domyślnie BEZ NADRUKU (druk 1K/2K NIE jest doliczany); „1 kolor”/„2 kolory” dopisuj TYLKO, gdy użytkownik wyraźnie prosi o nadruk. Cena surowca podana przez użytkownika (np. „0,92 zł/m²”) to wartość pola Surowiec – NIE dodawaj do niej druku. Jeden wariant na wywołanie; gdy użytkownik chce kilka wariantów – wywołaj osobno. Pozycje bez rozmiaru pizzy (tektura falista: pudełka, torty, hamburgery, inne nazwy z kalkulatora) podaj w codes dokładnie albo słowami z nazwy (np. ["pudełko tort 30"]); text może wtedy zawierać tylko wariant i zmiany wartości. Dyktowane słowa: „bob/bost/bopst/popst/oby + kwota” = BOBST; litery kodu mówione osobno („e be es ka”) = EBSK; przekaż w text oryginalne słowa użytkownika – CRM sam je rozpozna. podobne_kody w wyniku (np. EBSK i ESSK tego samego rozmiaru) = przy poleceniu głosowym albo braku pewności ZAPYTAJ, który kod. Wynik: cena za sztukę netto po zaokrągleniu z kalkulatora, nazwa do oferty (offer_name), użyte wartości; ambiguous/unknown = dopytaj użytkownika.',
+  const CALC_TOOL = { name: 'carton_price', description: 'Cena kartonów (pizza, pudełka) z kalkulatora Polkrys CRM – liczy CRM dokładnie tymi samymi formułami co kalkulator. ZAWSZE używaj go do cen kartonów; nie licz sam i nie sumuj kolumn z tabeli calc_rows (każdy użytkownik CRM-u ma w kalkulatorze własne wartości; narzędzie bierze wartości tej osoby). text = polecenie jak w szybkiej ofercie kalkulatora: kartony (np. „32/4 ebsk”, „26/4 ebsk”, „wszystkie 32”), opcjonalnie zmienione wartości („surowiec 0,92”, „fala E surowiec 0,97”, „bobst 0,40”, „transport 120”, „druk 1k 0,15”, „użytki 3”, „paleta 3000”, „format 1,2 x 0,6”) i wariant: „bez nadruku”, „1 kolor”, „2 kolory”. WARIANT: domyślnie BEZ NADRUKU (druk 1K/2K NIE jest doliczany); „1 kolor”/„2 kolory” dopisuj TYLKO, gdy użytkownik wyraźnie prosi o nadruk. Cena surowca podana przez użytkownika (np. „0,92 zł/m²”) to wartość pola Surowiec – NIE dodawaj do niej druku. Jeden wariant na wywołanie; gdy użytkownik chce kilka wariantów – wywołaj osobno. Pozycje bez rozmiaru pizzy (tektura falista: pudełka, torty, hamburgery, inne nazwy z kalkulatora) podaj w codes dokładnie albo słowami z nazwy (np. ["pudełko tort 30"]); text może wtedy zawierać tylko wariant i zmiany wartości. Dyktowane słowa: „bob/bost/bopst/popst/oby + kwota” = BOBST; litery kodu mówione osobno („e be es ka”) = EBSK; przekaż w text oryginalne słowa użytkownika – CRM sam je rozpozna. podobne_kody w wyniku (np. EBSK i ESSK tego samego rozmiaru) = przy poleceniu głosowym albo braku pewności ZAPYTAJ, który kod. Wynik: cena za sztukę netto po zaokrągleniu z kalkulatora, nazwa do oferty (offer_name), użyte wartości; ambiguous/unknown = dopytaj użytkownika.',
     input_schema: S({ text: { type: 'string' }, codes: { type: 'array', items: { type: 'string' }, description: 'nazwy/kody pozycji z kalkulatora (np. pudełka z tektury falistej)' } }, []) };
   const LITA_TOOL = { name: 'lita_price', description: 'Wycena tacek z tektury LITEJ (kalkulator lita w Polkrys CRM) – liczy CRM tymi samymi formułami co kalkulator, ceny NA 1000 SZT. ZAWSZE używaj do tacek/tektury litej; nie licz sam. query = słowa z nazwy produktu lub grupy (np. „T 10/16”, „tacka 12”); puste = wszystkie. overrides = zmienione wartości: mat (surowiec zł/kg), gsm, w (format m²), u (użytki), palQty (szt. na palecie), karton, etykieta, prac (pracownik), priceEur (cena € za 1000 szt.). margin_pct albo margin_zl (zł/1000 szt.) = policz cenę € z żądanej marży zamiast ceny z kalkulatora; rate = kurs EUR (domyślnie kurs z kalkulatora, NBP). Wynik: koszty składowe, suma kosztów, cena € i zł, marża zł i % – podawaj zawsze „za 1000 szt.” (cena za sztukę = /1000).',
     input_schema: S({ query: { type: 'string' }, overrides: { type: 'object', properties: { mat: { type: 'number' }, gsm: { type: 'number' }, w: { type: 'number' }, u: { type: 'number' }, palQty: { type: 'number' }, karton: { type: 'number' }, etykieta: { type: 'number' }, prac: { type: 'number' }, priceEur: { type: 'number' } } }, margin_pct: { type: 'number' }, margin_zl: { type: 'number' }, rate: { type: 'number' } }, []) };
@@ -1427,6 +1434,7 @@ Zmiany:
         return res(`Plik „${f.name}” (szablon CRM-u, file_id ${f.id}) jest załączony – użytkownik widzi przycisk „Pobierz”. Napisz tylko krótko, że oferta jest poniżej.${f.warn}`);
       }
       if ((scoped(who) || u.name === 'crm_get') && READ_BASIC[u.name]) return res(await READ_BASIC[u.name](input, who));
+      if (APOLLO.NAMES.has(u.name) && !APOLLO.asked(saidIn(cid), replyBefore(cid))) return res(APOLLO.NOT_ASKED, true);
       if (READ[u.name]) return res(await READ[u.name](input, who));
       const A = ACT[u.name];
       if (!A || opts.readOnly) return res(`Nieznane lub niedostępne narzędzie: ${u.name}`, true);
@@ -1647,6 +1655,28 @@ Zmiany:
     }));
     /** głosy ElevenLabs: lista z konta ElevenLabs + głos firmy + głosy do wyboru (administrator panelu albo Polkrys CRM) */
     APOLLO.mount(app, base, guard, wrap, W);
+    /** administrator: ile kredytów zostało w Apollo i ElevenLabs (stan prosto z ich kont, sprawdzenie nic nie kosztuje) */
+    app.get(`${base}/credits`, guard, wrap(async (req, res) => {
+      const w = W(req); if (!APOLLO.isAdmin(w)) throw new HttpError(403, 'Tylko administrator');
+      const el = async () => {
+        if (!EL_KEY) return { key: false };
+        const { from, to } = periodOf('month');
+        const mine = { chars: db.prepare('SELECT COALESCE(SUM(chars),0) n FROM agent_tts_usage WHERE at>=? AND at<?').get(from, to).n, minutes: Math.round(db.prepare('SELECT COALESCE(SUM(secs),0) n FROM agent_stt_usage WHERE at>=? AND at<?').get(from, to).n / 6) / 10 };
+        try {
+          const r = await fetch(`${EL_BASE}/v1/user/subscription`, { headers: { 'xi-api-key': EL_KEY }, signal: AbortSignal.timeout(15000) });
+          if (!r.ok) { const e = await r.text().catch(() => ''); return { key: true, ...mine, error: /permission/i.test(e) ? 'Klucz ElevenLabs nie ma uprawnienia do odczytu konta. W ElevenLabs: Developers → API Keys → Twój klucz → „User” ustaw na odczyt.' : r.status === 401 ? 'ElevenLabs odrzuciło klucz API – sprawdź ELEVENLABS_API_KEY w .env panelu' : `ElevenLabs: błąd ${r.status}` }; }
+          const j = await r.json(); const limit = Number(j.character_limit) || 0; const used = Number(j.character_count) || 0;
+          return { key: true, ...mine, plan: str(j.tier, 40), limit, used, left: Math.max(0, limit - used), to: Number(j.next_character_count_reset_unix) > 0 ? Number(j.next_character_count_reset_unix) * 1000 : null };
+        } catch (e) { return { key: true, ...mine, error: `ElevenLabs nie odpowiada (${e.cause?.code || e.name})` }; }
+      };
+      const ap = async () => {
+        const a = await APOLLO.access(w); const own = { key: a.key, monthUsed: a.used, monthLimit: a.limit, people: a.people.filter((p) => p.on || p.used).map((p) => ({ name: p.name, used: p.used })) };
+        if (!a.key) return own;
+        try { return { ...own, ...(await APOLLO.balance()) }; } catch (e) { return { ...own, error: e.message }; }
+      };
+      const [apollo, eleven] = await Promise.all([ap(), el()]);
+      res.set('Cache-Control', 'no-store').json({ apollo, eleven });
+    }));
     app.get(`${base}/admin-voices`, guard, wrap(async (req, res) => {
       const w = W(req); if (!canVoices(w)) throw new HttpError(403, 'Tylko administrator');
       const C = cfg(); let el = []; let elError = '';

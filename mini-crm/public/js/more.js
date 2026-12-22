@@ -765,10 +765,10 @@ const NOTE_KINDS = [['main', '📝 Notatki (zwykłe)'], ['bok', '🎧 Notatki BO
 const FEATURE_NAMES = [['export', 'Eksport do Excela'], ['import', 'Import z Excela'], ['deleteClients', 'Usuwanie klientów'], ['changeOwner', 'Zmiana opiekuna / opiekuna BOK'], ['addNotes', 'Dodawanie notatek u widocznych klientów (także przy podglądzie)'], ['calculator', 'Kalkulator kartonów (koszty, BOBST) i szybka oferta']];
 async function renderAdmin(v) {
   await loadConfig(); renderNav(); // licznik próśb o konto przy „Administracja”
-  const tabs = [['sections', 'Sekcje (zakładki)'], ['columns', 'Kolumny'], ['groups', 'Grupy klientów'], ['perms', 'Uprawnienia'], ['users', `Użytkownicy${S.me.pendingUsers ? ` ⏳ ${S.me.pendingUsers}` : ''}`], ['regions', '🗺 Regiony'], ['other', 'Statusy i kolory'], ['log', 'Logowania i kopia']];
+  const tabs = [['sections', 'Sekcje (zakładki)'], ['columns', 'Kolumny'], ['groups', 'Grupy klientów'], ['perms', 'Uprawnienia'], ['users', `Użytkownicy${S.me.pendingUsers ? ` ⏳ ${S.me.pendingUsers}` : ''}`], ['regions', '🗺 Regiony'], ['other', 'Statusy i kolory'], ['credits', 'Kredyty'], ['log', 'Logowania i kopia']];
   v.innerHTML = `<div class="toolbar"><div class="seg wrap">${tabs.map(([k, l]) => `<button data-atab="${k}" class="${S.adminTab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div><div id="admin-body"></div>`;
   const body = document.getElementById('admin-body');
-  const fn = { sections: adminSections, columns: adminColumns, groups: adminGroups, perms: adminPerms, users: adminUsers, regions: adminRegions, other: adminOther, log: adminLog }[S.adminTab];
+  const fn = { sections: adminSections, columns: adminColumns, groups: adminGroups, perms: adminPerms, users: adminUsers, regions: adminRegions, other: adminOther, credits: adminCredits, log: adminLog }[S.adminTab];
   await fn(body);
 }
 document.addEventListener('click', (e) => { const t = e.target.closest('[data-atab]'); if (t) { S.adminTab = t.dataset.atab; renderView(); } });
@@ -1167,6 +1167,24 @@ function adminOther(body) {
     const statuses = body.querySelector('textarea').value.split('\n').map((x) => x.trim()).filter(Boolean);
     try { await api('/api/admin/config', { method: 'PUT', body: { colors, statuses } }); await loadConfig(); toast('Zapisano'); } catch (er) { toast(er.message, true); }
   };
+}
+/* Kredyty Apollo i ElevenLabs: stan prosto z ich kont (przez panel; sprawdzenie nic nie kosztuje) */
+async function adminCredits(body) {
+  body.innerHTML = '<p class="m pad">Sprawdzam stan kont…</p>';
+  let j; try { j = await api('/api/kris/credits'); } catch (e) { body.innerHTML = `<div class="card glass pad"><p class="error">${esc(e.message)}</p></div>`; return; }
+  if (!document.contains(body) || S.adminTab !== 'credits') return;
+  const n = (v) => Math.round(Number(v) || 0).toLocaleString('pl-PL'); const day = (t) => new Date(t).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Warsaw' });
+  const meter = (x, what) => { const p = x.limit > 0 ? Math.max(0, Math.min(100, (x.left / x.limit) * 100)) : 0; return `<div class="crd-m ${p <= 10 ? 'low' : ''}"><div class="crd-n"><b>${n(x.left)}</b><span class="m">${what} zostało z ${n(x.limit)}</span></div><div class="crd-b"><i style="width:${p.toFixed(1)}%"></i></div><span class="m small">Wykorzystano ${n(x.used)}</span></div>`; };
+  const a = j.apollo; const e = j.eleven;
+  body.innerHTML = `<div class="crd">
+    <div class="card glass pad"><h3>Apollo</h3>${!a.key ? '<p class="m">Apollo nie jest jeszcze podłączone (brak klucza w panelu).</p>' : `
+      ${a.error ? `<p class="error">${esc(a.error)}</p>` : `${a.main ? meter(a.main, 'kredytów') : '<p class="m">Apollo nie podało puli kredytów dla tego planu.</p>'}${a.mobile ? `<p class="m small">W tym na telefony komórkowe: zostało ${n(a.mobile.left)} z ${n(a.mobile.limit)}.</p>` : ''}${a.to ? `<p class="m small">Okres rozliczeniowy kończy się ${day(a.to)}.</p>` : ''}`}
+      <p class="m small">Przez CRM i Krisa w tym miesiącu: <b>${n(a.monthUsed)}</b> z ustawionego limitu ${n(a.monthLimit)}.${a.people.filter((p) => p.used).map((p) => `<br>${esc(p.name)}: ${n(p.used)}`).join('')}</p>`}</div>
+    <div class="card glass pad"><h3>ElevenLabs (głos)</h3>${!e.key ? '<p class="m">ElevenLabs nie jest podłączone (brak klucza w panelu).</p>' : `
+      ${e.error ? `<p class="error">${esc(e.error)}</p>` : `${meter(e, 'kredytów')}<p class="m small">${e.plan ? `Plan: ${esc(e.plan)}. ` : ''}${e.to ? `Odnowienie: ${day(e.to)}.` : ''}</p>`}
+      <p class="m small">Przez Krisa w tym miesiącu: ${n(e.chars)} znaków czytania na głos i ${String(e.minutes).replace('.', ',')} min rozpoznawania mowy.</p>`}</div></div>
+    <div class="btn-row"><button class="btn" data-crd>Odśwież</button></div>`;
+  body.querySelector('[data-crd]').onclick = () => adminCredits(body);
 }
 /* Kopia zapasowa: karta w „Administracja” + pobranie po podaniu hasła */
 const backupCard = (bk) => `<div class="card glass pad" style="margin-bottom:12px"><h3>Kopia zapasowa</h3>

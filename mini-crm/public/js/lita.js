@@ -45,7 +45,7 @@ function litaSolve(k, val, r, g, rate) {
 const litaFmt = (k, v) => (v === null || v === undefined || v === '' ? '' : fmtN(v, LC_DEC[k] ?? 2));
 async function litaLoad() {
   const [d, st] = await Promise.all([api('/api/lita'), S.lita.hidden ? null : api('/api/me/state/lita').catch(() => null)]);
-  S.lita.groups = d.groups; S.lita.fx = d.fx;
+  S.lita.groups = d.groups; S.lita.fx = d.fx; S.lita.admin = d.admin;
   if (!S.lita.hidden) S.lita.hidden = new Set((st?.hidden || []).filter((k) => LC_HIDE.includes(k)));
 }
 function litaHiddenHtml() {
@@ -110,8 +110,8 @@ async function renderLita(body) {
   await litaLoad();
   body.innerHTML = `<div id="lita">
     <div class="card glass kcal">
-      <div class="sec-h"><h3>🧮 Kalkulator lita – tacki</h3><span class="m small">Wartości na 1000 szt. · zmiany zapisują się na stałe dla wszystkich</span><span class="spacer"></span>
-        <button class="btn sm" data-lgadd>＋ Nowa tabela</button><a class="btn sm" href="/api/lita/xlsx">⇩ Excel z formułami</a></div>
+      <div class="sec-h"><h3>🧮 Kalkulator lita – tacki</h3><span class="m small">Wartości na 1000 szt. · Twoje własne wartości, zostają na Twoim koncie (nazwy są wspólne)</span><span class="spacer"></span>
+        <button class="btn sm" data-lgadd>＋ Nowa tabela</button><a class="btn sm" href="/api/lita/xlsx">⇩ Excel z formułami</a><button class="btn sm ghost" data-lreset title="Usuwa Twoje własne wartości">↺ Wartości firmowe</button>${S.lita.admin ? '<button class="btn sm" data-lpub title="Twoje wartości zobaczy każdy, kto nie wpisał własnych">Zapisz moje jako firmowe</button>' : ''}</div>
       <div class="ktool" id="lita-fx">${litaFxHtml()}</div>
       <div id="lita-hid">${litaHiddenHtml()}</div>
       <p class="m small" style="margin:0">Białe pola wpisujesz. Szare to wyniki formuł (najedź, aby zobaczyć wzór). <b>Minimalna marża</b> to podpowiedź: wpisz np. 15 (zł na 1000 szt.) albo 20% – gdy marża jest niższa, podświetli się na czerwono. Pola <b>✎</b> (marża, marża %, est. marża, cena PLN) też możesz wpisać – CRM przeliczy wtedy cenę € tak, aby wyszła wpisana wartość. Cena € jest stała, więc przy zmianie kursu zmienia się cena PLN i marża.</p>
@@ -177,13 +177,18 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.
 document.addEventListener('click', async (e) => {
   const t = e.target; if (!t.closest?.('#lita')) return;
   try {
+    if (t.closest('[data-lreset]') || t.closest('[data-lpub]')) {
+      const pub = !!t.closest('[data-lpub]');
+      if (!(await confirmDialog(pub ? 'Zapisać Twoje wartości jako firmowe? Zobaczy je każdy, kto nie wpisał własnych. Własne wartości innych osób się nie zmienią.' : 'Wrócić do wartości firmowych? Twoje własne wartości (ceny, marże, koszty, transport, kurs) zostaną usunięte.', pub ? 'Zapisz' : 'Przywróć'))) return;
+      await api(`/api/lita/${pub ? 'publish' : 'reset'}`, { method: 'POST', body: {} }); toast(pub ? 'Zapisano jako wartości firmowe' : 'Przywrócono wartości firmowe'); return renderView();
+    }
     if (t.closest('[data-lfxnbp]')) { S.lita.fx = await api('/api/lita/fx', { method: 'PUT', body: { manual: null } }); document.getElementById('lita-fx').innerHTML = litaFxHtml(); litaRefreshAll(); return toast('Kurs z NBP'); }
     const add = t.closest('[data-ladd]');
     if (add) { const g = litaGroup(Number(add.dataset.ladd)); const r = await api('/api/lita/rows', { method: 'POST', body: { groupId: g.id } }); g.rows.push(r);
       const gEl = add.closest('[data-lg]'); gEl.querySelector('tbody').insertAdjacentHTML('beforeend', litaRowHtml(r, g)); const inp = gEl.querySelector(`[data-lr="${r.id}"] [data-lf=name]`); inp.focus(); inp.select(); return; }
     const del = t.closest('[data-ldel]');
     if (del) { const id = Number(del.dataset.ldel); const gEl = del.closest('[data-lg]'); const g = litaGroup(Number(gEl.dataset.lg)); const r = g.rows.find((x) => x.id === id);
-      if (!(await confirmDialog(`Usunąć pozycję „${r.name || 'bez nazwy'}”?`))) return; await api(`/api/lita/rows/${id}`, { method: 'DELETE' }); g.rows = g.rows.filter((x) => x.id !== id); del.closest('tr').remove(); return litaRefreshGroup(gEl); }
+      if (!(await confirmDialog(`Usunąć pozycję „${r.name || 'bez nazwy'}”${S.lita.admin ? ' dla całej firmy' : ' (tylko u Ciebie)'}?`))) return; await api(`/api/lita/rows/${id}`, { method: 'DELETE' }); g.rows = g.rows.filter((x) => x.id !== id); del.closest('tr').remove(); return litaRefreshGroup(gEl); }
     if (t.closest('[data-lgadd]')) {
       modal('Nowa tabela kalkulatora', `<label class="field"><span>Nazwa (np. dostawca)</span><input name="name" required maxlength="60"></label><label class="field"><span>Opis</span><input name="title" placeholder="np. tacki cukiernicze celuloza"></label><div class="grid2"><label class="field"><span>Trasa (km)</span><input name="km" inputmode="decimal" placeholder="np. 850"></label><label class="field"><span>Stawka (€/km)</span><input name="eurKm" inputmode="decimal" value="1,4"></label></div>`,
         { submit: 'Dodaj', onSubmit: async (fd) => { const g = await api('/api/lita/groups', { method: 'POST', body: { name: fd.get('name'), title: fd.get('title'), truckEur: 0 } });
@@ -191,6 +196,6 @@ document.addEventListener('click', async (e) => {
       return;
     }
     const gd = t.closest('[data-lgdel]');
-    if (gd) { const g = litaGroup(Number(gd.dataset.lgdel)); if (!(await confirmDialog(`Usunąć całą tabelę „${g.name}” (${g.rows.length} pozycji)?`, 'Usuń'))) return; await api(`/api/lita/groups/${g.id}`, { method: 'DELETE' }); S.lita.groups = S.lita.groups.filter((x) => x !== g); gd.closest('[data-lg]').remove(); }
+    if (gd) { const g = litaGroup(Number(gd.dataset.lgdel)); if (!(await confirmDialog(`Usunąć całą tabelę „${g.name}” (${g.rows.length} pozycji)${S.lita.admin ? ' dla całej firmy' : ' – tylko u Ciebie'}?`, 'Usuń'))) return; await api(`/api/lita/groups/${g.id}`, { method: 'DELETE' }); S.lita.groups = S.lita.groups.filter((x) => x !== g); gd.closest('[data-lg]').remove(); }
   } catch (er) { toast(er.message, true); }
 });

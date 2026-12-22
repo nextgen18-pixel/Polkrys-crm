@@ -10,6 +10,8 @@
  *   Marża         = Cena PLN − Suma kosztów;  Marża % = Marża / Cena PLN
  *   Est. marża    = Marża × Wydajność / 1000
  * Cenę można podać w € albo wyliczyć z marży (zł/1000, % lub estymowanej) – front liczy cenę € i ją zapisuje.
+ * Wartości są OSOBISTE (lita_own): każdy ma swoje, tabele lita_* to wartości firmowe (zmienia je administrator przez „Zapisz moje jako firmowe”).
+ * Lista tabel i pozycji oraz ich nazwy są wspólne.
  * Kurs € – średni kurs NBP (tabela A), pobierany przy starcie i co 3 godziny; można go nadpisać ręcznie.
  */
 const fs = require('fs');
@@ -44,6 +46,12 @@ module.exports = function lita({ app, db, auth, wrap, HttpError, now, getCore })
       g.rows.forEach((r, i) => insR.run(gid, i, r.name, r.w, r.u, r.gsm, r.mat, r.truckQty > 0 ? Math.round(r.truckQty / 33) : null, r.karton, r.etykieta, r.prac, r.priceEur, r.estQty));
     }))();
   }
+  db.exec('CREATE TABLE IF NOT EXISTS lita_own (user_id INTEGER NOT NULL, kind TEXT NOT NULL, ref INTEGER NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, kind, ref))');
+  // kind: r = pozycja, g = tabela (transport), x = kurs €
+  const ownOf = (user, kind) => new Map(db.prepare('SELECT ref, data FROM lita_own WHERE user_id=? AND kind=?').all(user.id, kind).map((r) => [r.ref, JSON.parse(r.data)]));
+  const setOwn = (user, kind, ref, set) => db.prepare('INSERT INTO lita_own (user_id,kind,ref,data,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(user_id,kind,ref) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at')
+    .run(user.id, kind, ref, JSON.stringify({ ...(ownOf(user, kind).get(ref) || {}), ...set }), now());
+  const isAdm = (user) => !!core().isAdmin(user);
   const need = (req) => { if (!core().feature(req.user, 'calculator')) throw new HttpError(403, 'Brak uprawnień do kalkulatora'); };
 
   /* ---------- kurs € (NBP) ---------- */
@@ -58,20 +66,21 @@ module.exports = function lita({ app, db, auth, wrap, HttpError, now, getCore })
   }
   setTimeout(fetchNbp, 3000);
   setInterval(fetchNbp, 3 * 3600e3).unref?.();
-  const fx = () => {
-    const nbp = core().getSetting('fx_eur_nbp', null); const manual = core().getSetting('fx_eur_manual', null);
+  const fx = (user) => {
+    const nbp = core().getSetting('fx_eur_nbp', null); const own = ownOf(user, 'x').get(0); const manual = own ? own.manual : core().getSetting('fx_eur_manual', null);
     if (manual > 0) return { rate: manual, source: 'manual', nbp };
     if (nbp?.rate) return { rate: nbp.rate, source: 'nbp', date: nbp.date, nbp };
     return { rate: FALLBACK_RATE, source: 'fallback', nbp: null };
   };
 
   const shapeRow = (r) => ({ id: r.id, groupId: r.group_id, name: r.name, w: r.w, u: r.u, gsm: r.gsm, mat: r.mat, palQty: r.pal_qty, karton: r.karton, etykieta: r.etykieta, prac: r.prac, priceEur: r.price_eur, estQty: r.est_qty, minMargin: r.min_margin || '' });
-  const load = () => {
-    const rows = db.prepare('SELECT * FROM lita_rows ORDER BY position, id').all();
-    return db.prepare('SELECT * FROM lita_groups ORDER BY position, id').all().map((g) => ({ id: g.id, name: g.name, title: g.title, truckEur: g.truck_eur, pallets: g.pallets, km: g.km, eurKm: g.eur_km, rows: rows.filter((r) => r.group_id === g.id).map(shapeRow) }));
+  const load = (user) => {
+    const or = ownOf(user, 'r'); const og = ownOf(user, 'g');
+    const rows = db.prepare('SELECT * FROM lita_rows ORDER BY position, id').all().filter((r) => !or.get(r.id)?.hidden).map((r) => ({ ...r, ...or.get(r.id) }));
+    return db.prepare('SELECT * FROM lita_groups ORDER BY position, id').all().filter((g) => !og.get(g.id)?.hidden).map((g) => ({ ...g, ...og.get(g.id) })).map((g) => ({ id: g.id, name: g.name, title: g.title, truckEur: g.truck_eur, pallets: g.pallets, km: g.km, eurKm: g.eur_km, rows: rows.filter((r) => r.group_id === g.id).map(shapeRow) }));
   };
 
-  app.get('/api/lita', auth, wrap((req, res) => { need(req); res.json({ groups: load(), fx: fx() }); }));
+  app.get('/api/lita', auth, wrap((req, res) => { need(req); res.json({ groups: load(req.user), fx: fx(req.user), admin: isAdm(req.user) }); }));
   /**
    * Wycena tacek (tektura lita) dla asystenta Kris – te same formuły co kalkulator lita, na 1000 szt.
    *   { query: "T 10/16", overrides?: { mat, gsm, w, u, palQty, karton, etykieta, prac, priceEur }, margin_pct?, margin_zl?, rate? }
@@ -82,11 +91,11 @@ module.exports = function lita({ app, db, auth, wrap, HttpError, now, getCore })
     const b = req.body || {};
     const q = String(b.query || '').toLowerCase().replace(/\s+/g, ' ').trim();
     const ov = b.overrides && typeof b.overrides === 'object' ? b.overrides : {};
-    const f = fx(); const rate = Number(b.rate) > 0 && Number(b.rate) < 100 ? Number(b.rate) : f.rate;
+    const f = fx(req.user); const rate = Number(b.rate) > 0 && Number(b.rate) < 100 ? Number(b.rate) : f.rate;
     const n = (v) => (v === null || v === undefined || v === '' ? 0 : Number(v) || 0);
     const r2 = (v) => (v === null ? null : Math.round(v * 100) / 100);
     const out = [];
-    for (const g of load()) {
+    for (const g of load(req.user)) {
       for (const r0 of g.rows) {
         const hay = `${g.name} ${g.title} ${r0.name}`.toLowerCase().replace(/\s+/g, ' ');
         if (q && !q.split(' ').every((t) => hay.includes(t))) continue;
@@ -103,34 +112,35 @@ module.exports = function lita({ app, db, auth, wrap, HttpError, now, getCore })
           wartosci: { format_m2: r.w, uzytki: r.u, gsm: r.gsm, surowiec_zl_kg: r.mat, szt_na_palecie: r.palQty, auto_eur: g.truckEur, palet_w_aucie: g.pallets } });
       }
     }
-    if (!out.length) throw new HttpError(404, `Brak w kalkulatorze lita: „${b.query || ''}”. Produkty: ${load().flatMap((g) => g.rows.map((r) => r.name)).slice(0, 60).join(', ')}`);
+    if (!out.length) throw new HttpError(404, `Brak w kalkulatorze lita: „${b.query || ''}”. Produkty: ${load(req.user).flatMap((g) => g.rows.map((r) => r.name)).slice(0, 60).join(', ')}`);
     res.json({ kurs_eur: rate, kurs_zrodlo: Number(b.rate) > 0 ? 'podany' : f.source, formula: 'na 1000 szt.: surowiec = Format × GSM × Surowiec / Użytki; transport = auto € × kurs / palet w aucie / szt. na palecie × 1000; suma = surowiec + transport + karton + etykieta + pracownik; cena zł = cena € × kurs; marża = cena zł − suma', items: out.slice(0, 40), more: out.length > 40 ? out.length - 40 : 0 });
   }));
   app.put('/api/lita/fx', auth, wrap(async (req, res) => {
     need(req);
     const m = req.body?.manual;
-    if (m === null || m === '' || m === undefined) { core().setSetting('fx_eur_manual', null); await fetchNbp(); } else {
+    if (m === null || m === '' || m === undefined) { setOwn(req.user, 'x', 0, { manual: null }); await fetchNbp(); } else {
       const v = Number(String(m).replace(',', '.')); if (!(v > 0 && v < 100)) throw new HttpError(400, 'Nieprawidłowy kurs');
-      core().setSetting('fx_eur_manual', v);
+      setOwn(req.user, 'x', 0, { manual: v });
     }
-    res.json(fx());
+    res.json(fx(req.user));
   }));
   app.patch('/api/lita/rows/:id', auth, wrap((req, res) => {
     need(req);
     const r = db.prepare('SELECT * FROM lita_rows WHERE id=?').get(Number(req.params.id)); if (!r) throw new HttpError(404, 'Nie ma takiej pozycji');
-    const sets = []; const vals = [];
+    const own = {}; let name = null;
     for (const [k, v] of Object.entries(req.body || {})) {
       const col = API_KEYS[k]; if (!col) continue;
-      if (col === 'name') { sets.push('name=?'); vals.push(String(v ?? '').slice(0, 120)); continue; }
-      if (col === 'min_margin') { sets.push('min_margin=?'); vals.push(String(v ?? '').trim().slice(0, 40)); continue; }
+      if (col === 'name') { name = String(v ?? '').slice(0, 120); continue; } // nazwy pozycji są wspólne
+      if (col === 'min_margin') { own.min_margin = String(v ?? '').trim().slice(0, 40); continue; }
       let n = v === null || v === '' ? null : Number(String(v).replace(',', '.'));
       if (n !== null && (!Number.isFinite(n) || n < 0)) throw new HttpError(400, `Nieprawidłowa wartość: ${ROW_FIELDS[col]}`);
       if (col === 'u' && n !== null && n <= 0) throw new HttpError(400, 'Użytki muszą być większe od 0');
-      sets.push(`${col}=?`); vals.push(n);
+      own[col] = n;
     }
-    if (!sets.length) throw new HttpError(400, 'Nic do zmiany');
-    db.prepare(`UPDATE lita_rows SET ${sets.join(',')}, updated_by=?, updated_at=? WHERE id=?`).run(...vals, req.user.id, now(), r.id);
-    res.json(shapeRow(db.prepare('SELECT * FROM lita_rows WHERE id=?').get(r.id)));
+    if (name === null && !Object.keys(own).length) throw new HttpError(400, 'Nic do zmiany');
+    if (name !== null) db.prepare('UPDATE lita_rows SET name=?, updated_by=?, updated_at=? WHERE id=?').run(name, req.user.id, now(), r.id);
+    if (Object.keys(own).length) setOwn(req.user, 'r', r.id, own);
+    res.json(shapeRow({ ...db.prepare('SELECT * FROM lita_rows WHERE id=?').get(r.id), ...ownOf(req.user, 'r').get(r.id) }));
   }));
   app.post('/api/lita/rows', auth, wrap((req, res) => {
     need(req);
@@ -140,7 +150,12 @@ module.exports = function lita({ app, db, auth, wrap, HttpError, now, getCore })
       .run(g.id, pos, String(req.body?.name || 'Nowa pozycja').slice(0, 120), 1, 0, 0, 0, req.user.id, now()).lastInsertRowid;
     res.json(shapeRow(db.prepare('SELECT * FROM lita_rows WHERE id=?').get(id)));
   }));
-  app.delete('/api/lita/rows/:id', auth, wrap((req, res) => { need(req); db.prepare('DELETE FROM lita_rows WHERE id=?').run(Number(req.params.id)); res.json({ ok: true }); }));
+  app.delete('/api/lita/rows/:id', auth, wrap((req, res) => { 
+    need(req); const id = Number(req.params.id); if (!db.prepare('SELECT 1 FROM lita_rows WHERE id=?').get(id)) throw new HttpError(404, 'Nie ma takiej pozycji');
+    // administrator usuwa dla firmy, pozostali tylko u siebie
+    if (isAdm(req.user)) { db.prepare('DELETE FROM lita_rows WHERE id=?').run(id); db.prepare("DELETE FROM lita_own WHERE kind='r' AND ref=?").run(id); } else setOwn(req.user, 'r', id, { hidden: true });
+    res.json({ ok: true });
+  }));
   app.post('/api/lita/groups', auth, wrap((req, res) => {
     need(req);
     const name = String(req.body?.name || '').trim().slice(0, 60); if (!name) throw new HttpError(400, 'Podaj nazwę tabeli');
@@ -156,26 +171,43 @@ module.exports = function lita({ app, db, auth, wrap, HttpError, now, getCore })
     if (typeof b.title === 'string') db.prepare('UPDATE lita_groups SET title=? WHERE id=?').run(b.title.trim().slice(0, 80), g.id);
     const numOrNull = (x, what) => { if (x === null || x === '') return null; const v = Number(String(x).replace(',', '.')); if (!(v >= 0)) throw new HttpError(400, `Nieprawidłowa wartość: ${what}`); return v; };
     // koszt auta wpisany ręcznie → kilometry przestają obowiązywać
-    if (b.truckEur !== undefined) { const v = numOrNull(b.truckEur, 'koszt transportu') ?? 0; db.prepare('UPDATE lita_groups SET truck_eur=?, km=NULL WHERE id=?').run(v, g.id); }
-    if (b.km !== undefined) db.prepare('UPDATE lita_groups SET km=? WHERE id=?').run(numOrNull(b.km, 'kilometry'), g.id);
-    if (b.pallets !== undefined) { const v = numOrNull(b.pallets, 'palety w aucie'); if (!(v > 0)) throw new HttpError(400, 'Liczba palet musi być większa od 0'); db.prepare('UPDATE lita_groups SET pallets=? WHERE id=?').run(v, g.id); }
-    if (b.eurKm !== undefined) db.prepare('UPDATE lita_groups SET eur_km=? WHERE id=?').run(numOrNull(b.eurKm, '€/km') ?? 0, g.id);
-    const x = db.prepare('SELECT * FROM lita_groups WHERE id=?').get(g.id);
-    if (x.km !== null) db.prepare('UPDATE lita_groups SET truck_eur=? WHERE id=?').run(Math.round(x.km * x.eur_km * 100) / 100, g.id);
-    const y = db.prepare('SELECT * FROM lita_groups WHERE id=?').get(g.id);
+    const own = {};
+    if (b.truckEur !== undefined) { own.truck_eur = numOrNull(b.truckEur, 'koszt transportu') ?? 0; own.km = null; }
+    if (b.km !== undefined) own.km = numOrNull(b.km, 'kilometry');
+    if (b.pallets !== undefined) { const v = numOrNull(b.pallets, 'palety w aucie'); if (!(v > 0)) throw new HttpError(400, 'Liczba palet musi być większa od 0'); own.pallets = v; }
+    if (b.eurKm !== undefined) own.eur_km = numOrNull(b.eurKm, '€/km') ?? 0;
+    const x = { ...g, ...ownOf(req.user, 'g').get(g.id), ...own };
+    if (Object.keys(own).length) { if (x.km !== null) own.truck_eur = Math.round(x.km * x.eur_km * 100) / 100; setOwn(req.user, 'g', g.id, own); }
+    const y = { ...x, ...own };
     res.json({ truckEur: y.truck_eur, pallets: y.pallets, km: y.km, eurKm: y.eur_km });
   }));
   app.delete('/api/lita/groups/:id', auth, wrap((req, res) => {
     need(req);
     const id = Number(req.params.id);
-    db.transaction(() => { db.prepare('DELETE FROM lita_rows WHERE group_id=?').run(id); db.prepare('DELETE FROM lita_groups WHERE id=?').run(id); })();
+    if (!isAdm(req.user)) { if (db.prepare('SELECT 1 FROM lita_groups WHERE id=?').get(id)) setOwn(req.user, 'g', id, { hidden: true }); return res.json({ ok: true }); }
+    db.transaction(() => { db.prepare("DELETE FROM lita_own WHERE (kind='g' AND ref=?) OR (kind='r' AND ref IN (SELECT id FROM lita_rows WHERE group_id=?))").run(id, id); db.prepare('DELETE FROM lita_rows WHERE group_id=?').run(id); db.prepare('DELETE FROM lita_groups WHERE id=?').run(id); })();
+    res.json({ ok: true });
+  }));
+
+  /** Powrót do wartości firmowych: usuwa własne wartości tej osoby */
+  app.post('/api/lita/reset', auth, wrap((req, res) => { need(req); db.prepare('DELETE FROM lita_own WHERE user_id=?').run(req.user.id); res.json({ ok: true }); }));
+  /** Administrator: jego wartości stają się firmowymi (własne wartości innych osób zostają) */
+  app.post('/api/lita/publish', auth, wrap((req, res) => {
+    need(req); if (!isAdm(req.user)) throw new HttpError(403, 'Wartości firmowe zmienia administrator');
+    const put = (table, ok, id, own) => { const ks = Object.keys(own).filter((k) => ok.includes(k)); if (ks.length) db.prepare(`UPDATE ${table} SET ${ks.map((k) => `${k}=?`).join(',')} WHERE id=?`).run(...ks.map((k) => own[k]), id); };
+    db.transaction(() => {
+      for (const [id, own] of ownOf(req.user, 'r')) put('lita_rows', Object.keys(ROW_FIELDS), id, own);
+      for (const [id, own] of ownOf(req.user, 'g')) put('lita_groups', ['truck_eur', 'km', 'pallets', 'eur_km'], id, own);
+      const x = ownOf(req.user, 'x').get(0); if (x) core().setSetting('fx_eur_manual', x.manual);
+      db.prepare('DELETE FROM lita_own WHERE user_id=?').run(req.user.id);
+    })();
     res.json({ ok: true });
   }));
 
   /** Excel z formułami – ten sam układ kolumn co w CRM */
   app.get('/api/lita/xlsx', auth, wrap(async (req, res) => {
     need(req);
-    const f = fx(); const groups = load();
+    const f = fx(req.user); const groups = load(req.user);
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Kalkulator lita', { views: [{ state: 'frozen', ySplit: 3 }] });
     const head = ['Produkt', 'Format (m²)', 'Użytki', 'GSM', 'Surowiec (zł/kg)', 'Koszt surowca /1000', 'Szt. na palecie', 'Transport /1000', 'Karton', 'Etykieta', 'Pracownik', 'Suma kosztów /1000', 'Wydajność (szt.)', 'Marża /1000', 'Marża %', 'Est. marża', 'Minimalna marża', 'Cena PLN /1000', 'Cena € /1000'];
