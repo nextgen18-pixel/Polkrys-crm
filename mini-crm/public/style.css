@@ -833,11 +833,12 @@ table.kt tr.kpick td { background: rgba(87,154,222,.10); } table.kt tr.nadr td b
 .viz-stage { position: relative; height: calc(100vh - 190px); min-height: 420px; border-radius: 16px; overflow: hidden; background: linear-gradient(180deg, #a9aaab, #b9babb 55%, #a3a4a5); }
 .viz-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
 .viz-stage.drop { outline: 3px dashed var(--blue, #1d4ed8); outline-offset: -10px; }
-.viz-hint { position: absolute; left: 14px; top: 12px; font-size: 12px; color: #6b6760; pointer-events: none; z-index: 1; }
+.viz-hint { position: absolute; left: 14px; top: 12px; max-width: calc(100% - 175px); font-size: 12px; color: #6b6760; pointer-events: none; z-index: 1; }
 .viz-dims { position: absolute; right: 14px; bottom: 12px; font-size: 12px; color: #6b6760; text-align: right; pointer-events: none; z-index: 1; }
 .viz-load { position: absolute; inset: 0; display: grid; place-items: center; color: #6b6760; }
 .viz-side { display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 190px); overflow-y: auto; }
 .viz-side h4 { margin: 0 0 8px; }
+.viz-side .btn.full { height: auto; min-height: 32px; padding: 6px 12px; white-space: normal; line-height: 1.3; }
 .viz .grid3 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
 .viz .hide { display: none; }
 .viz-inks { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; }

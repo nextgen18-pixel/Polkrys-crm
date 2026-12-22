@@ -14,9 +14,13 @@ const VIZ_BOARDS = {
   whitekraft: { out: '#fdfdfd', inn: '#9a7552', edge: '#ece6da', speck: 0.018, neutral: true, name: 'Biało-brązowa (biała na zewnątrz, brązowa w środku)' },
   kraft: { out: '#94704e', inn: '#9c7856', edge: '#a3805a', speck: 0.07, name: 'Brązowa (brąz w środku i na zewnątrz)' },
 };
-const VIZ_EXPO = 0.45; const VIZ_ENV = 0.5; // ekspozycja i odbicia otoczenia – kalibracja kolorów do projektu
+const VIZ_EXPO = 0.425; const VIZ_ENV = 0.2; // ekspozycja i odbicia otoczenia – kalibracja kolorów do projektu
 const VIZ_VIEWS = [['closed', 'Zamknięty 3/4'], ['back', 'Z tyłu 3/4'], ['open', 'Otwarty'], ['top', 'Z góry (nadruk)'], ['front', 'Z przodu'], ['stack', 'Stos 3 szt.']];
 const VIZ_Q = { std: [1600, 1200, 'Standard 1600×1200 – do maila'], hi: [2400, 1800, 'Wysoka 2400×1800 – do druku'] };
+/* tło zdjęcia: [góra, środek, dół] */
+const VIZ_BGS = { light: ['Jasne studio', '#d9dce0', '#eceef0', '#d3d6db'], grey: ['Szare studio', '#a9aaab', '#b9babb', '#a3a4a5'], warm: ['Ciepły beż', '#d9cfc2', '#efe8dd', '#d0c4b4'] };
+const vizBg = () => { let k = S.viz.bg; if (!k) { try { k = localStorage.getItem('viz_bg'); } catch { /* prywatny tryb */ } } return VIZ_BGS[k] ? k : 'light'; };
+const VIZ_TILE = 3.2; // powtórzenie faktury papieru: co 320 mm (stała skala włókien i fali na każdej ściance)
 let VZ = null;
 
 const vizScript = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error(`Nie udało się wczytać ${src}`)); document.head.appendChild(s); });
@@ -81,6 +85,7 @@ async function renderViz3d(body) {
       </div>
       <div class="card glass pad"><h4>Obraz do oferty</h4>
         <label class="field"><span>Jakość</span><select data-vz="quality">${Object.entries(VIZ_Q).map(([k, q]) => `<option value="${k}" ${v.quality === k ? 'selected' : ''}>${q[2]}</option>`).join('')}</select></label>
+        <label class="field"><span>Tło</span><select data-vz="bg">${Object.entries(VIZ_BGS).map(([k, b]) => `<option value="${k}" ${vizBg() === k ? 'selected' : ''}>${b[0]}</option>`).join('')}</select></label>
         <div class="btn-row"><button class="btn pri" data-vz-act="shot">📸 Generuj obraz</button><button class="btn" data-vz-act="set">🗂 3 ujęcia naraz</button><button class="btn" data-vz-act="png" title="Przezroczyste tło – do wstawienia na stronę, do katalogu lub na własne tło">PNG bez tła</button></div>
         <div class="viz-shots" id="viz-shots"></div>
       </div>
@@ -99,30 +104,38 @@ function vizInit() {
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputEncoding = T.sRGBEncoding; renderer.toneMapping = T.LinearToneMapping; renderer.toneMappingExposure = VIZ_EXPO; // bez przepalenia: biel jak na zdjęciu, kolory nadruku zgodne z projektem
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.VSMShadowMap;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
   stage.prepend(renderer.domElement);
   const scene = new T.Scene();
   const pm = new T.PMREMGenerator(renderer); scene.environment = pm.fromScene(new T.RoomEnvironment(), 0.04).texture; pm.dispose();
   const cam = new T.PerspectiveCamera(21, 1, 0.05, 300); // dłuższa ogniskowa jak w fotografii produktowej
   const ctl = new T.OrbitControls(cam, renderer.domElement); ctl.enableDamping = true; ctl.maxPolarAngle = Math.PI; /* pełny obrót – także od spodu */ ctl.enabled = !!S.viz.orbit;
-  scene.add(new T.HemisphereLight(0xffffff, 0xb0b0b0, 0.6)); // miękkie, rozproszone światło jak w studiu (mniej kontrastu)
-  const key = new T.DirectionalLight(0xffffff, 0.6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 14; key.shadow.blurSamples = 24; key.shadow.bias = -0.0006; key.shadow.normalBias = 0.004;
-  scene.add(key); scene.add(key.target);
-  const rim = new T.DirectionalLight(0xfff1e0, 0.22); rim.position.set(-6, 4, -5); scene.add(rim);
+  // główna lampa (softbox z lewej, z przodu) + „kopuła” rozproszonego światła; miękkość daje uśrednianie wielu próbek (vizSample)
+  const hemi = new T.HemisphereLight(0xffffff, 0xffffff, 1); scene.add(hemi);
+  const key = new T.DirectionalLight(0xfffaf3, VIZ_LIGHT.key); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0008; key.shadow.normalBias = 0.006;
+  const dome = new T.DirectionalLight(0xf6f9ff, VIZ_LIGHT.dome * 2); dome.castShadow = true; dome.shadow.mapSize.set(1024, 1024); dome.shadow.bias = -0.001; dome.shadow.normalBias = 0.008;
+  scene.add(key, key.target, dome, dome.target);
   const ground = new T.Mesh(new T.PlaneGeometry(80, 80), new T.ShadowMaterial({ opacity: 0.32 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-  const contact = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: new T.CanvasTexture(vizContactShadow()), transparent: true, depthWrite: false, opacity: 0.55 }));
+  const contact = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: new T.CanvasTexture(vizContactShadow()), transparent: true, depthWrite: false, opacity: 0.45 }));
   contact.rotation.x = -Math.PI / 2; contact.position.y = 0.0015; contact.renderOrder = -1; scene.add(contact);
-  VZ = { contact, T, renderer, scene, cam, ctl, key, ground, stage, root: null, lids: [], mats: {}, printCanvas: document.createElement('canvas'), raf: 0 };
+  VZ = { contact, T, renderer, scene, cam, ctl, key, dome, hemi, ground, n: 0, rest: 0, dirty: true, stage, root: null, lids: [], mats: {}, printCanvas: document.createElement('canvas'), raf: 0 };
   VZ.printCanvas.width = VZ.printCanvas.height = 2048;
+  VZ.acc = vizAccum(); vizStageBg();
   const ro = new ResizeObserver(() => vizResize()); ro.observe(stage); VZ.ro = ro;
   renderer.domElement.addEventListener('pointerdown', () => { VZ.userMoved = true; });
   vizMaterials(); vizBuild(); vizResize(); vizCamera(true);
   const loop = () => {
-    if (!document.getElementById('viz-stage')) return vizDispose();
+    if (!document.getElementById('viz-stage') && !VZ.busy) return vizDispose();
     VZ.raf = requestAnimationFrame(loop);
-    const d = S.viz.angle - (VZ.cur ?? 0); VZ.cur = Math.abs(d) < 0.3 ? S.viz.angle : (VZ.cur ?? 0) + d * 0.15;
-    VZ.lids.forEach((l) => { l.rotation.x = -(l.userData.fixed ?? VZ.cur) * Math.PI / 180; vizLidFlaps(l, l.userData.fixed ?? VZ.cur); });
-    ctl.update(); renderer.render(scene, cam);
+    if (VZ.busy) return; // trwa zapisywanie obrazu
+    const from = VZ.cur; const d = S.viz.angle - (VZ.cur ?? 0); VZ.cur = Math.abs(d) < 0.3 ? S.viz.angle : (VZ.cur ?? 0) + d * 0.15;
+    if (VZ.cur !== from) vizLids(VZ.cur);
+    if (ctl.update() || VZ.cur !== from || VZ.dirty || !VZ.acc) { VZ.dirty = false; VZ.n = 0; VZ.rest = 0; vizLive(true); renderer.render(scene, cam); return; }
+    // obraz stoi: dokładamy próbki światła, aż będzie gładki, potem nic nie liczymy (oszczędza baterię)
+    if (VZ.n >= VIZ_LIGHT.view || ++VZ.rest < 5) return;
+    renderer.getDrawingBufferSize(VZ.buf ||= new T.Vector2());
+    for (let k = 0; k < 2 && VZ.n < VIZ_LIGHT.view; k++) vizSample(VZ.n++, VIZ_LIGHT.view, VZ.buf.x, VZ.buf.y);
+    if (VZ.n >= 16) vizShow(VZ.n);
   };
   loop();
   if (S.viz.imgSrc) vizLoadImg(S.viz.imgSrc, S.viz.imgName, true); else vizDefaultArt();
@@ -131,15 +144,77 @@ function vizInit() {
 function vizDispose() {
   if (!VZ) return;
   cancelAnimationFrame(VZ.raf); VZ.ro?.disconnect();
-  VZ.scene.traverse((o) => { o.geometry?.dispose(); });
+  VZ.scene.traverse((o) => { o.geometry?.dispose(); }); VZ.acc?.dispose();
   Object.values(VZ.mats).forEach((m) => { m.map?.dispose(); m.dispose(); });
   VZ.renderer.dispose(); VZ.renderer.forceContextLoss?.(); VZ = null;
 }
 function vizResize() {
-  if (!VZ) return;
+  if (!VZ || VZ.busy) return;
   const w = VZ.stage.clientWidth; const h = VZ.stage.clientHeight;
-  VZ.renderer.setSize(w, h, false); VZ.cam.aspect = w / h; VZ.cam.updateProjectionMatrix();
+  if (!w || !h) return;
+  VZ.renderer.setSize(w, h, false); VZ.cam.aspect = w / h; VZ.cam.updateProjectionMatrix(); vizFit(); VZ.dirty = true;
 }
+
+/* ---------- Światło studyjne ----------
+ * Jeden cień z jednej lampy wygląda sztucznie. Gdy obraz stoi, liczymy go wiele razy: za każdym razem lampa jest w trochę innym
+ * punkcie softboxa, a światło kopuły pada z innej strony. Średnia daje miękkie cienie, przyciemnienie w załamaniach i gładkie krawędzie. */
+const VIZ_LIGHT = { key: 0.95, dome: 0.95, bounce: 0.72, view: 64, shot: 96, soft: 0.17 };
+const VIZ_LIVE = { ground: 0.3 }; const VIZ_ACC = { ground: 0.5 };
+const vizHalton = (i, b) => { let f = 1; let v = 0; for (let k = i + 1; k > 0; k = Math.floor(k / b)) { f /= b; v += f * (k % b); } return v; };
+function vizLids(angle) { VZ.lids.forEach((l) => { const a = l.userData.fixed ?? angle; l.rotation.x = -a * Math.PI / 180; vizLidFlaps(l, a); }); }
+/** podgląd w ruchu: jedna lampa z cieniem, kopuła zastąpiona światłem półkuli o tej samej jasności */
+function vizLive(on) {
+  if (VZ.live === on) return; VZ.live = on; const { hemi, dome, key, ground, contact } = VZ;
+  hemi.color.setScalar(on ? VIZ_LIGHT.dome : 0); hemi.groundColor.setScalar(VIZ_LIGHT.bounce);
+  dome.visible = !on; contact.visible = on; ground.material.opacity = on ? VIZ_LIVE.ground : VIZ_ACC.ground;
+  if (on) { key.position.copy(VZ.keyPos); VZ.cam.clearViewOffset(); }
+}
+function vizAccum() {
+  const { T, renderer: r } = VZ; if (!r.capabilities.isWebGL2 || !r.extensions.has('EXT_color_buffer_float')) return null; // stary sprzęt: zwykły podgląd
+  const mk = (depth) => { const t = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, format: T.RGBAFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: depth, stencilBuffer: depth }); /* stencil → głębia 24-bitowa (16 bitów nie rozróżnia papieru od fali) */ t.texture.generateMipmaps = false; return t; };
+  const one = mk(true); const sum = mk(false); const vs = 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+  const add = new T.ShaderMaterial({ uniforms: { t: { value: one.texture } }, vertexShader: vs, fragmentShader: 'uniform sampler2D t; varying vec2 u; void main(){ gl_FragColor = texture2D(t, u); }', depthTest: false, depthWrite: false, transparent: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor, blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneFactor });
+  // liniowo do 80% jasności (kolory nadruku zgodne z projektem), wyżej łagodne przejście zamiast przepalenia
+  const show = new T.ShaderMaterial({ uniforms: { t: { value: sum.texture }, n: { value: 1 }, e: { value: VIZ_EXPO } }, vertexShader: vs, fragmentShader: `uniform sampler2D t; uniform float n; uniform float e; varying vec2 u;
+    void main(){ vec4 s = texture2D(t, u) / n; float a = clamp(s.a, 0., 1.); vec3 c = a > 0.0001 ? s.rgb / a * e : vec3(0.);
+      c = mix(c, 0.8 + 0.2 * (1. - exp(-(c - 0.8) / 0.2)), step(0.8, c));
+      c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0031308)), vec3(1. / 2.4)) - 0.055, step(0.0031308, c)); gl_FragColor = vec4(c * a, a); }`, depthTest: false, depthWrite: false, blending: T.NoBlending });
+  const quad = new T.Mesh(new T.PlaneGeometry(2, 2), add); quad.frustumCulled = false; const sc = new T.Scene(); sc.add(quad); const cam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  return { one, sum, add, show, quad, sc, cam, dispose() { one.dispose(); sum.dispose(); add.dispose(); show.dispose(); quad.geometry.dispose(); } };
+}
+function vizSample(i, total, w, h) {
+  const { T, renderer: r, acc, cam, key, dome } = VZ; vizLive(false);
+  if (acc.one.width !== w || acc.one.height !== h) { acc.one.setSize(w, h); acc.sum.setSize(w, h); }
+  const R = VZ.radius; const kd = VZ.keyPos.length();
+  const a = 2 * Math.PI * vizHalton(i, 2); const q = Math.sqrt(vizHalton(i, 3)) * kd * VIZ_LIGHT.soft;
+  const right = new T.Vector3().crossVectors(VZ.keyPos, new T.Vector3(0, 1, 0)).normalize(); const up = new T.Vector3().crossVectors(right, VZ.keyPos).normalize();
+  key.position.copy(VZ.keyPos).addScaledVector(right, Math.cos(a) * q).addScaledVector(up, Math.sin(a) * q);
+  const y = 0.17 + 0.83 * vizHalton(i, 5); const b = 2 * Math.PI * vizHalton(i, 7); const m = Math.sqrt(1 - y * y);
+  const dir = new T.Vector3(Math.cos(b) * m, y, Math.sin(b) * m); dome.position.copy(VZ.center).addScaledVector(dir, R * 3); dome.target.position.copy(VZ.center);
+  dome.intensity = VIZ_LIGHT.dome * 2 * (1 + 0.35 * (dir.z * 0.8 - dir.x * 0.6)); // jaśniej od strony okna (przód, lewo)
+  cam.setViewOffset(w, h, vizHalton(i, 2) - 0.5, vizHalton(i, 3) - 0.5, w, h);
+  r.toneMappingExposure = 1; r.setRenderTarget(acc.one); r.render(VZ.scene, cam); r.toneMappingExposure = VIZ_EXPO; // ekspozycja dopiero przy pokazywaniu średniej
+  const auto = r.autoClear; r.autoClear = false; r.setRenderTarget(acc.sum); if (!i) r.clear(true, false, false);
+  acc.quad.material = acc.add; r.render(acc.sc, acc.cam); r.autoClear = auto; r.setRenderTarget(null); cam.clearViewOffset();
+}
+function vizShow(n) { const { renderer: r, acc } = VZ; acc.show.uniforms.n.value = n; acc.quad.material = acc.show; r.setRenderTarget(null); r.render(acc.sc, acc.cam); }
+/** dopasowanie kadru: karton mieści się cały niezależnie od proporcji okna i wielkości */
+function vizFit() {
+  if (!VZ?.root || S.viz.orbit || S.viz.camRef) return;
+  const { T, cam, ctl } = VZ; if (cam.position.distanceTo(ctl.target) < 1e-3) return; /* kamera jeszcze nieustawiona */ vizLids(S.viz.angle); VZ.root.updateMatrixWorld(true);
+  const pts = []; VZ.root.traverse((o) => { if (!o.isMesh) return; o.geometry.boundingBox || o.geometry.computeBoundingBox(); const { min, max } = o.geometry.boundingBox; for (let k = 0; k < 8; k++) pts.push(new T.Vector3(k & 1 ? max.x : min.x, k & 2 ? max.y : min.y, k & 4 ? max.z : min.z).applyMatrix4(o.matrixWorld)); });
+  const p = new T.Vector3(); const rt = new T.Vector3(); const up = new T.Vector3(); const tan = Math.tan(cam.fov * Math.PI / 360);
+  ctl.minDistance = 0; ctl.maxDistance = Infinity;
+  for (let k = 0; k < 7; k++) {
+    cam.lookAt(ctl.target); cam.updateMatrixWorld(true); let x0 = 9; let x1 = -9; let y0 = 9; let y1 = -9;
+    for (const q of pts) { p.copy(q).project(cam); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+    const dist = cam.position.distanceTo(ctl.target); rt.setFromMatrixColumn(cam.matrixWorld, 0); up.setFromMatrixColumn(cam.matrixWorld, 1);
+    const mv = rt.multiplyScalar((x0 + x1) / 2 * dist * tan * cam.aspect).addScaledVector(up, ((y0 + y1) / 2 + 0.01) * dist * tan); cam.position.add(mv); ctl.target.add(mv);
+    const f = Math.max((x1 - x0) / 2 / 0.9, (y1 - y0) / 2 / 0.87); cam.position.sub(ctl.target).multiplyScalar(f).add(ctl.target);
+  }
+  const d = cam.position.distanceTo(ctl.target); ctl.minDistance = d * 0.25; ctl.maxDistance = d * 3; cam.near = d * 0.03; cam.far = d * 12; cam.updateProjectionMatrix(); vizLids(VZ.cur ?? S.viz.angle); VZ.dirty = true;
+}
+function vizStageBg() { if (VZ) VZ.stage.style.background = `center / cover url(${vizStudioBg(640, 480).toDataURL('image/jpeg', 0.92)})`; }
 
 /* ---------- Tekstury ---------- */
 function vizNoise(color, speck, size = 1024, seed = 12345, neutral = false) {
@@ -177,8 +252,7 @@ function vizFlute(color, wave) {
   const a1 = lt > 0.8 ? 0.12 : 0.4; const a2 = lt > 0.8 ? 0.22 : 0.6;
   g.fillStyle = `rgba(90,70,40,${a1})`; g.fillRect(0, 0, 512, 7); g.fillRect(0, 57, 512, 7);
   g.strokeStyle = `rgba(110,80,45,${a2})`; g.lineWidth = 3; g.beginPath();
-  const n = wave === 'B' ? 10 : 16;
-  for (let x = 0; x <= 512; x += 2) { const y = 32 + Math.sin(x / 512 * Math.PI * 2 * n) * 22; x ? g.lineTo(x, y) : g.moveTo(x, y); }
+  for (let x = 0; x <= 512; x += 2) { const y = 32 + Math.sin(x / 512 * Math.PI * 2 * 8) * 22; x ? g.lineTo(x, y) : g.moveTo(x, y); }
   g.stroke();
   return c;
 }
@@ -190,10 +264,11 @@ function vizMaterials() {
   if (!VIZ_BOARDS[S.viz.board]) S.viz.board = 'whitekraft';
   const T = VZ.T; const b = VIZ_BOARDS[S.viz.board];
   const nrm = vizTex(vizPaperNormal(S.viz.wave)); nrm.encoding = T.LinearEncoding;
-  const mk = (map, rough = 0.9, nm = true) => new T.MeshStandardMaterial({ map, roughness: rough, metalness: 0, side: T.DoubleSide, envMapIntensity: VIZ_ENV, ...(nm ? { normalMap: nrm, normalScale: new T.Vector2(0.11, 0.11) } : {}) });
+  const mk = (map, rough = 0.9, nm = true) => new T.MeshStandardMaterial({ map, roughness: rough, metalness: 0, side: T.DoubleSide, envMapIntensity: VIZ_ENV, ...(nm ? { normalMap: nrm, normalScale: new T.Vector2(0.085, 0.085) } : {}) });
   Object.values(VZ.mats).forEach((m) => { m.map?.dispose(); m.normalMap?.dispose(); m.dispose(); });
-  VZ.mats = { out: mk(vizTex(vizNoise(S.viz.flood || b.out, b.speck, 1024, 12345, b.neutral && !S.viz.flood))), inn: mk(vizTex(vizNoise(b.inn, b.speck * 1.4, 1024, 777))), edge: (S.viz.flood || S.viz.floodLid) ? mk(vizTex(vizNoise(S.viz.flood || S.viz.floodLid, b.speck, 256, 31, false)), 0.9, false) : mk(vizTex(vizFlute(b.edge, S.viz.wave), 6, 1), 0.95, false) /* apla: krawędzie w kolorze nadruku – karton jednolity, bez prześwitów */, print: mk(null, 0.84) };
+  VZ.mats = { out: mk(vizTex(vizNoise(S.viz.flood || b.out, b.speck, 1024, 12345, b.neutral && !S.viz.flood))), inn: mk(vizTex(vizNoise(b.inn, b.speck * 1.4, 1024, 777))), edge: (S.viz.flood || S.viz.floodLid) ? mk(vizTex(vizNoise(S.viz.flood || S.viz.floodLid, b.speck, 256, 31, false)), 0.9, false) : mk(vizTex(vizFlute(b.edge, S.viz.wave)), 0.95, false) /* apla: krawędzie w kolorze nadruku – karton jednolity, bez prześwitów */, print: mk(null, 0.84) };
   VZ.mats.lid = S.viz.floodLid ? mk(vizTex(vizNoise(S.viz.floodLid, b.speck, 1024, 4242, false))) : VZ.mats.out; // apla tylko na wieku i jego klapach
+  [VZ.mats.out, VZ.mats.inn, VZ.mats.lid].forEach((m) => { m.userData.tile = true; }); // faktura w stałej skali, nie rozciągnięta na ściankę
   VZ.mats.print.map = vizTex(VZ.printCanvas); vizPrint(); vizSideMats();
 }
 /** ścianka z nadrukiem (z matrycy): tektura × grafika, ten sam kolor farby co na wieku */
@@ -208,7 +283,7 @@ function vizSideMats() {
       const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; const og = o.getContext('2d'); og.drawImage(img, 0, 0);
       if (v.mono && v.ink !== 'orig') { const d = og.getImageData(0, 0, o.width, o.height); const p = d.data; for (let i = 0; i < p.length; i += 4) { const L = (p[i] * 0.3 + p[i + 1] * 0.59 + p[i + 2] * 0.11) / 255; p[i + 3] = Math.round(255 * Math.min(1, (1 - L) * 1.2)); p[i] = p[i + 1] = p[i + 2] = 0; } og.putImageData(d, 0, 0); og.globalCompositeOperation = 'source-in'; og.fillStyle = v.ink; og.fillRect(0, 0, o.width, o.height); }
       g.globalCompositeOperation = 'multiply'; g.globalAlpha = v.mono ? 0.9 : 1; g.drawImage(o, 0, 0);
-      mat.map = vizTex(c); mat.needsUpdate = true;
+      mat.map = vizTex(c); mat.needsUpdate = true; if (VZ) VZ.dirty = true;
     };
     img.src = src; VZ.side[k] = mat;
   }
@@ -245,14 +320,14 @@ function vizPrint() {
     const { Lx, Lz, ch } = geo; const m = 0.022; const toPx = (x, z) => [(x + Lx / 2) / Lx * S2, (z + Lz / 2) / Lz * S2];
     const h = Lx / 2 - m; const dd = Lz / 2 - m; const c2 = ch ? ch - m * 0.4 : 0;
     const poly = ch ? [[-h, -dd + 0.02], [-h, dd - c2], [-h + c2, dd], [h - c2, dd], [h, dd - c2], [h, -dd + 0.02]] : [[-h, -dd + 0.02], [-h, dd], [h, dd], [h, -dd + 0.02]];
-    g.save(); g.setLineDash([26, 16]); g.lineWidth = 7; g.strokeStyle = 'rgba(40,30,20,.5)'; g.beginPath(); poly.forEach(([x, z], i) => { const [px, py] = toPx(x, z); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke();
-    g.translate(0, 4); g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 3; g.stroke(); g.restore();
+    g.save(); g.setLineDash([22, 14]); g.lineWidth = 5; g.strokeStyle = 'rgba(60,48,36,.3)'; g.beginPath(); poly.forEach(([x, z], i) => { const [px, py] = toPx(x, z); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke();
+    g.translate(0, 4); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.stroke(); g.restore();
   }
-  VZ.mats.print.map.needsUpdate = true;
+  VZ.mats.print.map.needsUpdate = true; VZ.dirty = true;
 }
 function vizDashes() {
   const c = document.createElement('canvas'); c.width = 64; c.height = 8; const g = c.getContext('2d');
-  g.clearRect(0, 0, 64, 8); g.fillStyle = 'rgba(40,30,20,.55)'; g.fillRect(4, 2, 34, 3); g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(4, 5, 34, 1);
+  g.clearRect(0, 0, 64, 8); g.fillStyle = 'rgba(60,48,36,.34)'; g.fillRect(6, 2, 38, 2); g.fillStyle = 'rgba(255,255,255,.4)'; g.fillRect(6, 4, 38, 1);
   return c;
 }
 function vizDefaultArt() {
@@ -273,18 +348,35 @@ function vizLoadImg(src, name, silent) {
 }
 
 /* ---------- Geometria kartonu (1 jednostka = 100 mm) ---------- */
-function vizPanel(shape, th, outMat, inMat) {
+function vizPanel(shape, th, outMat, inMat, edgeMat) {
   // płyta tektury: krawędzie z przekrojem fali + osobne lico zewnętrzne / wewnętrzne (UV dopasowane do kształtu)
   const T = VZ.T; const g = new T.Group();
-  const ex = new T.ExtrudeGeometry(shape, { depth: th, bevelEnabled: false, curveSegments: 24 });
-  const em = new T.Mesh(ex, [VZ.mats.edge, VZ.mats.edge]); em.castShadow = em.receiveShadow = true; g.add(em);
+  const ex = new T.ExtrudeGeometry(shape, { depth: th, bevelEnabled: false, curveSegments: 24, UVGenerator: {
+    // przekrój w prawdziwej skali: fala co ok. 6,5 mm (B) / 3,5 mm (E), widoczna na krawędziach ciętych w poprzek fali
+    generateTopUV: () => [new T.Vector2(), new T.Vector2(), new T.Vector2()],
+    generateSideWallUV: (_, v, a, b, c, d) => { const k = 8 * (S.viz.wave === 'B' ? 0.065 : 0.035); return [a, b, c, d].map((i) => new T.Vector2(v[i * 3] / k, v[i * 3 + 2] / th)); },
+  } });
+  const em = new T.Mesh(ex, [VZ.mats.edge, edgeMat || VZ.mats.edge]); em.castShadow = em.receiveShadow = true; g.add(em);
   const face = (mat, z) => {
     const sg = new T.ShapeGeometry(shape, 24); sg.computeBoundingBox(); const bb = sg.boundingBox; const uv = sg.attributes.uv; const pos = sg.attributes.position;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - bb.min.x) / (bb.max.x - bb.min.x || 1), (pos.getY(i) - bb.min.y) / (bb.max.y - bb.min.y || 1));
+    if (mat.userData.tile) for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / VIZ_TILE, pos.getY(i) / VIZ_TILE);
+    else for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - bb.min.x) / (bb.max.x - bb.min.x || 1), (pos.getY(i) - bb.min.y) / (bb.max.y - bb.min.y || 1));
     const m = new T.Mesh(sg, mat); m.position.z = z; m.castShadow = m.receiveShadow = true; g.add(m); return m;
   };
   face(inMat, -0.0006); face(outMat, th + 0.0006);
   return g;
+}
+/** zaokrąglone zgięcie wieka w klapy: papier biegnie ciągle, bez surowego brzegu tektury. path = [[x, z, normalnaX, normalnaZ], …] */
+function vizRound(path, rx, ry, mat) {
+  const T = VZ.T; const pos = []; const nor = []; const uv = []; const idx = []; const K = 8; let run = 0;
+  path.forEach(([x, z, nx, nz], i) => {
+    if (i) run += Math.hypot(x - path[i - 1][0], z - path[i - 1][1]);
+    for (let k = 0; k <= K; k++) { const a = k / K * Math.PI / 2; const c = Math.sin(a); const y = Math.cos(a); pos.push(x + nx * rx * c, ry * y, z + nz * rx * c); nor.push(nx * c, y, nz * c); uv.push(run / VIZ_TILE, k / K * rx * 1.6 / VIZ_TILE); }
+    if (i) for (let k = 0; k < K; k++) { const p = (i - 1) * (K + 1) + k; const q = i * (K + 1) + k; idx.push(p, p + 1, q, p + 1, q + 1, q); }
+  });
+  for (const i of [0, path.length - 1]) { const c = pos.length / 3; pos.push(path[i][0], 0, path[i][1]); nor.push(0, 0, -1); uv.push(0, 0); for (let k = 0; k < K; k++) idx.push(c, i * (K + 1) + k, i * (K + 1) + k + 1); }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  const m = new T.Mesh(g, mat); m.castShadow = m.receiveShadow = true; return m;
 }
 const vizRect = (w, h) => { const s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(w, 0); s.lineTo(w, h); s.lineTo(0, h); s.closePath(); return s; };
 /** zaokrąglone zgięcie (big) wzdłuż krawędzi – walec z tektury */
@@ -313,11 +405,11 @@ function vizBox() {
   const box = new T.Group();
   // dno
   const fs = new T.Shape(); pts.forEach(([x, z], i) => (i ? fs.lineTo(x, -z) : fs.moveTo(x, -z))); fs.closePath();
-  const bottom = vizPanel(fs, t, VZ.mats.inn, VZ.mats.out); // od góry (wnętrze) szare, spód zewnętrzny
+  const bottom = vizPanel(fs, t, VZ.mats.inn, VZ.mats.out, VZ.mats.out); // krawędź dna to zgięcie (papier), nie cięcie; od góry (wnętrze) szare, spód zewnętrzny
   bottom.rotation.x = -Math.PI / 2; box.add(bottom);
   VZ.geo = { Lo, Lx, Lz, ch };
   const lidY = H + t + 0.004; // wieko leży bezpośrednio na ściankach – zlicowane, bez szczeliny
-  const fh = lidY + (flapsOut ? t : -t * 0.2); // klapy wieka (przód i boki) sięgają do samego dołu – są tak wysokie jak karton
+  const fh = lidY + (flapsOut ? 0 : -t * 0.2); // klapy wieka (przód i boki) sięgają do samego dołu – są tak wysokie jak karton
   const rr = Math.min(0.17, H * 0.42); // promień zamka (języczek + szczelina)
   const dark = VZ.mats.slot || (VZ.mats.slot = new T.MeshBasicMaterial({ color: 0x2a241d, side: T.DoubleSide }));
   // zamek: ciemna szczelina (półkole, płaska strona u góry) + jasny brzeg języczka w środku
@@ -361,21 +453,30 @@ function vizBox() {
   }
   // wieko: płyta z nadrukiem, zawias (big), klapa przednia na zewnątrz z dwoma języczkami, przy rogach ściętych – klapki narożne
   const lid = new T.Group(); lid.position.set(0, lidY, -Lz / 2); box.add(lid); VZ.lids.push(lid);
-  const top = vizPanel(fs, t, VZ.mats.print, VZ.mats.inn); top.rotation.x = -Math.PI / 2; top.position.z = Lz / 2; lid.add(top);
+  const lidMat = VZ.mats.lid || VZ.mats.out; const top = vizPanel(fs, t, VZ.mats.print, VZ.mats.inn, lidMat); top.rotation.x = -Math.PI / 2; top.position.z = Lz / 2; lid.add(top);
   const hinge = vizFold(Lx, t * 0.8, VZ.mats.lid || VZ.mats.out); hinge.position.set(0, t / 2, 0); lid.add(hinge);
+  if (flapsOut) { // zgięcie wieka w klapy: bok lewy → (ścięcie) → przód → (ścięcie) → bok prawy, z zaokrąglonymi narożnikami
+    const ring = [pts[n - (ch ? 2 : 1)], ...(ch ? [pts[n - 1]] : []), ...pts.slice(0, ch ? 4 : 3)]; const path = []; let pa = null;
+    for (let i = 0; i + 1 < ring.length; i++) {
+      const [ax, az] = ring[i]; const [bx, bz] = ring[i + 1]; const an = Math.atan2(bx - ax, -(bz - az)); // normalna na zewnątrz
+      if (pa !== null) for (let k = 1; k < 5; k++) { let df = an - pa; if (df > Math.PI) df -= 2 * Math.PI; if (df < -Math.PI) df += 2 * Math.PI; const q = pa + df * k / 5; path.push([ax, az, Math.cos(q), Math.sin(q)]); }
+      path.push([ax, az, Math.cos(an), Math.sin(an)], [bx, bz, Math.cos(an), Math.sin(an)]); pa = an;
+    }
+    const rd = vizRound(path, t + 0.0021, t + 0.0006, lidMat); rd.position.z = Lz / 2; lid.add(rd);
+  }
   const dashMat = VZ.mats.dash || (VZ.mats.dash = new T.MeshBasicMaterial({ map: vizTex(vizDashes(), 1, 1), transparent: true, depthWrite: false }));
   const lidFlap = (x1, z1, x2, z2, tongues, isMain = false) => {
     const dx = x2 - x1; const dz = z2 - z1; const len = Math.hypot(dx, dz); const sh = new T.Shape(); const tw = rr * 1.45; const td = rr * 0.85;
-    const ov = flapsOut ? t * 1.2 : -(th + t * 1.6); /* Ś: zakładka na sąsiednie klapy; K: klapa w środku – krótsza, żeby nie przebijała ścianek */ sh.moveTo(-ov, 0); sh.lineTo(len + ov, 0); sh.lineTo(len + ov, -fh); // zakładka na sąsiednie klapy – narożniki domknięte
+    const ov = flapsOut ? t * (ch ? 0.42 : 1) : -(th + t * 1.6); /* Ś: zakładka na sąsiednie klapy; K: klapa w środku – krótsza, żeby nie przebijała ścianek */ sh.moveTo(-ov, 0); sh.lineTo(len + ov, 0); sh.lineTo(len + ov, -fh); // zakładka na sąsiednie klapy – narożniki domknięte
     [...tongues].sort((a, b) => b - a).forEach((f) => { const cx = len * f; sh.lineTo(cx + tw / 2, -fh); sh.quadraticCurveTo(cx + tw / 2, -fh - td, cx, -fh - td); sh.quadraticCurveTo(cx - tw / 2, -fh - td, cx - tw / 2, -fh); });
     sh.lineTo(-ov, -fh); sh.closePath();
     const p = vizPanel(sh, t, (isMain && VZ.side?.flap) || VZ.mats.lid || VZ.mats.out, VZ.mats.inn); const g = new T.Group(); g.add(p); p.position.z = 0.0015;
     if (isMain && flapsOut && slots) for (const sl of slots) { const m = slotMesh(Math.min(Math.max(sl.r * 1.4, 12) / 100, fh * 0.45), VZ.mats.lid || VZ.mats.out); m.position.set(len * sl.f, -0.018, 0.0015 + t + 0.0012); g.add(m); } // zamki widoczne na klapie przedniej
-    g.position.set(x1, flapsOut ? t : -t * 0.2, z1 + Lz / 2); g.rotation.y = Math.atan2(-dz, dx); lid.add(g); // schowana klapka pod wiekiem – jej krawędź nie przebija wierzchu
+    g.position.set(x1, flapsOut ? 0 : -t * 0.2, z1 + Lz / 2); g.rotation.y = Math.atan2(-dz, dx); lid.add(g); // schowana klapka pod wiekiem – jej krawędź nie przebija wierzchu
     if (!flapsOut) { const p0 = g.position.clone(); g.translateZ(-(th + t * 1.3)); (lid.userData.flaps ||= []).push({ g, p0, p1: g.position.clone() }); } // otwarte wieko: klapka zlicowana z krawędzią; zamknięte: cofnięta do środka // rogi proste: klapy wieka wchodzą do środka, za ścianki (nadruk na przodzie widoczny); rogi ścięte – na zewnątrz: klapa wieka wchodzi do środka, za ściankę przednią (nadruk na przodzie widoczny)
     /* zgięcie klapy: bez wałka – nie wystaje na narożnikach */
     // przerywana linia bigu wzdłuż zgięcia klapy
-    if (!(v.flood || v.floodLid)) { const d = new T.Mesh(new T.PlaneGeometry(len * 0.97, 0.022), dashMat); d.material.map.repeat.set(Math.max(1, len * 9), 1); d.position.set(len / 2, -0.028, t + 0.0025); g.add(d); }
+    if (!(v.flood || v.floodLid)) { const d = new T.Mesh(new T.PlaneGeometry(len * 0.97, 0.022), dashMat); const du = d.geometry.attributes.uv; const dn = Math.max(1, Math.round(len * 9)); for (let q = 0; q < du.count; q++) du.setX(q, du.getX(q) * dn); d.position.set(len / 2, -0.02, t + 0.0025); g.add(d); }
   };
   const fi = pts.findIndex(([, z], i) => Math.abs(z - Lz / 2) < 1e-6 && Math.abs(pts[(i + 1) % n][1] - Lz / 2) < 1e-6);
   const [fx1, fz1] = pts[fi]; const [fx2, fz2] = pts[(fi + 1) % n];
@@ -385,9 +486,9 @@ function vizBox() {
   for (const sgn of [-1, 1]) {
     // Ś: klapki na zewnątrz, na całą długość boku (od tyłu do ścięcia) – bez prześwitów; K: w środku
     const el = flapsOut ? Lz - ch : Lz - ch - 2 * th; const eh = fh; const es = new T.Shape(); const zc = (Lz - ch) / 2; // Ś: równo do ścięcia (styk przykrywa zakładka klapki narożnej)
-    const bv = flapsOut ? 0 : Math.min(eh * 0.35, 0.12); es.moveTo(0, 0); es.lineTo(el, 0); es.lineTo(el, -eh + bv); es.lineTo(el - bv, -eh); es.lineTo(bv, -eh); es.lineTo(0, -eh + bv); es.closePath();
+    const bv = flapsOut ? 0 : Math.min(eh * 0.35, 0.12); const xf = flapsOut ? t * (ch ? 0.42 : 1) : 0; const x0 = sgn > 0 ? -xf : 0; const xe = sgn > 0 ? el : el + xf; /* styk z klapką narożną bez szczeliny */ es.moveTo(x0, 0); es.lineTo(xe, 0); es.lineTo(xe, -eh + bv); es.lineTo(xe - bv, -eh); es.lineTo(x0 + bv, -eh); es.lineTo(x0, -eh + bv); es.closePath();
     const lo = (sgn < 0 ? VZ.side?.lidL : VZ.side?.lidR) || VZ.mats.lid || VZ.mats.out; const ear = vizPanel(es, t, lo, VZ.mats.inn); const eg = new T.Group(); eg.add(ear); // strona zadrukowana zawsze na zewnątrz
-    eg.rotation.y = sgn * Math.PI / 2; eg.position.set(sgn * (flapsOut ? Lx / 2 + t * 0.15 : Lx / 2 - th - t * 1.4), flapsOut ? t : -t * 0.2, zc + sgn * el / 2); lid.add(eg); /* góra klapki = góra wieka, dół = podłoże (nie niżej) */
+    eg.rotation.y = sgn * Math.PI / 2; eg.position.set(sgn * (flapsOut ? Lx / 2 + 0.0015 : Lx / 2 - th - t * 1.4), flapsOut ? 0 : -t * 0.2, zc + sgn * el / 2); lid.add(eg); /* góra klapki = góra wieka, dół = podłoże (nie niżej) */
     if (!flapsOut) (lid.userData.flaps ||= []).push({ g: eg, p0: new T.Vector3(sgn * (Lx / 2 - t * 1.1), -t * 0.2, zc + sgn * el / 2), p1: eg.position.clone() }); // Ś: klapki boczne na zewnątrz, K: w środku
   }
   box.userData = { Lo, Lx, Lz, H, t };
@@ -402,16 +503,19 @@ function vizBuild() {
   const b = vizBox(); root.add(b);
   const { Lo, Lx, Lz, H, t } = b.userData;
   if (v.view === 'stack') {
-    const step = H + 3 * t + t * 2;
+    const step = H + 2 * t + 0.009; // kartony leżą jeden na drugim, bez szczeliny
     for (let k = 1; k <= 2; k++) { const s = vizBox(); s.position.y = k * step; s.rotation.y = (k % 2 ? 0.05 : -0.03); root.add(s); s.children.forEach(() => {}); }
     VZ.lids.forEach((l) => { l.userData.fixed = 0; });
   }
   VZ.scene.add(root); VZ.root = root;
   vizPrint(); // bigi na wieku zależą od kształtu (proste / ścięte rogi)
-  const k = VZ.key; const span = Lo * 1.3;
-  k.position.set(-span * 1.1, span * 3.2, span * 1.9); k.target.position.set(0, 0, 0);
+  VZ.cur = undefined; vizLids(v.angle); root.updateMatrixWorld(true);
+  const bb = new VZ.T.Box3().setFromObject(root); VZ.center = bb.getCenter(new VZ.T.Vector3()); VZ.radius = Math.max(bb.getSize(new VZ.T.Vector3()).length() / 2, Lo * 1.15) * 1.03;
+  const R = VZ.radius; const k = VZ.key; VZ.keyPos = new VZ.T.Vector3(-0.36, 1, 0.62).normalize().multiplyScalar(R * 3.2); k.position.copy(VZ.keyPos); k.target.position.set(0, 0, 0);
   VZ.contact.scale.set(Lx * 1.35, Lz * 1.35, 1);
-  Object.assign(k.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 0.1, far: span * 8 }); k.shadow.camera.updateProjectionMatrix();
+  const far = Lo * 1.75; // z zapasem na otwarte wieko
+  for (const [l, q] of [[k, Math.max(R * 1.3, far)], [VZ.dome, Math.max(R * 1.1, far)]]) { Object.assign(l.shadow.camera, { left: -q, right: q, top: q, bottom: -q, near: 0.05, far: R * 14 }); l.shadow.camera.updateProjectionMatrix(); }
+  VZ.dirty = true; VZ.live = undefined;
   const d = document.getElementById('viz-dims');
   if (d) d.innerHTML = `${esc(v.key || 'Własny wymiar')} · wewn. ${v.L}×${v.W || v.L} mm · wys. całk. ${v.H} mm<br>fala ${v.wave} (${v.wave === 'B' ? '≈3' : '≈1,5'} mm) · rogi ${v.corner === 'Ś' ? 'ścięte' : 'proste'}`;
 }
@@ -429,41 +533,49 @@ function vizCamera(force) {
   VZ.cam.position.set(P[0][0] * s, P[0][1] * s, P[0][2] * s); VZ.ctl.target.set(P[1][0] * s, v.view === 'open' ? P[1][1] * s : P[1][1], P[1][2] * s);
   VZ.ctl.minDistance = 1.5 * s; VZ.ctl.maxDistance = 18 * s;
   if (force) { S.viz.angle = P[2]; const a = document.querySelector('[data-vz="angle"]'); if (a) a.value = P[2]; const o = document.getElementById('viz-an'); if (o) o.textContent = `${P[2]}°`; }
-  VZ.ctl.update();
+  vizFit(); VZ.ctl.update(); VZ.dirty = true;
 }
 
 /* ---------- Statyczny obraz do oferty / maila ---------- */
 function vizStudioBg(w, h) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
-  const lin = g.createLinearGradient(0, 0, 0, h); lin.addColorStop(0, '#a9aaab'); lin.addColorStop(0.55, '#b9babb'); lin.addColorStop(1, '#a3a4a5');
+  const lin = g.createLinearGradient(0, 0, 0, h); const B = VIZ_BGS[vizBg()]; lin.addColorStop(0, B[1]); lin.addColorStop(0.55, B[2]); lin.addColorStop(1, B[3]);
   g.fillStyle = lin; g.fillRect(0, 0, w, h);
-  const gr = g.createRadialGradient(w * 0.55, h * 0.5, h * 0.1, w * 0.5, h * 0.55, h * 0.95); gr.addColorStop(0, 'rgba(255,255,255,.22)'); gr.addColorStop(1, 'rgba(0,0,0,.12)');
+  const gr = g.createRadialGradient(w * 0.55, h * 0.5, h * 0.1, w * 0.5, h * 0.55, h * 0.95); gr.addColorStop(0, 'rgba(255,255,255,.22)'); gr.addColorStop(1, vizBg() === 'grey' ? 'rgba(0,0,0,.12)' : 'rgba(0,0,0,.05)');
   g.fillStyle = gr; g.fillRect(0, 0, w, h); return c;
 }
 async function vizShot(format = 'jpeg') {
-  const [w, h] = VIZ_Q[S.viz.quality] || VIZ_Q.std; const r = VZ.renderer; const T = VZ.T;
-  const oldPR = r.getPixelRatio(); const oldSize = new T.Vector2(); r.getSize(oldSize); const oldAspect = VZ.cam.aspect;
-  VZ.lids.forEach((l) => { l.rotation.x = -(l.userData.fixed ?? S.viz.angle) * Math.PI / 180; vizLidFlaps(l, l.userData.fixed ?? S.viz.angle); }); VZ.cur = S.viz.angle;
-  const ss = w * 2 <= (r.capabilities.maxTextureSize || 4096) ? 2 : 1; // supersampling
-  const oldClear = r.getClearAlpha(); r.setClearColor(0x000000, 0); // tło studyjne dokładane w 2D – nie zależy od ekspozycji
-  r.setPixelRatio(1); r.setSize(w * ss, h * ss, false); VZ.cam.aspect = w / h; VZ.cam.updateProjectionMatrix();
-  r.render(VZ.scene, VZ.cam);
+  if (!VZ) throw new Error('Silnik 3D jeszcze się wczytuje'); if (VZ.busy) throw new Error('Poprzedni obraz jeszcze się tworzy');
+  const [w, h] = VIZ_Q[S.viz.quality] || VIZ_Q.std; const Z = VZ; const r = Z.renderer; const { cam, ctl } = Z;
+  const oldPR = r.getPixelRatio(); const oldFov = cam.fov; const oldAspect = cam.aspect; const oldPos = cam.position.clone(); const oldTarget = ctl.target.clone();
+  Z.busy = true;
+  try {
+    // widok obrócony ręcznie: cała szerokość okna mieści się na obrazie; pozostałe ujęcia – kadr dopasowany do proporcji obrazu
+    if (S.viz.orbit && w / h < oldAspect) cam.fov = 2 * Math.atan(Math.tan(oldFov * Math.PI / 360) * oldAspect / (w / h)) * 180 / Math.PI;
+    cam.aspect = w / h; cam.updateProjectionMatrix(); vizFit(); Z.cur = S.viz.angle; vizLids(Z.cur); cam.lookAt(ctl.target); cam.updateMatrixWorld(true);
+    r.setClearColor(0x000000, 0); r.setPixelRatio(1); // tło studyjne dokładane w 2D – nie zależy od ekspozycji
+    if (Z.acc) {
+      r.setSize(w, h, false);
+      for (let i = 0; i < VIZ_LIGHT.shot; i++) { vizSample(i, VIZ_LIGHT.shot, w, h); if (i % 8 === 7) { await new Promise((ok) => setTimeout(ok, 0)); if (VZ !== Z) throw new Error('Przerwano tworzenie obrazu'); } }
+      vizShow(VIZ_LIGHT.shot);
+    } else { const ss = w * 2 <= (r.capabilities.maxTextureSize || 4096) ? 2 : 1; r.setSize(w * ss, h * ss, false); vizLive(true); r.render(Z.scene, cam); }
   const out = document.createElement('canvas'); out.width = w; out.height = h; const og = out.getContext('2d');
   og.imageSmoothingQuality = 'high'; if (format === 'jpeg') og.drawImage(vizStudioBg(w, h), 0, 0); og.drawImage(r.domElement, 0, 0, w, h);
   if (format === 'jpeg') { // ziarno i lekka winieta – mniej „komputerowy” wygląd
     const id = og.getImageData(0, 0, w, h); const p = id.data; let s4 = 7; const r4 = () => (s4 = s4 * 16807 % 2147483647) / 2147483647;
-    for (let i = 0; i < p.length; i += 4) { const nz = (r4() - 0.5) * 5; p[i] += nz; p[i + 1] += nz; p[i + 2] += nz; }
+    for (let i = 0; i < p.length; i += 4) { const nz = (r4() - 0.5) * 3; p[i] += nz; p[i + 1] += nz; p[i + 2] += nz; }
     og.putImageData(id, 0, 0);
-    const vg = og.createRadialGradient(w / 2, h / 2, h * 0.45, w / 2, h / 2, h * 0.95); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.16)'); og.fillStyle = vg; og.fillRect(0, 0, w, h);
+    const vg = og.createRadialGradient(w / 2, h / 2, h * 0.45, w / 2, h / 2, h * 0.95); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, vizBg() === 'grey' ? 'rgba(0,0,0,.16)' : 'rgba(0,0,0,.07)'); og.fillStyle = vg; og.fillRect(0, 0, w, h);
   }
-  const blob = await new Promise((ok) => out.toBlob(ok, format === 'jpeg' ? 'image/jpeg' : 'image/png', 0.88));
-  if (VZ.scene.background) { VZ.scene.background.dispose(); VZ.scene.background = null; }
-  r.setClearAlpha(oldClear);
-  r.setPixelRatio(oldPR); r.setSize(oldSize.x, oldSize.y, false); VZ.cam.aspect = oldAspect; VZ.cam.updateProjectionMatrix();
+  const blob = await new Promise((ok) => out.toBlob(ok, format === 'jpeg' ? 'image/jpeg' : 'image/png', 0.9));
   const v = S.viz; const name = `wizualizacja-${(v.key || `${v.L}-${v.H}`).replace(/[^\wąćęłńóśźż-]+/gi, '-')}-${v.view}.${format === 'jpeg' ? 'jpg' : 'png'}`;
   const shot = { url: URL.createObjectURL(blob), blob, name, size: blob.size, w, h, view: v.orbit ? 'custom' : v.view, label: vizLabel(v), meta: { ng: v.ng || '', net: v.ngNet || null, netKey: v.ngNet ? v.ngNet.length : 0, board: v.board, corner: v.corner, wave: v.wave, L: v.L, H: v.H } }; // obraz pamięta swój projekt NG
   S.viz.shots.unshift(shot); while (S.viz.shots.length > 9) URL.revokeObjectURL(S.viz.shots.pop().url);
   vizDrawShots(); return shot;
+  } finally {
+    Z.busy = false;
+    if (VZ === Z) { r.setPixelRatio(oldPR); cam.fov = oldFov; cam.aspect = oldAspect; cam.position.copy(oldPos); ctl.target.copy(oldTarget); vizResize(); ctl.update(); }
+  }
 }
 function vizDrawShots() {
   const el = document.getElementById('viz-shots'); if (!el) return;
@@ -529,11 +641,12 @@ document.addEventListener('change', (e) => {
   if (k === 'board') { v.board = t.value; vizMaterials(); return vizBuild(); }
   if (k === 'mono') { v.mono = t.checked; return vizPrint(); }
   if (k === 'quality') { v.quality = t.value; }
+  if (k === 'bg') { v.bg = t.value; try { localStorage.setItem('viz_bg', t.value); } catch { /* prywatny tryb */ } vizStageBg(); }
 });
 document.addEventListener('input', (e) => {
   const t = e.target; if (!t.closest?.('.viz')) return;
   if (t.dataset.vz === 'scale') { S.viz.scale = t.value / 100; document.getElementById('viz-sc').textContent = `${t.value}%`; vizPrint(); }
-  if (t.dataset.vz === 'angle') { S.viz.angle = Number(t.value); document.getElementById('viz-an').textContent = `${t.value}°`; }
+  if (t.dataset.vz === 'angle') { S.viz.angle = Number(t.value); document.getElementById('viz-an').textContent = `${t.value}°`; if (VZ && !S.viz.orbit) vizCamera(false); }
 });
 document.addEventListener('click', async (e) => {
   if (!e.target.closest('.viz')) return;
@@ -551,6 +664,7 @@ document.addEventListener('click', async (e) => {
       document.querySelector('.viz-orbit-shot')?.classList.toggle('hide', !S.viz.orbit);
       if (!S.viz.orbit) vizCamera(false); return;
     }
+    if (['png', 'shot', 'set'].includes(a.dataset.vzAct)) { if (VZ.busy) return toast('Poprzedni obraz jeszcze się tworzy'); toast('Tworzę obraz…'); }
     if (a.dataset.vzAct === 'png') { const s = await vizShot('png'); return toast(`PNG bez tła: ${s.w}×${s.h}, ${Math.round(s.size / 1024)} kB`); }
     if (a.dataset.vzAct === 'shot') { const s = await vizShot('jpeg'); return toast(`Gotowe: ${s.w}×${s.h}, ${Math.round(s.size / 1024)} kB`); }
     if (a.dataset.vzAct === 'set') {
