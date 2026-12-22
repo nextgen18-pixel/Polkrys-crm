@@ -353,6 +353,8 @@ z tego tygodnia” albo „otwarte przetargi na opakowania”:
     targi, baza portali, kontakty (listy, kolory, notatki, odrzucone), nauka z ocen. Działa bez dodatkowych kluczy.
     Szuka też grup zakupowych (HoReCa, żywność, opakowania): pole „Kto ma kupować” albo zakładka Portale.
     Osobna grupa „Producenci żywności”: zakłady mięsne, pasztety, pierogi, dania gotowe, ryby (także zakładka Portale).
+    Grupa portali „HoReCa” (od v1.84): stowarzyszenia, targi i portale gastronomii, hoteli, kawiarni, cukierni i cateringu
+    w każdym kraju Europy z mapy portali. Nowe portale dochodzą same po wgraniu paczki, własne zostają bez zmian.
     „Kto szuka”: Claude = gotowy prompt do wklejenia w Claude (konektor zapisuje wyniki w CRM-ie, 0 tokenów asystenta),
     Kris = szuka sam, koszt AI idzie w limit asystenta danej osoby.
     Rejestry firm (28 krajów) i przetargi (TED, BZP, BOAMP, Contracts Finder, simap, TenderNed, Prozorro) są bez klucza.
