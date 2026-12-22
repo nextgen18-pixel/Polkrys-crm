@@ -97,7 +97,7 @@ html[data-theme] .btn.pri { background: var(--pri); border-color: transparent; c
 html[data-theme] .btn.pri:hover { background: var(--pri-hover); }
 html[data-theme] .btn.ghost { background: transparent; border-color: transparent; }
 html[data-theme] input:focus, html[data-theme] textarea:focus, html[data-theme] select:focus { box-shadow: 0 0 0 3px var(--ring); }
-html[data-theme] input[type=text], html[data-theme] input:not([type]), html[data-theme] input[type=email], html[data-theme] input[type=tel], html[data-theme] input[type=password], html[data-theme] input[type=search], html[data-theme] input[type=number], html[data-theme] input[type=date], html[data-theme] input[type=time], html[data-theme] input[type=datetime-local], html[data-theme] input[type=month], html[data-theme] select, html[data-theme] textarea { background: var(--surface); }
+html[data-theme] input[type=text], html[data-theme] input:not([type]), html[data-theme] input[type=email], html[data-theme] input[type=url], html[data-theme] input[type=tel], html[data-theme] input[type=password], html[data-theme] input[type=search], html[data-theme] input[type=number], html[data-theme] input[type=date], html[data-theme] input[type=time], html[data-theme] input[type=datetime-local], html[data-theme] input[type=month], html[data-theme] select, html[data-theme] textarea { background: var(--surface); }
 
 /* --- tabele i kafelki --- */
 html[data-theme] .t th { background: var(--surface-2); }
