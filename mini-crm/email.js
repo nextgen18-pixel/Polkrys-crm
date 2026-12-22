@@ -102,7 +102,9 @@ module.exports = function email({ app, db, auth, wrap, HttpError, now, upload, U
   // szkic: to jedyna rzecz, którą może zapisać asystent (po „Wykonaj”, jako ta osoba)
   app.put('/api/clients/:id/email-draft', auth, wrap((req, res) => {
     const c = client(req); if (req.hub && !req.kris) throw new HttpError(403, 'Szkic zapisuje osoba albo jej asystent'); if (req.kris === 'panel') throw new HttpError(403, 'Szkic zapisuje osoba albo jej asystent');
-    let d = clean(req.body || {}); if (req.kris) { const old = draftOf(c.id, req.user.id); d = { ...clean({ to: old?.to?.length ? old.to : people(c).slice(0, 1).map((x) => x.email), cc: old?.cc, attachments: old?.attachments, offers: old?.offers, files: (old?.files || []).map((x) => x.id), from: old?.from, subject: d.subject, body: d.body }), ...(d.to.length ? { to: d.to } : {}), kris: true }; }
+    let d = clean(req.body || {}); if (req.kris) { const old = draftOf(c.id, req.user.id); d = { ...clean({ to: old?.to?.length ? old.to : people(c).slice(0, 1).map((x) => x.email), cc: old?.cc, attachments: old?.attachments, offers: old?.offers, files: (old?.files || []).map((x) => x.id), from: old?.from, subject: d.subject, body: d.body }), ...(d.to.length ? { to: d.to } : {}), kris: true };
+      // osoba ma już własny tekst → nic nie nadpisujemy, tekst Krisa czeka obok jako propozycja
+      if (old?.body?.trim() && !old.kris) d = { ...d, to: old.to, subject: old.subject, body: old.body, kris: false, prop: { subject: d.subject, body: d.body } }; }
     if (!d.subject && !d.body.trim() && !d.files.length && !d.attachments.length && !d.offers.length) db.prepare('DELETE FROM email_drafts WHERE client_id=? AND user_id=?').run(c.id, req.user.id);
     else db.prepare('INSERT INTO email_drafts (client_id,user_id,json,updated_at) VALUES (?,?,?,?) ON CONFLICT(client_id,user_id) DO UPDATE SET json=excluded.json, updated_at=excluded.updated_at').run(c.id, req.user.id, JSON.stringify(d), now());
     res.json({ ok: true, client: c.name });

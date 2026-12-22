@@ -30,7 +30,7 @@
   const ic = (n, cls = '') => `<svg class="ag-i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.file}</svg>`;
   /** emotki z tekstów serwera i modelu → usuwane (styl biznesowy) */
   const noEmo = (t) => String(t ?? '').replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\uFE0F\u200D\u20E3]+[ \t]?/gu, '').replace(/^\s+/, '');
-  const ACT_IC = { add_task: 'task', post_announcement: 'megaphone', request_slot: 'clock', add_meeting: 'cal', send_chat: 'chat', add_note: 'note', send_email: 'mail', add_client: 'person', add_reminder: 'clock', add_event: 'cal', create_offer: 'file', add_leads: 'person' };
+  const ACT_IC = { email_draft: 'mail', add_task: 'task', post_announcement: 'megaphone', request_slot: 'clock', add_meeting: 'cal', send_chat: 'chat', add_note: 'note', send_email: 'mail', add_client: 'person', add_reminder: 'clock', add_event: 'cal', create_offer: 'file', add_leads: 'person' };
   const kb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   const ftype = (f) => (/pdf/.test(f.mime) ? 'PDF' : /sheet|excel/.test(f.mime) ? 'XLS' : /csv/.test(f.mime) ? 'CSV' : /image/.test(f.mime) ? 'IMG' : /word/.test(f.mime) ? 'DOC' : 'TXT');
   const ficon = (f) => `<span class="ag-ft-t t-${ftype(f)}">${ftype(f)}</span>`;
@@ -116,6 +116,7 @@
   <div class="ag-body" id="agBody"></div>
   <div class="ag-sbar" id="agSbar" hidden>${ic('vol')}<b>Czytam na głos…</b><button type="button" class="ag-btn" data-ag="shush">${ic('stop')}<span>Zatrzymaj</span></button></div>
   <div class="ag-vbar" id="agVbar" hidden><i class="ag-vdot"></i><b id="agVtxt">Słucham…</b><button type="button" class="ag-btn" data-ag="vsend">Wyślij teraz</button><button type="button" class="ag-btn sec" data-ag="vcancel">Anuluj</button></div>
+  <div class="ag-scr" id="agScr"></div>
   <div class="ag-pend" id="agPend"></div>
   <form class="ag-ft" id="agForm">
     <button type="button" class="ag-ib ag-att-b" data-ag="attach" title="Dołącz plik (PDF, zdjęcie, Excel, Word) – maks. 20 MB">${ic('clip')}<small>Plik</small></button>
@@ -173,7 +174,7 @@
   const grow = () => { const t = $('#agIn'); t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 180)}px`; };
   function toggle(on) {
     document.body.classList.toggle('ag-open', on); remember();
-    if (on) { if (!st.loaded) { st.loaded = true; hello(); if (st.speak) say(greeting()); } if (!matchMedia('(pointer:coarse)').matches) setTimeout(() => $('#agIn').focus(), 200); }
+    if (on) { scrShow(); if (!st.loaded) { st.loaded = true; hello(); if (st.speak) say(greeting()); } if (!matchMedia('(pointer:coarse)').matches) setTimeout(() => $('#agIn').focus(), 200); }
   }
   const body = () => $('#agBody');
   const scroll = () => { const b = body(); b.scrollTop = b.scrollHeight; };
@@ -281,9 +282,20 @@
   const actHtml = (a) => {
     const stTxt = { pending: '', running: `${ic('clock')} Wykonuję…`, done: `${ic('check')} Wykonano${a.result ? `: ${esc(noEmo(a.result))}` : ''}`, error: `${ic('alert')} Błąd: ${esc(noEmo(a.result))}`, cancelled: `${ic('x')} Anulowano` }[a.status] || esc(a.status);
     return `<div class="ag-act ${a.status}" data-act="${a.id}"><h5><span class="ag-acti">${ic(ACT_IC[a.tool] || 'task')}</span>${esc(noEmo(a.label))} <small>#${a.id}</small></h5><pre>${esc(noEmo(a.summary))}</pre>
-      ${filesHtml(a.files)}${a.status === 'pending' ? `<div class="ag-btns"><button class="ag-btn" data-run="${a.id}">Wykonaj</button><button class="ag-btn sec" data-cancel="${a.id}">Anuluj</button></div>` : `<div class="ag-res">${stTxt}</div>`}</div>`;
+      ${filesHtml(a.files)}${a.status === 'pending' ? `<div class="ag-btns"><button class="ag-btn" data-run="${a.id}">${a.mail ? 'Otwórz e-mail' : 'Wykonaj'}</button><button class="ag-btn sec" data-cancel="${a.id}">Anuluj</button></div>` : `<div class="ag-res">${stTxt}${a.mail && a.status === 'done' && window.krisMail ? ` <button class="ag-btn sec" data-ag="mail" data-cid="${a.mail}">Otwórz e-mail</button>` : ''}</div>`}</div>`;
   };
   const putAct = (a) => { const old = body().querySelector(`[data-act="${a.id}"]`); if (old) old.outerHTML = actHtml(a); else body().insertAdjacentHTML('beforeend', actHtml(a)); };
+  /** szkic e-maila zapisany → okno e-maila w CRM-ie; okno Krisa się chowa, żeby go nie zasłaniać */
+  const openMail = (cid) => { if (!window.krisMail) return; toggle(false); window.krisMail(Number(cid)).catch((x) => alert(x.message)); };
+  /* podgląd ekranu CRM-u (kris-view.js): osoba widzi, co Kris wie o ekranie, i może to wyłączyć */
+  const scrOn = () => !!window.krisScreen && localStorage.getItem('ag_screen') !== '0';
+  const scr = () => { if (!scrOn()) return null; try { return window.krisScreen(); } catch { return null; } };
+  function scrShow() {
+    const el = $('#agScr'); if (!el || !window.krisScreen) return; const s = scr(); const c = s?.clients;
+    const t = !scrOn() ? 'Podgląd ekranu wyłączony' : `Widzę: ${s?.mail ? 'e-mail · ' : ''}${c?.length ? c.map((x) => x.name).join(', ') : s?.offer?.client ? `oferta · ${s.offer.client}` : s?.selected ? `zaznaczeni klienci (${s.selected.length})` : s?.section || 'CRM'}`;
+    const h = `<span title="${esc(t)}">${esc(t)}</span><button type="button" data-ag="screen">${scrOn() ? 'Wyłącz' : 'Włącz'}</button>`; if (el.dataset.t !== t) { el.dataset.t = t; el.innerHTML = h; }
+  }
+  setInterval(() => { if (document.body.classList.contains('ag-open')) scrShow(); }, 1000);
   const toolsHtml = (t) => (t && t.length ? `<div class="ag-tools">${[...new Set(t)].map((x) => `<span class="ag-chip">${esc(noEmo(x))}</span>`).join('')}</div>` : '');
 
   async function openConv(id, quiet) {
@@ -607,7 +619,7 @@
     $('.ag-list')?.remove();
     if (!st.conv) body().innerHTML = '';
     ta.value = ''; grow();
-    st.busy = true;
+    st.busy = true; const screen = scr();
     body().insertAdjacentHTML('beforeend', `<div class="ag-m ag-u">${attHtml(att)}${esc(text)}</div>`);
     let cur = null; let raw = ''; let tools = []; let files = [];
     const newBubble = () => { raw = ''; tools = []; files = []; body().insertAdjacentHTML('beforeend', '<div class="ag-m ag-a"><div class="ag-think"><i></i><i></i><i></i> myślę…</div></div>'); cur = body().lastElementChild; };
@@ -616,7 +628,7 @@
     let all = ''; let done = false; let started = false;
     const ctl = (st.ctl = new AbortController());
     try {
-      const r = await fetch(`${BASE}/chat`, { signal: ctl.signal, method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conv: st.conv, text, files: att.map((a) => a.id), ...(voice ? { voice } : {}) }) });
+      const r = await fetch(`${BASE}/chat`, { signal: ctl.signal, method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conv: st.conv, text, files: att.map((a) => a.id), ...(voice ? { voice } : {}), ...(screen ? { screen } : {}) }) });
       if (!r.ok || !r.body) { const j = await r.json().catch(() => ({})); throw new Error(j.error || `Błąd ${r.status}`); }
       const rd = r.body.getReader(); const dec = new TextDecoder(); let buf = '';
       for (;;) {
@@ -635,7 +647,7 @@
           else if (ev === 'tool') { tools.push(d.label); paint(true); }
           else if (ev === 'file') { files.push(d); paint(true); }
           else if (ev === 'action') {
-            if (body().querySelector(`[data-act="${d.id}"]`)) putAct(d);
+            if (body().querySelector(`[data-act="${d.id}"]`)) { putAct(d); if (d.mail && d.status === 'done') openMail(d.mail); }
             else { paint(false); putAct(d); newBubble(); paint(true); }
           } else if (ev === 'error') { paint(false); body().insertAdjacentHTML('beforeend', `<div class="ag-err">${esc(d.message)}</div>`); }
         }
@@ -1047,6 +1059,8 @@
   async function onClick(e) {
     const t = e.target.closest('[data-ag],[data-sug],[data-conv],[data-del],[data-run],[data-cancel],[data-say],[data-unatt],[data-try],[data-job-run],[data-job-tog],[data-job-del],[data-mem-del],[data-preset]');
     if (!t) return;
+    if (t.dataset.ag === 'mail') return openMail(t.dataset.cid);
+    if (t.dataset.ag === 'screen') { try { localStorage.setItem('ag_screen', scrOn() ? '0' : '1'); } catch { /* */ } return scrShow(); }
     if (t.dataset.jobRun) return jobDo(`/api/agent/jobs/${t.dataset.jobRun}`, 'POST', { run: true }, 'Uruchomione – wynik pojawi się w rozmowie „Zadanie: …”');
     if (t.dataset.jobTog) return jobDo(`/api/agent/jobs/${t.dataset.jobTog}`, 'POST', { active: t.dataset.on === '1' }, t.dataset.on === '1' ? 'Wznowione' : 'Wstrzymane');
     if (t.dataset.jobDel) { if (confirm('Usunąć to zadanie?')) jobDo(`/api/agent/jobs/${t.dataset.jobDel}`, 'DELETE', null, 'Usunięte'); return; }
@@ -1073,7 +1087,7 @@
     if (t.dataset.run || t.dataset.cancel) {
       const id = t.dataset.run || t.dataset.cancel;
       t.closest('.ag-act').querySelectorAll('button').forEach((b) => { b.disabled = true; });
-      try { putAct(await api(`/api/agent/actions/${id}/${t.dataset.run ? 'run' : 'cancel'}`, { method: 'POST' })); } catch (x) { alert(x.message); t.closest('.ag-act').querySelectorAll('button').forEach((b) => { b.disabled = false; }); }
+      try { const a = await api(`/api/agent/actions/${id}/${t.dataset.run ? 'run' : 'cancel'}`, { method: 'POST' }); putAct(a); if (a.mail && a.status === 'done') openMail(a.mail); } catch (x) { alert(x.message); t.closest('.ag-act').querySelectorAll('button').forEach((b) => { b.disabled = false; }); }
       return;
     }
     const a = t.dataset.ag;

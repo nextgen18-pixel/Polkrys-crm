@@ -48,7 +48,7 @@ async function emBoxDialog(back) {
 async function emCompose(cid) {
   const [d, kr] = await Promise.all([api(`/api/clients/${cid}/emails`), api('/api/kris/status').catch(() => null)]);
   const dr = d.draft || {}; const box = d.box || {}; const kris = !!kr?.enabled; const kn = esc(kr?.name || 'Kris');
-  const st = { files: (dr.files || []).slice(), att: new Set(dr.attachments || []), off: new Set(dr.offers || []), prop: null, undo: null, nonce: crypto.randomUUID(), sent: false, warned: '' };
+  const st = { files: (dr.files || []).slice(), att: new Set(dr.attachments || []), off: new Set(dr.offers || []), prop: dr.prop || null, undo: null, nonce: crypto.randomUUID(), sent: false, warned: '' };
   const from = [box.mine && ['mine', box.mine.email], box.shared && ['shared', box.shared.email]].filter(Boolean);
   const pick = (list, kind, set, row) => list.map((f) => `<label class="em-f"><input type="checkbox" data-em-pick="${kind}" value="${f.id}" ${set.has(f.id) ? 'checked' : ''}><span>${row(f)}</span></label>`).join('');
   const stTxt = { sent: '', error: '⚠ Nie wysłano', unknown: '⚠ Nie wiadomo, czy wysłano', sending: '… w trakcie wysyłania' };
@@ -156,7 +156,7 @@ async function emCompose(cid) {
     if ('emTcp' in D) return navigator.clipboard.writeText(T.p.body).then(() => toast('Skopiowano ✓'), () => toast('Nie udało się skopiować', true));
     if ('emTput' in D) { if (T.p.subject) E.subject.value = T.p.subject; E.body.value = T.p.body; T.put = { body: E.body.value }; T.p = null; st.undo = null; prop(); trShow(); return touch(); }
     if ('emTback' in D) { E.subject.value = T.src.subject; E.body.value = T.src.body; T.put = null; trShow(); return touch(); }
-    if ('emUse' in D) return use(st.prop); if ('emDrop' in D) { st.prop = null; return prop(); }
+    if ('emUse' in D) return use(st.prop); if ('emDrop' in D) { st.prop = null; prop(); last = ''; return touch(); }
     if ('emCp' in D) return navigator.clipboard.writeText(st.prop.body).then(() => toast('Skopiowano ✓'), () => toast('Nie udało się skopiować', true));
     if ('emUndo' in D) { E.subject.value = st.undo.subject; E.body.value = st.undo.body; st.undo = null; prop(); return touch(); }
     if (D.emAgain) { const m = d.messages.find((x) => x.id === Number(D.emAgain)); st.undo = { subject: E.subject.value, body: E.body.value }; E.subject.value = m.subject; E.body.value = box.signature && m.body.endsWith(box.signature) ? m.body.slice(0, -box.signature.length).trim() : m.body; prop(); E.body.focus(); return touch(); }
@@ -165,6 +165,7 @@ async function emCompose(cid) {
   const flush = () => { clearTimeout(debouncers.get(key)); debouncers.delete(key); pendingSaves.delete(key); persist(); };
   form.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', flush, true));
   $modal.querySelector('.modal-bg').addEventListener('mousedown', (e) => { if (e.target.classList.contains('modal-bg')) flush(); }, true);
-  files(); if (dr.body && E.body) E.body.scrollTop = 0;
+  EM.open = { cid, name: d.client.name, form, offer: (p) => { last = ''; if (E.body.value.trim()) { st.prop = p; st.undo = null; prop(); q('[data-em-prop]')?.scrollIntoView({ block: 'nearest' }); } else use(p); } };
+  files(); if (st.prop) prop(); if (dr.body && E.body) E.body.scrollTop = 0;
 }
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-email]'); if (!b) return; e.preventDefault(); emCompose(Number(b.dataset.email)).catch((x) => toast(x.message, true)); });

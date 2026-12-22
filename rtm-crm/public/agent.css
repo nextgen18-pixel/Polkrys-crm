@@ -316,3 +316,6 @@
 .ag-lkp.b{background:var(--bg,#fff);border:1px solid var(--line,#e1e5ec)}.ag-lkp.b i{background:var(--line,#e1e5ec);border-radius:2px;height:6px}.ag-lkp.b i.u{background:var(--page,#eef1f7);height:10px;border-radius:8px}
 .ag-lkp.c{padding-top:14px}.ag-lkp.c::before{content:"";position:absolute;left:0;right:0;top:0;height:12px;background:var(--acc,#002776)}.ag-lkp.c i.u{background:var(--pks,#d9e5ff)}
 .ag-lkp.d{background:var(--acc,#002776)}.ag-lkp.d::after{content:"";position:absolute;left:50%;bottom:-14px;width:30px;height:30px;margin-left:-15px;border-radius:50%;background:var(--bg,#fff)}.ag-lkp.d i{opacity:.9}.ag-lkp.d i.u{background:var(--bg,#fff)}
+
+/* co Kris widzi na ekranie CRM-u */
+.ag-scr:empty{display:none}.ag-scr{display:flex;align-items:center;gap:10px;padding:6px 14px;font-size:12px;color:var(--muted,#6b7287);background:var(--bg,#fff);border-top:1px solid var(--line,#e1e5ec)}.ag-scr span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ag-scr button{border:0;background:none;padding:4px 0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer;flex:none}@media (pointer:coarse){.ag-scr button{min-height:36px;padding:4px 6px}}
