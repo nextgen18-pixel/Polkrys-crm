@@ -1353,6 +1353,7 @@ html body[data-view]:not([data-view="dashboard"])::after { display: none; }
   .view, body[data-view="files"] .view { padding-bottom: calc(var(--bb) + 90px + env(safe-area-inset-bottom)); }
   .chat:not(.has-conv) { height: calc(100dvh - 84px - var(--bb) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
   body[data-view="chat"] .view { padding-bottom: 10px; }
+  .dd { bottom: calc(var(--bb) + 10px + env(safe-area-inset-bottom)); max-height: calc(100dvh - var(--bb) - 90px); overflow-y: auto; } /* okienko filtra nad dolnym paskiem */
   .fab { display: none; }
   .bulk-bar, body:has(#bulk-bar) .bulk-bar { bottom: calc(var(--bb) + 10px + env(safe-area-inset-bottom)); } body:has(#bulk-bar) #view { padding-bottom: 220px; }
   .toolbar [data-file-up] { bottom: calc(var(--bb) + 14px + env(safe-area-inset-bottom)); }
@@ -1397,3 +1398,6 @@ html body[data-view]:not([data-view="dashboard"])::after { display: none; }
   .of-cards td.of-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 }
 #toast { z-index: 3500; } @media (max-width: 900px) { #toast { bottom: calc(var(--bb) + 16px + env(safe-area-inset-bottom)); } }
+
+/* karta klienta: pasek „Zaznaczono” dotyczy listy, więc na karcie się nie pokazuje */
+body:has(#view .card-full) #bulk-bar { display: none; }

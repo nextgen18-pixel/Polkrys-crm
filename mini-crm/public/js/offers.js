@@ -91,7 +91,7 @@ async function ofOpen(id, copy) {
     S.of.imp.items.forEach((x) => { const m = S.of.products.find((p) => p.name === x.name); Object.assign(x, m ? { size: m.size, category: m.category } : {}); });
     S.of.tab = 'import';
   } else {
-    S.of.draft = { id: copy ? null : o.id, clientId: o.clientId || '', clientName: o.clientId ? '' : o.clientName, anon: !o.clientId && !o.clientName, anon: !o.clientId && !o.clientName, validUntil: copy ? isoDay(Date.now() + (S.of.settings.validDays || 14) * 864e5) : o.validUntil, withQty: !!d.withQty,
+    S.of.draft = { id: copy ? null : o.id, clientId: o.clientId || '', clientName: o.clientId ? '' : o.clientName, anon: !o.clientId && !o.clientName, validUntil: copy ? isoDay(Date.now() + (S.of.settings.validDays || 14) * 864e5) : o.validUntil, withQty: !!d.withQty,
       items: d.items.map((it) => ({ ...it, unit: it.unit === 'op50' ? 'op' : it.unit === 'op100' ? 'op' : it.unit, pack: it.pack || (it.unit === 'op50' ? 50 : it.unit === 'op100' ? 100 : null) })),
       blocks: d.blocks.map((b) => ({ ...b })), heroTitle: d.heroTitle, heroText: d.heroText, variants: ofVariantsOf(d), plate: d.plate || null, sim: !!d.sim, extras: (d.extras || []).map((x) => ({ ...x })) };
     S.of.tab = d.sim ? 'sim' : 'new'; S.of[d.sim ? 'sdraft' : 'ndraft'] = S.of.draft; S.of.checked.clear();

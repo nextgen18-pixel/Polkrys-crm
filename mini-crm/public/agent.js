@@ -309,11 +309,21 @@
     try {
       for (let i = 0; i < 200; i++) {
         const j = await openConv(st.conv, true);
-        if (!j || !j.conv.busy) { if (j && st.lostVoice) { const a = lastAnswer(); if (a) say(a, preset(), null, st.car ? 'car' : 'auto'); } break; }
+        if (j?.conv.busy) (st.queue || []).forEach(queued); // odświeżenie rozmowy usuwa dymki czekających wiadomości
+        if (!j || !j.conv.busy) {
+          if (j && st.queue?.length) { setTimeout(sendQueued, 50); break; }
+          if (j && st.lostVoice) { const a = lastAnswer(); if (a) say(a, preset(), st.car ? listenOn : null, st.car ? 'car' : 'auto'); }
+          break;
+        }
         await new Promise((r) => setTimeout(r, 3000));
       }
     } finally { st.resuming = false; st.lostVoice = false; }
   }
+  /* wiadomości wpisane w trakcie odpowiedzi: czekają i wychodzą po kolei */
+  function queued(text) { body().insertAdjacentHTML('beforeend', `<div class="ag-m ag-u ag-q">${esc(text)}<small>wyślę po odpowiedzi</small></div>`); scroll(); }
+  function sendQueued() { if (st.busy || !st.queue?.length) return; body().querySelector('.ag-q')?.remove(); send(st.queue.shift()); }
+  /* tryb jazdy: po odpowiedzi słucham dalej */
+  function listenOn() { if (!st.busy && !vs && document.body.classList.contains('ag-open')) startVoice(); }
   // okno i rozmowa zostają otwarte także po przeładowaniu aplikacji przez telefon
   function remember() { try { localStorage.setItem('ag_last', JSON.stringify({ open: document.body.classList.contains('ag-open'), conv: st.conv, t: Date.now() })); } catch { /* brak miejsca */ } }
 
@@ -557,7 +567,7 @@
     const att = st.att.filter((a) => a.id);
     if (!text && !att.length) return;
     // Kris jeszcze odpowiada → wiadomość czeka w kolejce i wyśle się sama zaraz po odpowiedzi
-    if (st.busy) { if (text) { st.queue = [...(st.queue || []), text]; ta.value = ''; grow(); body().insertAdjacentHTML('beforeend', `<div class="ag-m ag-u ag-q">${esc(text)}<small>wyślę po odpowiedzi</small></div>`); scroll(); } return; }
+    if (st.busy) { if (text) { st.queue = [...(st.queue || []), text]; ta.value = ''; grow(); queued(text); } return; }
     const voice = textArg === undefined && st.voice ? st.voice : null; st.voice = null;
     if (text && !att.length && READ_ONLY_RE.test(text) && !st.busy) {
       const last = lastAnswer();
@@ -582,8 +592,8 @@
       if (!r.ok || !r.body) { const j = await r.json().catch(() => ({})); throw new Error(j.error || `Błąd ${r.status}`); }
       const rd = r.body.getReader(); const dec = new TextDecoder(); let buf = '';
       for (;;) {
-        const { value, done } = await rd.read();
-        if (done) break;
+        const { value, done: eof } = await rd.read();
+        if (eof) break;
         buf += dec.decode(value, { stream: true });
         let k;
         while ((k = buf.indexOf('\n\n')) >= 0) {
@@ -611,10 +621,10 @@
       paint(false);
       if (cur && !raw.trim() && !tools.length && !files.length) cur.remove();
       st.busy = false; $('#agSend').disabled = false; scroll();
-      if (st.queue?.length) { const nx = st.queue.shift(); body().querySelector('.ag-q')?.remove(); setTimeout(() => send(nx), 50); return; }
+      if (st.queue?.length) { setTimeout(sendQueued, 50); return; }
       // pytanie zadane głosem → odpowiedź też głosem (albo zawsze, gdy włączony głośnik)
       // tryb jazdy: po odpowiedzi na pytanie głosowe słucham dalej
-      const again = st.car && voice ? () => { if (!st.busy && !vs && document.body.classList.contains('ag-open')) startVoice(); } : null;
+      const again = st.car && voice ? listenOn : null;
       if ((st.speak || voice || readIt) && all.trim()) say(all, preset(), again, st.car && voice ? 'car' : readIt ? 'read' : 'auto'); else if (again) again();
     }
   }

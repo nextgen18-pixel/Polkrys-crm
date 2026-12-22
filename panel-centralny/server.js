@@ -620,7 +620,7 @@ async function createVisit(b) {
     }
     const list = getStore('my');
     v.id = nextId(list); list.push(v); setStore('my', list); invalidate();
-    return res.json({ visit: v });
+    return { visit: v };
   }
   for (const co of ['pk', 'rtm']) {
     const ids = tag.map(local).filter((x) => x.co === co).map((x) => x.id);

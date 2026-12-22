@@ -28,6 +28,8 @@ const CODE_TTL = 5 * 60e3;
 const REQ_TTL = 20 * 60e3;
 const CLAUDE_REDIRECTS = ['https://claude.ai/api/mcp/auth_callback', 'https://claude.com/api/mcp/auth_callback'];
 
+/** błąd w trasie async → zwykła odpowiedź 500 zamiast wyłączenia serwera */
+const safe = (fn) => (req, res, next) => Promise.resolve().then(() => fn(req, res, next)).catch(next);
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const rnd = (n = 32) => crypto.randomBytes(n).toString('base64url');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -179,7 +181,7 @@ ${opts}
     }
   }
 
-  app.post('/oauth/authorize', form, async (req, res) => {
+  app.post('/oauth/authorize', form, safe(async (req, res) => {
     if (!enabled()) return res.status(404).type('text').send('Konektor wyłączony');
     const b = req.body || {};
     const row = db.prepare('SELECT * FROM oauth_reqs WHERE id=? AND exp>?').get(String(b.rid || ''), now());
@@ -206,7 +208,7 @@ ${opts}
     if (P.state) u.searchParams.set('state', P.state);
     u.searchParams.set('iss', base(req));
     res.redirect(302, u.toString());
-  });
+  }));
 
   /* ---------- tokeny ---------- */
   function issue(res, clientId, subject, family) {
@@ -234,7 +236,7 @@ ${opts}
     }
   }
 
-  app.post('/oauth/token', form, json, async (req, res) => {
+  app.post('/oauth/token', form, json, safe(async (req, res) => {
     if (!enabled()) return err(res, 404, 'invalid_request', 'Konektor wyłączony');
     const b = req.body || {};
     const c = clientOf(b.client_id);
@@ -263,7 +265,7 @@ ${opts}
       return issue(res, c.id, s, row.family);
     }
     return err(res, 400, 'unsupported_grant_type', 'Obsługiwane: authorization_code, refresh_token');
-  });
+  }));
 
   setInterval(() => {
     const t = now();
