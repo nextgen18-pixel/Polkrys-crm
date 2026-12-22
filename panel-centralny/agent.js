@@ -1318,7 +1318,7 @@ Zmiany:
     if (role === 'assistant' && compactAt(content) >= 0) db.prepare('UPDATE agent_conv SET updated_at=?, bytes=? WHERE id=?').run(now(), j.length, cid);
     else db.prepare('UPDATE agent_conv SET updated_at=?, bytes=bytes+? WHERE id=?').run(now(), j.length, cid);
   }
-  const actShape = (a) => ({ id: a.id, toolUseId: a.tool_use_id, tool: a.tool, icon: ACT[a.tool]?.icon || '⚙️', label: ACT[a.tool]?.label || a.tool, summary: a.summary, status: a.status, result: a.result, createdAt: a.created_at, doneAt: a.done_at, ...(a.tool === 'email_draft' ? { mail: JSON.parse(a.input).clientId } : {}), files: a.status === 'done' ? FILES.byAction(a.id) : [] });
+  const actShape = (a) => ({ id: a.id, toolUseId: a.tool_use_id, tool: a.tool, icon: ACT[a.tool]?.icon || '⚙️', label: ACT[a.tool]?.label || a.tool, summary: a.summary, status: a.status, result: a.result, createdAt: a.created_at, doneAt: a.done_at, ...(a.tool === 'email_draft' ? { mail: JSON.parse(a.input).clientId, mailBody: JSON.parse(a.input).body } : {}), files: a.status === 'done' ? FILES.byAction(a.id) : [] });
 
   const LEVEL = { full: 'rozszerzony (każdy temat)', basic: 'podstawowy (CRM i sprzedaż, internet tylko do tych spraw)' };
   async function context(cid, extra = [], who = null) {

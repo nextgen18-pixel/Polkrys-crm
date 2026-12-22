@@ -279,10 +279,22 @@
   }
 
   /* ---------- renderowanie ---------- */
+  /* szkic e-maila: „Kopiuj” bierze samą treść (bez „Klient / Do / Temat”), do wklejenia w Outlooku czy Gmailu */
+  const mailTxt = new Map();
+  async function copyMail(btn) {
+    const t = mailTxt.get(btn.dataset.id); if (!t) return; let ok = false;
+    try { await navigator.clipboard.writeText(t); ok = true; } catch {
+      const x = document.createElement('textarea'); x.value = t; x.readOnly = true; x.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(x); x.select(); x.setSelectionRange(0, t.length);
+      try { ok = document.execCommand('copy'); } catch { /* */ } x.remove();
+    }
+    btn.textContent = ok ? 'Skopiowano' : 'Nie udało się'; setTimeout(() => { btn.textContent = 'Kopiuj'; }, 2000);
+  }
   const actHtml = (a) => {
+    if (a.mailBody) mailTxt.set(String(a.id), a.mailBody);
+    const cp = a.mailBody ? `<button class="ag-btn sec" data-ag="mailcopy" data-id="${a.id}">Kopiuj</button>` : '';
     const stTxt = { pending: '', running: `${ic('clock')} Wykonuję…`, done: `${ic('check')} Wykonano${a.result ? `: ${esc(noEmo(a.result))}` : ''}`, error: `${ic('alert')} Błąd: ${esc(noEmo(a.result))}`, cancelled: `${ic('x')} Anulowano` }[a.status] || esc(a.status);
     return `<div class="ag-act ${a.status}" data-act="${a.id}"><h5><span class="ag-acti">${ic(ACT_IC[a.tool] || 'task')}</span>${esc(noEmo(a.label))} <small>#${a.id}</small></h5><pre>${esc(noEmo(a.summary))}</pre>
-      ${filesHtml(a.files)}${a.status === 'pending' ? `<div class="ag-btns"><button class="ag-btn" data-run="${a.id}">${a.mail ? 'Otwórz e-mail' : 'Wykonaj'}</button><button class="ag-btn sec" data-cancel="${a.id}">Anuluj</button></div>` : `<div class="ag-res">${stTxt}${a.mail && a.status === 'done' && window.krisMail ? ` <button class="ag-btn sec" data-ag="mail" data-cid="${a.mail}">Otwórz e-mail</button>` : ''}</div>`}</div>`;
+      ${filesHtml(a.files)}${a.status === 'pending' ? `<div class="ag-btns"><button class="ag-btn" data-run="${a.id}">${a.mail ? 'Otwórz e-mail' : 'Wykonaj'}</button>${cp}<button class="ag-btn sec" data-cancel="${a.id}">Anuluj</button></div>` : `<div class="ag-res">${stTxt}</div>${cp ? `<div class="ag-btns">${a.status === 'done' && window.krisMail ? `<button class="ag-btn sec" data-ag="mail" data-cid="${a.mail}">Otwórz e-mail</button>` : ''}${cp}</div>` : ''}`}</div>`;
   };
   const putAct = (a) => { const old = body().querySelector(`[data-act="${a.id}"]`); if (old) old.outerHTML = actHtml(a); else body().insertAdjacentHTML('beforeend', actHtml(a)); };
   /** szkic e-maila zapisany → okno e-maila w CRM-ie; okno Krisa się chowa, żeby go nie zasłaniać */
@@ -1059,6 +1071,7 @@
   async function onClick(e) {
     const t = e.target.closest('[data-ag],[data-sug],[data-conv],[data-del],[data-run],[data-cancel],[data-say],[data-unatt],[data-try],[data-job-run],[data-job-tog],[data-job-del],[data-mem-del],[data-preset]');
     if (!t) return;
+    if (t.dataset.ag === 'mailcopy') return copyMail(t);
     if (t.dataset.ag === 'mail') return openMail(t.dataset.cid);
     if (t.dataset.ag === 'screen') { try { localStorage.setItem('ag_screen', scrOn() ? '0' : '1'); } catch { /* */ } return scrShow(); }
     if (t.dataset.jobRun) return jobDo(`/api/agent/jobs/${t.dataset.jobRun}`, 'POST', { run: true }, 'Uruchomione – wynik pojawi się w rozmowie „Zadanie: …”');
