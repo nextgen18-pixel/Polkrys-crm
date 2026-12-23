@@ -357,6 +357,11 @@ z tego tygodnia” albo „otwarte przetargi na opakowania”:
     w każdym kraju Europy z mapy portali. Nowe portale dochodzą same po wgraniu paczki, własne zostają bez zmian.
     „Kto szuka”: Claude = gotowy prompt do wklejenia w Claude (konektor zapisuje wyniki w CRM-ie, 0 tokenów asystenta),
     Kris = szuka sam, koszt AI idzie w limit asystenta danej osoby.
+    Szerokie szukanie (od v1.85): szukanie idzie przez hasła branżowe w języku kraju, kolejne strony wyników Google
+    i listę miejscowości, także małych (45 krajów, dla Niemiec 129). Claude dostaje w prompcie, które części listy ma przejść,
+    i ma osobno sprawdzić największe hurtownie oraz firmy z oddziałami. Jedno duże zlecenie dla jednego kraju to około 300–500
+    zapytań Google. Miesięczny limit ustawia SERPER_MONTHLY_LIMIT w pliku .env (bez wpisu: 10000).
+    Miejscowości pochodzą z bazy GeoNames (geonames.org, licencja CC BY 4.0).
     Rejestry firm (28 krajów) i przetargi (TED, BZP, BOAMP, Contracts Finder, simap, TenderNed, Prozorro) są bez klucza.
     Prawdziwe wyniki Google danego kraju: konto na serper.dev → API Key → w .env panelu:
       SERPER_API_KEY=...
