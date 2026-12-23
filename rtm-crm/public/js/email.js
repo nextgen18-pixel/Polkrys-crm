@@ -187,14 +187,14 @@ async function emCompose(cid, voice) {
 }
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-email]'); if (!b) return; e.preventDefault(); const voice = 'emailVoice' in b.dataset; if (voice) mvUnlock(); emCompose(Number(b.dataset.email), voice).catch((x) => toast(x.message, true)); });
 
-/** „+” → E-mail: wybór klienta, potem to samo okno pisania */
-function emPick() {
+/** wybór klienta z listy; bez onPick otwiera od razu okno pisania */
+function emPick(onPick) {
   const norm = (t) => String(t || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const all = S.clients.map((c) => ({ c, k: norm([c.name, c.company, c.city, c.email].filter(Boolean).join(' ')) })).sort((a, b) => a.c.name.localeCompare(b.c.name, 'pl'));
-  const { form, close } = modal('E-mail do klienta', '<label class="field"><span>Do którego klienta?</span><input type="search" name="q" placeholder="nazwa, miasto albo adres e-mail" autocomplete="off"></label><div class="em-pick" data-em-pl></div>', { cancel: 'Anuluj' });
+  const { form, close } = modal('E-mail do klienta', '<label class="field"><span>Wybierz klienta</span><input type="search" name="q" placeholder="nazwa, miasto albo adres e-mail" autocomplete="off"></label><div class="em-pick" data-em-pl></div>', { cancel: 'Anuluj' });
   emBar(form); const host = form.querySelector('[data-em-pl]');
   const draw = () => { const w = norm(form.elements.q.value).split(/\s+/).filter(Boolean); const hit = all.filter((x) => w.every((y) => x.k.includes(y))); host.innerHTML = hit.slice(0, 30).map(({ c }) => `<button type="button" data-em-go="${c.id}"><b>${esc(c.name)}</b><small>${esc([c.city, c.email || 'bez adresu e-mail'].filter(Boolean).join(' · '))}</small></button>`).join('') + (hit.length > 30 ? `<p class="muted small">Pokazuję 30 z ${hit.length}. Wpisz więcej, żeby zawęzić.</p>` : hit.length ? '' : '<p class="muted small">Nie ma takiego klienta.</p>'); };
   form.elements.q.addEventListener('input', draw); draw();
   form.addEventListener('submit', (e) => { e.preventDefault(); const b = host.querySelectorAll('[data-em-go]'); if (b.length === 1) b[0].click(); });
-  form.addEventListener('click', (e) => { const b = e.target.closest('[data-em-go]'); if (!b) return; close(); emCompose(Number(b.dataset.emGo)).catch((x) => toast(x.message, true)); });
+  form.addEventListener('click', (e) => { const b = e.target.closest('[data-em-go]'); if (!b) return; close(); const id = Number(b.dataset.emGo); if (onPick) return onPick(S.clients.find((c) => c.id === id)); emCompose(id).catch((x) => toast(x.message, true)); });
 }

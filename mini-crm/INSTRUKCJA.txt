@@ -161,3 +161,9 @@ Tekst tłumaczony na język obcy jest od razu sprawdzany z oryginałem. Pod spod
 „Odpowiedz klientowi”: powiedz albo napisz po polsku, co przekazać. Odpowiedź powstaje w języku klienta. Skopiuj ją i wyślij sam.
 Słownik: jak ma się nazywać dany produkt w danym języku. Wspólny dla Polkrys i RTM, używa go też asystent przy pisaniu e-maili.
 Hasło dodaje każdy, zmienia i usuwa jego autor albo administrator CRM-u.
+
+PISANIE E-MAILI (od v7.63): menu → „Pisanie e-maili”, a na telefonie także „+” → „E-mail”. Widzi to każdy, kto ma włączonego asystenta.
+Powiedz albo napisz w skrócie, o co chodzi. Asystent ułoży z tego temat i treść.
+Bez klienta: dostajesz samą treść i kopiujesz ją, np. do Outlooka. Z klientem z listy: asystent zna jego kartę, notatki i wcześniejsze e-maile.
+Pod treścią: Kopiuj treść, Kopiuj temat, Krócej, Bardziej oficjalnie, Swobodniej, Powiedz, co zmienić, Cofnij.
+„Otwórz do wysłania” przenosi tekst do okna e-maila klienta. Wysyła zawsze człowiek. Zakładka nie zapisuje tekstu: po zamknięciu CRM-u znika.

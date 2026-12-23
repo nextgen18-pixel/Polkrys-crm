@@ -8,7 +8,7 @@ window.krisScreen = () => {
   const out = { section: sec };
   const mail = typeof EM === 'object' && EM.open?.form.isConnected ? EM.open : null;
   // kolejność: okno e-maila → pełna karta → klienci rozwinięci na liście (ostatnio otwarty pierwszy)
-  const ids = mail ? [mail.cid] : S.cardId ? [S.cardId] : [...(S.expanded || [])].reverse().filter((id) => document.querySelector(`#view [data-client="${id}"]`));
+  const ids = mail ? [mail.cid] : S.cardId ? [S.cardId] : S.view === '__email' ? [ML.cid].filter(Boolean) : [...(S.expanded || [])].reverse().filter((id) => document.querySelector(`#view [data-client="${id}"]`));
   const cl = ids.slice(0, 5).map((id) => ({ id, name: mail?.cid === id ? mail.name : name(id) })).filter((x) => x.id); if (cl.length) out.clients = cl;
   if (mail) out.mail = { subject: mail.form.elements.subject.value, body: mail.form.elements.body.value.slice(0, 6000) };
   if (!mail && !S.cardId && S.selected?.size) out.selected = [...S.selected].slice(0, 100);
