@@ -1438,7 +1438,7 @@ body:has(#view .card-full) #bulk-bar { display: none; }
 
 .fd-ph{display:flex;gap:12px;align-items:center;margin:0 0 12px}.fd-ph img{width:84px;height:84px;object-fit:cover;border-radius:10px;border:1px solid var(--line2)}.fd-ph span{flex:1;min-width:0}.fd-gl{font-size:12px;font-weight:600;color:var(--muted)}
 .fd-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}.fd-pl{list-style:none;padding:0;gap:0}.fd-pl li,.fd-wr{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}@media (max-width:900px){.fd-2{grid-template-columns:minmax(0,1fr)}.fd-wr{flex-wrap:wrap}}
-@media (max-width:640px){.fd-tabs.seg{display:grid;grid-template-columns:repeat(3,1fr);width:100%}}.fd-box>.btn[data-fdb=rules]{justify-self:start}
+@media (max-width:640px){.fd-tabs.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));width:100%}}.fd-box>.btn[data-fdb=rules]{justify-self:start}
 .fd-via{margin:0 0 12px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.fd-via>.small{flex:1 1 220px;min-width:0}.fd-order textarea{width:100%;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;resize:vertical}.fd-order details[open]{display:grid;gap:10px}
 .fd-tools{padding:12px 14px}.fd-lg{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}.fd-dot{display:inline-block;flex:none;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px;background:var(--c,transparent);border:1px solid var(--c,var(--line2))}
 .fd .c-red,.modal .fd-dot.c-red{--c:var(--c-red)}.fd .c-orange,.modal .fd-dot.c-orange{--c:var(--c-orange)}.fd .c-yellow,.modal .fd-dot.c-yellow{--c:var(--c-yellow)}.fd .c-green,.modal .fd-dot.c-green{--c:var(--c-green)}.fd .c-blue,.modal .fd-dot.c-blue{--c:var(--c-blue)}.fd .c-purple,.modal .fd-dot.c-purple{--c:var(--c-purple)}
@@ -1484,3 +1484,21 @@ body:has(.modal-bg) #bulk-bar{display:none}
 .tl .btn-row{align-items:center;flex-wrap:wrap;margin-top:10px}.tl-ask{margin-top:12px}.tl-form{display:grid;gap:0 12px;grid-template-columns:2fr 1fr 2fr 2fr}.tl-form .btn-row{grid-column:1/-1;margin-top:0}.tl-find{display:flex;gap:8px;margin-bottom:8px}.tl-find select{width:auto;min-width:175px}
 .tl-w{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 170px;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.tl-w small{display:block;color:var(--muted)}.tl-wb{display:flex;gap:4px;justify-content:flex-end}
 @media (max-width:900px){.tl-g,.tl-form{grid-template-columns:minmax(0,1fr)}.tl .btn,.tl select{min-height:44px}.tl-bar .btn.pri{flex:1}.tl-w{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tl-wb{grid-column:1/-1;justify-content:flex-start}}
+
+/* strona nigdy nie wychodzi poza ekran: długie nazwy bez spacji się łamią, siatki nie rosną od treści */
+.view,.modal{overflow-wrap:break-word}
+.view .qo,.view .of-set,.view .pj-stages{grid-template-columns:minmax(0,1fr)}.pj-card,.pj-card>*,.qo>*,.of-set>*,.of-cards td{min-width:0}
+.qo .cpick,.qo .cpick select{max-width:100%}.pj-foot>:first-child{min-width:0}
+@media (max-width:900px){
+  .main{overflow-x:clip}.grid2,.grid3,.grid4{grid-template-columns:minmax(0,1fr)}.rt-ed .grid2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.grid2>*,.grid3>*,.grid4>*{min-width:0}
+  .hero-pick{flex-wrap:wrap}.hero-pick img{max-width:100%;height:auto;max-height:110px}
+  .of-cards tr{overflow-wrap:anywhere}.of-cards .btn,.of-cards td.r{overflow-wrap:normal}
+}
+.cpick,.cpick select,.cpick input,.row3 select{min-width:0;max-width:100%}.row3>*{min-width:0}
+@media (max-width:1100px){.row3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media (max-width:700px){
+  .row3{grid-template-columns:minmax(0,1fr)}.view .chk:not(.ktool .chk){white-space:normal}
+  .pjt-root,.pjt-row,.pjt-root>*,.pjt-row>*{min-width:0;max-width:100%}.pjt-root,.pjt-row,.pjt-t{overflow-wrap:anywhere}
+  .toolbar>.seg.wrap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.toolbar>.seg.wrap button{justify-content:flex-start;white-space:normal;text-align:left;border-bottom:1px solid var(--line2)}
+}
+.osel{grid-template-columns:minmax(0,1fr)}.osel>*{min-width:0}
