@@ -2,12 +2,15 @@
 /* E-mail do klienta z karty klienta: okno pisania, załączniki, skrzynka, historia (serwer: email.js).
    Kris (AI) może napisać treść – wysyła zawsze człowiek przyciskiem „Wyślij e-mail”. */
 const emBtnHas = (d) => !!(d.email || d.contacts?.some((x) => x.email));
-const emailBtn = (d) => (emBtnHas(d) ? `<button type="button" class="btn sm" data-email="${d.id}" title="Napisz e-mail do klienta">✉️ E-mail</button>` : '');
+const emailBtn = (d) => (emBtnHas(d) ? `<button type="button" class="btn sm" data-email="${d.id}" title="Napisz e-mail do klienta">✉️ E-mail</button><button type="button" class="btn sm" data-email="${d.id}" data-email-voice title="Powiedz w skrócie, co ma być w e-mailu – asystent go napisze">🎤 E-mail głosem</button>` : '');
 const EM = {};
 const emSize = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const EM_LANG = [['', 'Język: automatycznie'], ['pl', 'Polski'], ['en', 'Angielski'], ['de', 'Niemiecki'], ['fr', 'Francuski'], ['it', 'Włoski'], ['es', 'Hiszpański'], ['cs', 'Czeski'], ['sk', 'Słowacki'], ['nl', 'Niderlandzki'], ['sv', 'Szwedzki'], ['da', 'Duński'], ['uk', 'Ukraiński'], ['lt', 'Litewski'], ['hu', 'Węgierski'], ['ro', 'Rumuński'], ['pt', 'Portugalski'], ['no', 'Norweski'], ['fi', 'Fiński'], ['lv', 'Łotewski'], ['et', 'Estoński'], ['sl', 'Słoweński'], ['hr', 'Chorwacki'], ['sr', 'Serbski'], ['bg', 'Bułgarski'], ['el', 'Grecki'], ['tr', 'Turecki']];
 /** język podpowiadany w tłumaczu według kraju klienta */
 const EM_CTRY = { DE: 'de', AT: 'de', CH: 'de', LI: 'de', FR: 'fr', LU: 'fr', IT: 'it', ES: 'es', CZ: 'cs', SK: 'sk', NL: 'nl', BE: 'nl', SE: 'sv', DK: 'da', UA: 'uk', LT: 'lt', HU: 'hu', RO: 'ro', PT: 'pt', NO: 'no', FI: 'fi', LV: 'lv', EE: 'et', SI: 'sl', HR: 'hr', RS: 'sr', BG: 'bg', GR: 'el', TR: 'tr', GB: 'en', IE: 'en', US: 'en', CA: 'en', AU: 'en' };
+
+/** szybkie poprawki pod gotową treścią */
+const EM_TWEAK = [['short', 'Krócej', 'Skróć obecną treść mniej więcej o połowę. Zostaw wszystkie konkrety: liczby, ceny, terminy, ustalenia i prośby.'], ['formal', 'Bardziej oficjalnie', 'Zmień ton obecnej treści na bardziej oficjalny, bez zmiany sensu i bez wydłużania.'], ['warm', 'Swobodniej', 'Zmień ton obecnej treści na swobodniejszy i cieplejszy, nadal profesjonalny, bez zmiany sensu.']];
 
 /** pasek z przyciskami zawsze widoczny na dole, komunikaty tuż nad nimi */
 const emBar = (form) => { form.classList.add('em-modal'); form.querySelector('.actions').prepend(form.querySelector('[data-err]')); };
@@ -45,7 +48,7 @@ async function emBoxDialog(back) {
 }
 
 /* ---------- okno pisania ---------- */
-async function emCompose(cid) {
+async function emCompose(cid, voice) {
   const [d, kr] = await Promise.all([api(`/api/clients/${cid}/emails`), api('/api/kris/status').catch(() => null)]);
   const dr = d.draft || {}; const box = d.box || {}; const kris = !!kr?.enabled; const kn = esc(kr?.name || 'Kris');
   const st = { files: (dr.files || []).slice(), att: new Set(dr.attachments || []), off: new Set(dr.offers || []), prop: dr.prop || null, undo: null, nonce: crypto.randomUUID(), sent: false, warned: '' };
@@ -61,8 +64,9 @@ async function emCompose(cid) {
       ${d.people.length > 1 ? `<div class="em-ppl">${d.people.map((p) => `<button type="button" class="btn sm ghost" data-em-to="${esc(p.email)}" title="${esc(p.email)}">+ ${esc(p.name)}</button>`).join('')}</div>` : ''}
       <label class="field"><span>Do wiadomości (DW)</span><input type="text" name="cc" value="${esc((dr.cc || []).join(', '))}" inputmode="email" autocapitalize="off" autocomplete="off"></label>
       <label class="field"><span>Temat</span><input type="text" name="subject" maxlength="300" value="${esc(dr.subject || '')}"></label>
-      ${kris ? `<div class="em-ai dict-wrap"><label class="field"><span>${kn} napisze treść – o czym ma być e-mail?</span><textarea name="ask" rows="2" maxlength="3000" placeholder="np. zapytaj, czy próbki pudełek dotarły, i zaproponuj spotkanie w przyszłym tygodniu"></textarea></label>
-        <div class="em-aib"><button type="button" class="btn sm pri" data-em-ai="fill">Napisz w treści</button><button type="button" class="btn sm" data-em-ai="show">Pokaż propozycję</button><button type="button" class="btn sm" data-em-ai="fix">Popraw mój tekst</button>${dictateBtn()}<select name="lang" aria-label="Język e-maila">${EM_LANG.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
+      ${kris ? `<div class="em-ai"><div class="em-vs" data-em-vs><button type="button" class="btn pri" data-em-rec>🎤 Powiedz, co ma być w e-mailu</button><small class="muted">Mów w skrócie i po swojemu, po polsku. ${kn} ułoży z tego gotowy e-mail.</small></div><div class="em-vr" data-em-vr hidden></div>
+        <label class="field"><span>Albo napisz w skrócie</span><textarea name="ask" rows="2" maxlength="8000" placeholder="np. zapytaj, czy próbki pudełek dotarły, i zaproponuj spotkanie w przyszłym tygodniu"></textarea></label>
+        <div class="em-aib"><button type="button" class="btn sm" data-em-ai="fill">Napisz w treści</button><button type="button" class="btn sm" data-em-ai="show">Pokaż propozycję</button><button type="button" class="btn sm" data-em-ai="fix">Popraw mój tekst</button><select name="lang" aria-label="Język e-maila">${EM_LANG.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
         <div data-em-prop aria-live="polite"></div></div>` : ''}
       <label class="field"><span>Treść</span><textarea name="body" rows="13" maxlength="50000">${esc(dr.body || '')}</textarea></label>
       ${kris ? `<div class="em-tr"><div class="em-aib"><select name="trlang" aria-label="Język tłumaczenia"><option value="">Przetłumacz na…</option>${EM_LANG.slice(1).map(([k, t]) => `<option value="${k}" ${k === EM_CTRY[String(d.client.country).toUpperCase()] ? 'selected' : ''}>${t}</option>`).join('')}</select><button type="button" class="btn sm" data-em-tr>Przetłumacz i sprawdź</button></div><div data-em-trout aria-live="polite"></div></div>` : ''}
@@ -92,9 +96,10 @@ async function emCompose(cid) {
     const n = st.files.length + st.att.size + st.off.size; const sum = st.files.reduce((a, f) => a + f.size, 0) + d.files.filter((f) => st.att.has(f.id)).reduce((a, f) => a + f.size, 0);
     q('[data-em-sum]').textContent = n ? `${n} · ${emSize(sum)}${st.off.size ? ' + oferty' : ''} z ${box.maxMb || 20} MB` : ''; q('[data-em-sum]').classList.toggle('em-bad', sum > (box.maxMb || 20) * 1048576);
   };
-  const prop = () => { const h = q('[data-em-prop]'); if (!h) return; const p = st.prop; h.innerHTML = p ? `<div class="em-prop"><b>${esc(p.subject)}</b><div class="em-t">${esc(p.body)}</div>${p.warn ? `<p class="small em-bad">Sprawdź: ${esc(p.warn)}</p>` : ''}<div class="btn-row"><button type="button" class="btn sm pri" data-em-use>Wstaw do e-maila</button><button type="button" class="btn sm" data-em-cp>Kopiuj</button><button type="button" class="btn sm ghost" data-em-drop>Odrzuć</button></div></div>`
-    : st.undo ? `<p class="small em-done">${st.undo.warn ? `<span class="em-bad">Sprawdź: ${esc(st.undo.warn)}</span> ` : 'Treść wstawiona. Przeczytaj ją przed wysłaniem. '}<button type="button" class="lnk" data-em-undo>Cofnij</button></p>` : ''; };
-  const use = (p) => { st.undo = { subject: E.subject.value, body: E.body.value, warn: p.warn }; if (p.subject && (!E.subject.value.trim() || !E.body.value.trim())) E.subject.value = p.subject; E.body.value = p.body; st.prop = null; prop(); touch(); };
+  const pol = (p) => (p.pl ? `<details class="em-pl"><summary>Co to znaczy po polsku</summary><div class="em-t">${esc(p.pl)}</div></details>` : '');
+  const prop = () => { const h = q('[data-em-prop]'); if (!h) return; const p = st.prop; h.innerHTML = p ? `<div class="em-prop"><b>${esc(p.subject)}</b><div class="em-t">${esc(p.body)}</div>${p.warn ? `<p class="small em-bad">Sprawdź: ${esc(p.warn)}</p>` : ''}${pol(p)}<div class="btn-row"><button type="button" class="btn sm pri" data-em-use>Wstaw do e-maila</button><button type="button" class="btn sm" data-em-cp>Kopiuj</button><button type="button" class="btn sm ghost" data-em-drop>Odrzuć</button></div></div>`
+    : st.undo ? `<div class="em-done small"><p>${st.undo.warn ? `<span class="em-bad">Sprawdź: ${esc(st.undo.warn)}</span> ` : 'Treść wstawiona. Przeczytaj ją przed wysłaniem. '}<button type="button" class="lnk" data-em-undo>Cofnij</button></p>${pol(st.undo)}${st.undo.ai ? `<div class="em-aib">${EM_TWEAK.map(([k, t]) => `<button type="button" class="btn sm" data-em-tw="${k}">${t}</button>`).join('')}<button type="button" class="btn sm" data-em-rec="fix">🎤 Powiedz, co zmienić</button><button type="button" class="btn sm" data-em-cpb>Kopiuj</button></div>` : ''}</div>` : ''; };
+  const use = (p) => { st.undo = { subject: E.subject.value, body: E.body.value, warn: p.warn, pl: p.pl, ai: true }; if (p.subject && (!E.subject.value.trim() || !E.body.value.trim())) E.subject.value = p.subject; E.body.value = p.body; st.prop = null; prop(); touch(); };
   /* tłumacz: AI tłumaczy, a potem osobno porównuje tłumaczenie z oryginałem; do e-maila trafia dopiero po „Wstaw” */
   const T = { p: null, src: null, put: null, lang: '', busy: '' }; const lname = (k) => (EM_LANG.find((x) => x[0] === k)?.[1] || '').toLowerCase();
   const trShow = () => {
@@ -117,18 +122,31 @@ async function emCompose(cid) {
     err(''); T.lang = lang; T.p = null; T.busy = 'Tłumaczę…'; trShow();
     try { T.p = await trCall('translate'); } catch (x) { err(x.message); } T.busy = ''; if (T.p) await trCheck(); else trShow();
   }
-  async function ai(kind, b) {
-    const ask = E.ask.value.trim(); if (kind === 'fix' && !E.body.value.trim()) return err('Najpierw wpisz treść, którą mam poprawić'); if (kind !== 'fix' && !ask) { err('Napisz krótko, o czym ma być e-mail'); return E.ask.focus(); }
-    err(''); const all = form.querySelectorAll('[data-em-ai]'); const t = b.textContent; all.forEach((x) => { x.disabled = true; }); b.textContent = 'Piszę…';
+  /** o = { ask, voice }: polecenie spoza pola (nagranie, przycisk pod treścią); voice = mowa, nie tekst pisany */
+  async function ai(kind, b, o = {}) {
+    const ask = o.ask ?? E.ask.value.trim(); if (kind === 'fix' && !E.body.value.trim()) return err('Najpierw wpisz treść, którą mam poprawić'); if (kind !== 'fix' && !ask) { err('Napisz krótko, o czym ma być e-mail'); return E.ask.focus(); }
+    err(''); const all = form.querySelectorAll('[data-em-ai],[data-em-rec],[data-em-tw]'); const t = b.innerHTML; all.forEach((x) => { x.disabled = true; }); b.textContent = 'Piszę…';
     const was = E.body.value;
     try {
-      const x = data(); const r = await api('/api/kris/mail-draft', { method: 'POST', keepalive: false, body: { client_id: cid, ask, subject: x.subject, body: x.body, to: x.to.map((m) => { const p = d.people.find((y) => y.email.toLowerCase() === m.toLowerCase()); return p ? `${p.name} <${m}>` : m; }).join(', '), lang: E.lang.value, files: [...st.files.map((f) => f.name), ...d.files.filter((f) => st.att.has(f.id)).map((f) => f.name), ...d.offers.filter((o) => st.off.has(o.id)).map((o) => `oferta ${o.number} (PDF)`)] } });
+      const x = data(); const r = await api('/api/kris/mail-draft', { method: 'POST', keepalive: false, body: { client_id: cid, ask, voice: !!(o.voice ?? (st.said && ask === st.said)), subject: x.subject, body: x.body, to: x.to.map((m) => { const p = d.people.find((y) => y.email.toLowerCase() === m.toLowerCase()); return p ? `${p.name} <${m}>` : m; }).join(', '), lang: E.lang.value, files: [...st.files.map((f) => f.name), ...d.files.filter((f) => st.att.has(f.id)).map((f) => f.name), ...d.offers.filter((o2) => st.off.has(o2.id)).map((o2) => `oferta ${o2.number} (PDF)`)] } });
       // jeśli ktoś w międzyczasie pisał, nic nie nadpisujemy – pokazujemy propozycję obok
       if (kind === 'show' || E.body.value !== was) { st.prop = r; st.undo = null; prop(); } else use(r);
-    } catch (x) { err(x.message); } finally { all.forEach((y) => { y.disabled = false; }); b.textContent = t; }
+      return true;
+    } catch (x) { err(x.message); } finally { all.forEach((y) => { y.disabled = false; }); b.innerHTML = t; }
+  }
+  /* nagranie: tekst mowy trafia do pola polecenia (można poprawić i napisać od nowa), a z niego powstaje e-mail */
+  const vr = q('[data-em-vr]'); const vs = q('[data-em-vs]');
+  const vrShow = (on) => { if (!vr) return; vr.hidden = !on; vs.hidden = !!on; if (on) vr.innerHTML = `<div class="em-vt"><i class="rec-dot"></i><b data-t>Łączę…</b><span class="muted small" data-c>0:00</span></div><p class="em-vx" data-x aria-live="off"></p><p class="small muted" data-n></p><div class="btn-row"><button type="button" class="btn pri" data-em-vok>Gotowe, napisz e-mail</button><button type="button" class="btn" data-em-vno>Anuluj</button></div>`; };
+  function rec(fix) {
+    if (MV.cur || !vr) return; err(''); const edit = fix && !!E.body.value.trim(); vrShow(true); const V = (k) => vr.querySelector(`[data-${k}]`); if (edit) vr.querySelector('[data-em-vok]').textContent = 'Gotowe, popraw e-mail';
+    vr.scrollIntoView({ block: 'nearest' });
+    const v0 = Date.now(); const v = mvStart({ stt: kr?.stt,
+      show: (t, state, note) => { if (!form.isConnected) return mvStop(false); const s = Math.floor((Date.now() - v0) / 1000); V('t').textContent = state === 'wait' ? 'Łączę…' : state === 'end' ? 'Kończę…' : 'Słucham, mów'; V('c').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} z 5:00`; const x = V('x'); if (x.textContent !== t) { x.textContent = t; x.scrollTop = x.scrollHeight; } V('n').textContent = note || (state === 'on' && !t ? 'Możesz robić przerwy. Nagranie kończysz przyciskiem albo klawiszem Enter.' : ''); if (state === 'end') vr.querySelectorAll('button').forEach((y) => { y.disabled = true; }); },
+      done: (t) => { if (!form.isConnected) return; vrShow(false); if (!t) return err('Nic nie usłyszałem. Nagraj jeszcze raz albo napisz w polu.'); if (!edit) { E.ask.value = t; st.said = t; } if (v.hidden) { if (edit) { E.ask.value = t; st.said = t; } return; } ai('fill', vs.querySelector('[data-em-rec]'), { ask: t, voice: true }).then((ok) => { if (!ok) { E.ask.value = t; st.said = t; } else q('[name=body]').scrollIntoView({ block: 'nearest' }); }); },
+      fail: (m, t) => { if (!form.isConnected) return; vrShow(false); if (t) { E.ask.value = t; st.said = t; } err(m); } });
   }
   async function send() {
-    dictStop(); const x = data(); if (!x.to.length) throw new Error('Podaj adres odbiorcy'); if (!x.subject.trim()) throw new Error('Wpisz temat'); if (!x.body.trim()) throw new Error('Wpisz treść e-maila');
+    if (MV.cur) throw new Error('Najpierw zakończ nagrywanie'); dictStop(); const x = data(); if (!x.to.length) throw new Error('Podaj adres odbiorcy'); if (!x.subject.trim()) throw new Error('Wpisz temat'); if (!x.body.trim()) throw new Error('Wpisz treść e-maila');
     if (/\[uzupełnij/i.test(`${x.subject} ${x.body}`)) throw new Error('W treści został znacznik [uzupełnij: …]. Wpisz brakującą informację albo go usuń.');
     const n = x.files.length + x.attachments.length + x.offers.length;
     if (!n && st.warned !== 'att' && /załącz|w załącz|attach|anbei|im anhang|ci-joint|en pièce|allegat|adjunt/i.test(x.body)) { st.warned = 'att'; throw new Error('Treść wspomina o załączniku, a nic nie jest załączone. Dodaj plik albo kliknij „Wyślij e-mail” jeszcze raz.'); }
@@ -139,7 +157,7 @@ async function emCompose(cid) {
       st.sent = true; toast(r.rejected?.length ? `Wysłano, ale serwer nie przyjął: ${r.rejected.join(', ')}` : 'E-mail wysłany ✓', !!r.rejected?.length); if (S.detail?.has(cid)) refreshClient(cid);
     } catch (e) { b.textContent = 'Wyślij e-mail'; last = ''; persist(); throw e; }
   }
-  form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') e.preventDefault(); });
+  form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && MV.cur && !e.target.matches('[data-em-vno]')) { e.preventDefault(); return mvStop(true); } if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') e.preventDefault(); });
   form.addEventListener('input', (e) => { if (e.target.matches('[name=to],[name=cc],[name=subject],[name=body],[name=from]')) touch(); });
   form.addEventListener('change', async (e) => {
     const p = e.target.closest('[data-em-pick]'); if (p) { const s = p.dataset.emPick === 'off' ? st.off : st.att; if (p.checked) s.add(Number(p.value)); else s.delete(Number(p.value)); files(); return touch(); }
@@ -150,7 +168,8 @@ async function emCompose(cid) {
   form.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
     if (D.emTo) { const l = list(E.to.value); if (!l.some((x) => x.toLowerCase() === D.emTo.toLowerCase())) { l.push(D.emTo); E.to.value = l.join(', '); touch(); } return; }
-    if (D.emAi) return ai(D.emAi, b);
+    if (D.emAi) return ai(D.emAi, b); if ('emRec' in D) { mvUnlock(); return rec(D.emRec === 'fix'); } if ('emVok' in D) return mvStop(true); if ('emVno' in D) { mvStop(false); return vrShow(false); }
+    if (D.emTw) return ai('fill', b, { ask: EM_TWEAK.find((x) => x[0] === D.emTw)[2], voice: false }); if ('emCpb' in D) return navigator.clipboard.writeText(E.body.value).then(() => toast('Skopiowano ✓'), () => toast('Nie udało się skopiować', true));
     if (D.emRm) { const id = Number(D.emRm); st.files = st.files.filter((f) => f.id !== id); files(); touch(); api(`/api/email/files/${id}`, { method: 'DELETE' }).catch(() => {}); return; }
     if ('emTr' in D) return trRun(); if ('emChk' in D) return trCheck(); if ('emTdrop' in D) { T.p = null; return trShow(); }
     if ('emTcp' in D) return navigator.clipboard.writeText(T.p.body).then(() => toast('Skopiowano ✓'), () => toast('Nie udało się skopiować', true));
@@ -162,10 +181,11 @@ async function emCompose(cid) {
     if (D.emAgain) { const m = d.messages.find((x) => x.id === Number(D.emAgain)); st.undo = { subject: E.subject.value, body: E.body.value }; E.subject.value = m.subject; E.body.value = box.signature && m.body.endsWith(box.signature) ? m.body.slice(0, -box.signature.length).trim() : m.body; prop(); E.body.focus(); return touch(); }
     if ('emBoxOpen' in D) { flush(); return emBoxDialog(cid).catch((x) => toast(x.message, true)); }
   });
-  const flush = () => { clearTimeout(debouncers.get(key)); debouncers.delete(key); pendingSaves.delete(key); persist(); };
+  const flush = () => { if (MV.cur) mvStop(false); clearTimeout(debouncers.get(key)); debouncers.delete(key); pendingSaves.delete(key); persist(); };
   form.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', flush, true));
   $modal.querySelector('.modal-bg').addEventListener('mousedown', (e) => { if (e.target.classList.contains('modal-bg')) flush(); }, true);
   EM.open = { cid, name: d.client.name, form, offer: (p) => { last = ''; if (E.body.value.trim()) { st.prop = p; st.undo = null; prop(); q('[data-em-prop]')?.scrollIntoView({ block: 'nearest' }); } else use(p); } };
   files(); if (st.prop) prop(); if (dr.body && E.body) E.body.scrollTop = 0;
+  if (voice) { if (kris) rec(false); else err('Asystent nie jest włączony na Twoim koncie. Napisz e-mail ręcznie.'); }
 }
-document.addEventListener('click', (e) => { const b = e.target.closest('[data-email]'); if (!b) return; e.preventDefault(); emCompose(Number(b.dataset.email)).catch((x) => toast(x.message, true)); });
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-email]'); if (!b) return; e.preventDefault(); const voice = 'emailVoice' in b.dataset; if (voice) mvUnlock(); emCompose(Number(b.dataset.email), voice).catch((x) => toast(x.message, true)); });

@@ -175,3 +175,8 @@ Dotyczy to też Krisa i konektora Claude połączonego z kontem RTM. Blokadę tr
 Mapa: kliknij miasto, żeby je dodać. Kliknij województwo, żeby je powiększyć i zobaczyć mniejsze miasta. „Całe województwo” dodaje wszystkie.
 Mniejszą miejscowość wpisz w polu pod mapą. Najwyżej 10 miejsc naraz; bez wyboru szukamy w całej Polsce.
 Zapisane wcześniej kontakty z zagranicy zostają w zakładce „Kontakty”.
+
+E-MAIL Z GŁOSU (od v1.71): karta klienta → „E-mail głosem” (albo okno e-maila → „Powiedz, co ma być w e-mailu”).
+Mów w skrócie, po polsku. Pauzy nie kończą nagrania: kończy je „Gotowe, napisz e-mail” albo klawisz Enter. Najwyżej 5 minut.
+Asystent układa e-mail w języku klienta (można wybrać inny). Pod treścią: Krócej, Bardziej oficjalnie, Swobodniej, Powiedz, co zmienić, Cofnij, Kopiuj.
+Przeczytaj treść przed wysłaniem. E-mail wysyła zawsze człowiek.

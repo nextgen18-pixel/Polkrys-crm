@@ -1470,3 +1470,9 @@ body:has(.modal-bg) #bulk-bar{display:none}
 /* pasek przycisków okna e-maila */
 .modal.em-modal{padding-bottom:0}.modal.em-modal.em-boxm{max-width:680px}.modal.em-modal .actions{bottom:0;flex-wrap:wrap;margin:12px -20px 0;padding:12px 20px calc(12px + env(safe-area-inset-bottom));background:var(--surface,#fff);border-top:1px solid var(--line);z-index:3}.em-modal .actions .error{flex:1 0 100%;margin:0}.em-modal .actions .error:empty{display:none}.em-aib select{padding:5px 8px;font-size:13px}
 .em-tr{margin:-2px 0 14px}.em-fix{margin:4px 0 8px;padding-left:18px;font-size:13px}.em-fix li{margin:3px 0;overflow-wrap:anywhere}.em-fix del{color:var(--muted)}.em-fix ins{text-decoration:none;font-weight:600}.em-fix small{color:var(--muted);display:block}.em-tr .em-prop{background:var(--soft2)}.em-tr details{margin-top:6px}.em-tr summary{cursor:pointer;font-size:13px}
+
+/* e-mail z głosu */
+.em-vs{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-bottom:12px}.em-vs[hidden],.em-vr[hidden]{display:none}.em-vs small{flex:1 1 220px}
+.em-vr{background:var(--surface,#fff);border-radius:8px;padding:12px;margin-bottom:12px}.em-vt{display:flex;gap:10px;align-items:center}.em-vt .rec-dot{width:12px;height:12px;border-radius:50%;background:#E5484D;animation:recp 1s infinite;flex:none}.em-vt [data-c]{margin-left:auto}
+.em-vx{margin:8px 0;min-height:44px;max-height:160px;overflow:auto;line-height:1.5;overflow-wrap:anywhere}.em-vr [data-n]:empty{display:none}.em-done p{margin:0 0 8px}.em-pl{margin:0 0 8px}.em-pl summary{cursor:pointer}
+@media (max-width:820px){.em-vs .btn,.em-vr .btn{min-height:46px;flex:1 1 auto}}

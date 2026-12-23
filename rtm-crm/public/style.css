@@ -1478,3 +1478,9 @@ body:has(.modal-bg) #bulk-bar{display:none}
 .fd-sel [data-plz]{max-width:240px}
 .pl-add{display:flex;gap:8px}.pl-add input{flex:1;min-width:0}
 .fd-g>.fd-box:only-child{grid-column:1/-1}
+
+/* e-mail z głosu */
+.em-vs{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-bottom:12px}.em-vs[hidden],.em-vr[hidden]{display:none}.em-vs small{flex:1 1 220px}
+.em-vr{background:var(--surface,#fff);border-radius:8px;padding:12px;margin-bottom:12px}.em-vt{display:flex;gap:10px;align-items:center}.em-vt .rec-dot{width:12px;height:12px;border-radius:50%;background:#E5484D;animation:recp 1s infinite;flex:none}.em-vt [data-c]{margin-left:auto}
+.em-vx{margin:8px 0;min-height:44px;max-height:160px;overflow:auto;line-height:1.5;overflow-wrap:anywhere}.em-vr [data-n]:empty{display:none}.em-done p{margin:0 0 8px}.em-pl{margin:0 0 8px}.em-pl summary{cursor:pointer}
+@media (max-width:820px){.em-vs .btn,.em-vr .btn{min-height:46px;flex:1 1 auto}}

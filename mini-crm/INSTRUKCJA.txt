@@ -149,3 +149,8 @@ Treść może napisać asystent (przyciski „Napisz w treści”, „Pokaż pro
 Asystent wie, którego klienta masz otwartego: „napisz mi maila do tego klienta” → „Otwórz e-mail” albo „Kopiuj” (sama treść, do Outlooka lub Gmaila). Podgląd ekranu wyłączysz nad polem pisania.
 Tłumacz pod treścią: wybierz język → „Przetłumacz i sprawdź”. AI tłumaczy, potem porównuje z oryginałem i pokazuje poprawki.
 Odpowiedzi klientów przychodzą do zwykłej skrzynki, nie do CRM-u. Po odtworzeniu CRM-u z kopii hasła do skrzynek trzeba wpisać od nowa.
+
+E-MAIL Z GŁOSU (od v7.59): karta klienta → „E-mail głosem” (albo okno e-maila → „Powiedz, co ma być w e-mailu”).
+Mów w skrócie, po polsku. Pauzy nie kończą nagrania: kończy je „Gotowe, napisz e-mail” albo klawisz Enter. Najwyżej 5 minut.
+Asystent układa e-mail w języku klienta (można wybrać inny). Pod treścią: Krócej, Bardziej oficjalnie, Swobodniej, Powiedz, co zmienić, Cofnij, Kopiuj.
+Przeczytaj treść przed wysłaniem. E-mail wysyła zawsze człowiek.
