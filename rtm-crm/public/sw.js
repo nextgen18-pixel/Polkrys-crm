@@ -1,5 +1,5 @@
 /* RTM CRM – service worker: działanie jako aplikacja, powiadomienia push */
-const CACHE = 'rtm-crm-v77';
+const CACHE = 'rtm-crm-v78';
 const SHELL = ['/', '/style.css', '/intro.css', '/themes.css', '/js/theme.js', '/js/intro.js', '/js/base.js', '/js/clients.js', '/js/work.js', '/js/boards.js', '/js/projects.js', '/js/team.js', '/js/areas.js', '/js/routes.js', '/js/integr.js', '/js/mail-voice.js', '/js/email.js', '/js/translator.js', '/js/smart-mail.js', '/js/kris-view.js', '/js/apollo.js', '/js/plpick.js', '/js/finder.js', '/js/emoji.js', '/js/more.js', '/js/hub.js', '/js/mail.js', '/agent.js', '/agent.css', '/vendor/leaflet/leaflet.js', '/vendor/leaflet/leaflet.css', '/manifest.webmanifest', '/icons/icon-192.png', '/brand/logo.svg', '/brand/znak.svg', '/brand/romby-1.svg', '/brand/romby-2.svg'];
 
 self.addEventListener('install', (e) => {

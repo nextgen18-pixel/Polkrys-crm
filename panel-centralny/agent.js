@@ -1541,6 +1541,7 @@ Zmiany:
       const k = t.toLowerCase(); if (seen.has(k) || out.length >= 100 || len + t.length > 1000) return;
       seen.add(k); out.push(t); len += t.length;
     };
+    MAILDRAFT.words.live().forEach(add); // słownik branżowy z CRM-u (Pisanie e-maili → Słownik)
     String(C.stt_terms || '').split(/[,;\n]+/).forEach(add);
     STT_BASE_TERMS.forEach(add);
     try { db.prepare('SELECT code FROM product_dict ORDER BY rowid DESC LIMIT 40').all().forEach((r) => add(r.code)); } catch { /* brak słownika produktów */ }
@@ -1681,7 +1682,7 @@ Zmiany:
     /** głosy ElevenLabs: lista z konta ElevenLabs + głos firmy + głosy do wyboru (administrator panelu albo Polkrys CRM) */
     APOLLO.mount(app, base, guard, wrap, W);
     FINDER.mount(app, base, guard, wrap, W);
-    MAILDRAFT.mount(app, base, guard, wrap, W);
+    MAILDRAFT.mount(app, base, guard, wrap, W, STT_BASE_TERMS);
     /** administrator: ile kredytów zostało w Apollo i ElevenLabs (stan prosto z ich kont, sprawdzenie nic nie kosztuje) */
     app.get(`${base}/credits`, guard, wrap(async (req, res) => {
       const w = W(req); if (!APOLLO.isAdmin(w)) throw new HttpError(403, 'Tylko administrator');
@@ -1905,7 +1906,7 @@ Zmiany:
     const text = str(req.body?.text, 20000).trim() || (att.length ? 'Przeczytaj załączony plik i powiedz krótko, co w nim jest.' : '');
     if (!text) throw new HttpError(400, 'Napisz pytanie');
     const alts = (Array.isArray(req.body?.voice?.alts) ? req.body.voice.alts : []).map((x) => str(x, 500).trim()).filter((x) => x && x !== text).slice(0, 5);
-    const extra = req.body?.voice ? [`[Kontekst systemowy] Ta wiadomość została PODYKTOWANA GŁOSEM (rozpoznawanie mowy w telefonie/przeglądarce) – nazwy własne (klienci, firmy, nazwiska, miejscowości) mogą być źle rozpoznane. Jeśli klienta o takiej nazwie nie ma, użyj find_client i zapytaj, czy chodzi o najbardziej podobnego. Słowa z kalkulatora też bywają przekręcone: BOBST (bob, bost, bopst, popst, „oby” przed kwotą), kody kartonów (EBSK słyszane jako ESSK, „e be es ka”), „lita/lity” = tektura lita (tacki), „falista” = tektura falista. Do carton_price przekaż oryginalne słowa i w odpowiedzi powiedz, który kod policzyłeś.${alts.length ? ` Inne warianty rozpoznania tej wypowiedzi: ${alts.map((x) => `„${x}”`).join('; ')}.` : ''} Odpowiadaj tak, żeby dobrze brzmiało czytane na głos: krótko, bez długich tabel, chyba że użytkownik o nie prosi.`] : [];
+    const extra = req.body?.voice ? [`[Kontekst systemowy] Ta wiadomość została PODYKTOWANA GŁOSEM (rozpoznawanie mowy w telefonie/przeglądarce) – nazwy własne (klienci, firmy, nazwiska, miejscowości) mogą być źle rozpoznane. Jeśli klienta o takiej nazwie nie ma, użyj find_client i zapytaj, czy chodzi o najbardziej podobnego. Słowa z kalkulatora też bywają przekręcone: BOBST (bob, bost, bopst, popst, „oby” przed kwotą), kody kartonów (EBSK słyszane jako ESSK, „e be es ka”), „lita/lity” = tektura lita (tacki), „falista” = tektura falista. Do carton_price przekaż oryginalne słowa i w odpowiedzi powiedz, który kod policzyłeś. ${MAILDRAFT.words.block()}${alts.length ? ` Inne warianty rozpoznania tej wypowiedzi: ${alts.map((x) => `„${x}”`).join('; ')}.` : ''} Odpowiadaj tak, żeby dobrze brzmiało czytane na głos: krótko, bez długich tabel, chyba że użytkownik o nie prosi.`] : [];
     if (who.kind === 'crm') { const sl = screenLine(req.body?.screen); if (sl) extra.push(sl); }
     let c = req.body?.conv ? convOr404(req.body.conv, who) : null;
     if (c && c.bytes > MAX_CONV_BYTES) throw new HttpError(400, 'Ta rozmowa jest już bardzo długa – zacznij nową (przycisk „＋ Nowa”).');

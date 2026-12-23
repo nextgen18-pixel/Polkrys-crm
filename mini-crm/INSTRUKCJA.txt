@@ -172,3 +172,7 @@ ODPOWIEDŹ NA E-MAIL KLIENTA (od v7.64): „Pisanie e-maili” → „Odpowiedź
 Czego asystent nie wie (cena, termin, zgoda na rabat), to oznacza jako [uzupełnij: …]. Sam niczego nie obiecuje ani nie ustala.
 MÓJ STYL (od v7.64): „Pisanie e-maili” → „Mój styl”. Wklej 3 swoje wcześniejsze e-maile albo pisz i poprawiaj: co 3 nowe wzory asystent opisuje Twój styl na nowo.
 Każdy ma swój styl, osobny w Polkrys i w RTM, i widzi tylko swój. „Moje zasady” wpisujesz sam. Naukę można wyłączyć, a styl usunąć („Zapomnij mój styl”).
+
+SŁOWNIK BRANŻOWY (od v7.65): „Pisanie e-maili” → „Słownik”. Dodaj słowo, które asystent źle rozumie (np. BOBST), i jak je słyszy (np. bob, bost, popst).
+Od następnego nagrania korzystają z niego Scribe, Kris i e-maile z głosu. Słownik jest wspólny dla Polkrys i RTM. Słowo zmienia i usuwa jego autor albo administrator.
+Podczas nagrywania widać, co słucha: Scribe czy przeglądarka. Gdy Scribe jest u Ciebie wyłączony, włączysz go przyciskiem „Włącz Scribe” obok mikrofonu.

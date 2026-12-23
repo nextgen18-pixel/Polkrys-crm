@@ -1350,7 +1350,10 @@ html body[data-view]:not([data-view="dashboard"])::after { display: none; }
   .plus-open .plus-scrim { display: block; position: fixed; inset: 0; z-index: 23; background: rgba(10, 15, 35, .35); }
   .plus-open .plus-menu { display: grid; position: fixed; left: 12px; right: 12px; bottom: calc(var(--bb) + 12px + env(safe-area-inset-bottom)); z-index: 24; max-width: 420px; margin: 0 auto; padding: 6px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 16px 40px rgba(10, 20, 50, .3); }
   .plus-menu button { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font-size: 15px; font-weight: 500; text-align: left; cursor: pointer; } .plus-menu button:active { background: var(--soft2); } .plus-menu .ics { color: var(--blue2); }
-  .shell.side-open .bbar, body:has(.modal) .bbar, body:has(.chat.has-conv) .bbar, body:has(#view textarea:focus) .bbar, body:has(#view input:not([type=checkbox]):not([type=radio]):not([type=file]):focus) .bbar { display: none; }
+  .shell.side-open .bbar, body:has(.modal) .bbar, body:has(.chat.has-conv) .bbar { display: none; }
+  /* podczas pisania pasek znika od razu, a wraca z opóźnieniem: inaczej wskakiwał pod palec i zabierał dotknięcie przycisku u dołu ekranu */
+  .bbar { transition: visibility 0s .6s !important; }
+  body:has(#view textarea:focus) .bbar, body:has(#view input:not([type=checkbox]):not([type=radio]):not([type=file]):focus) .bbar { visibility: hidden; transition: none !important; }
   .view, body[data-view="files"] .view { padding-bottom: calc(var(--bb) + 90px + env(safe-area-inset-bottom)); }
   .chat:not(.has-conv) { height: calc(100dvh - 84px - var(--bb) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
   body[data-view="chat"] .view { padding-bottom: 10px; }
@@ -1506,3 +1509,6 @@ body:has(.modal-bg) #bulk-bar{display:none}
 .ml-cl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}.ml-cl b{overflow-wrap:anywhere;min-width:0}.ml-rec{width:100%;min-height:44px}#ml .btn-row{gap:8px}
 #ml .em-bad:empty{display:none}.ml-go{margin-top:14px}#ml .em-t{overflow-wrap:anywhere}
 #ml .chk{white-space:normal;align-items:flex-start;margin:14px 0 4px;line-height:1.4}
+.ml-ear{margin:8px 0 0}.ml-ear .lnk{padding:0;font-size:inherit;text-align:left;min-height:0}.ml-wf{grid-template-columns:repeat(4,minmax(0,1fr))}#ml details{margin-top:10px}
+@media (max-width:900px){.ml-wf{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){#ml .fd-tabs.seg{grid-template-columns:repeat(2,minmax(0,1fr))}}

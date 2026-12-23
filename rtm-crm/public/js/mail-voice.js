@@ -21,7 +21,7 @@ function mvStart({ stt, show, done, fail }) {
   mvStop(false); if (typeof dictStop === 'function') dictStop();
   const v = { acc: '', cur: '', t0: Date.now(), state: 'wait', note: '', sc: null, rec: null, ended: false, starts: 0 }; MV.cur = v;
   const text = () => `${v.acc} ${v.cur}`.replace(/\s+/g, ' ').trim();
-  const tell = () => { if (!v.ended) show(text(), v.state, v.note); };
+  const tell = () => { if (!v.ended) show(text(), v.state, v.note, v.state === 'wait' ? '' : v.sc ? 'Słucha Scribe, ten sam co u Krisa.' : 'Słucha przeglądarka, nie Scribe.'); };
   const drop = () => { const c = v.sc; v.sc = null; if (c) { try { c.proc.onaudioprocess = null; c.proc.disconnect(); c.src.disconnect(); } catch { /* już odłączone */ } c.stream.getTracks().forEach((t) => t.stop()); try { c.ws.onclose = null; c.ws.close(); } catch { /* już zamknięte */ } } const r = v.rec; v.rec = null; try { r?.abort(); } catch { /* już zakończone */ } };
   const close = (msg) => { if (v.ended) return; v.ended = true; clearInterval(v.iv); const t = text(); drop(); if (MV.cur === v) MV.cur = null; if (msg) fail(msg, t); else done(t); };
   const browser = (note) => {
@@ -90,11 +90,11 @@ function mvPanel(host, { stt, okText, toggle, done, fail }) {
   host.hidden = false; toggle?.(true); host.scrollIntoView({ block: 'nearest' }); const V = (k) => host.querySelector(`[data-${k}]`);
   host.onclick = (e) => { if (e.target.closest('[data-mv-ok]')) v?.finish(); else if (e.target.closest('[data-mv-no]')) { v?.cancel(); hide(); } };
   v = mvStart({ stt,
-    show: (t, state, note) => {
+    show: (t, state, note, who) => {
       if (!host.isConnected) return mvStop(false); if (!V('t')) return; const s = Math.floor((Date.now() - t0) / 1000);
       V('t').textContent = state === 'wait' ? 'Łączę…' : state === 'end' ? 'Kończę…' : 'Słucham, mów'; V('c').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} z 5:00`;
       const x = V('x'); if (x.textContent !== t) { x.textContent = t; x.scrollTop = x.scrollHeight; }
-      V('n').textContent = note || (state === 'on' && !t ? 'Możesz robić przerwy. Nagranie kończysz przyciskiem albo klawiszem Enter.' : ''); if (state === 'end') host.querySelectorAll('button').forEach((y) => { y.disabled = true; });
+      V('n').textContent = [note || who, state === 'on' && !t ? 'Możesz robić przerwy. Nagranie kończysz przyciskiem albo klawiszem Enter.' : ''].filter(Boolean).join(' '); if (state === 'end') host.querySelectorAll('button').forEach((y) => { y.disabled = true; });
     },
     done: (t) => { if (!host.isConnected) return; hide(); done(t, !!v?.hidden); },
     fail: (m, t) => { if (!host.isConnected) return; hide(); fail(m, t); } });
