@@ -82,3 +82,20 @@ function mvStart({ stt, show, done, fail }) {
 /** kończy bieżące nagranie: true = z wynikiem, false = bez */
 function mvStop(ok) { const v = MV.cur; if (!v) return; if (ok) v.finish(); else v.cancel(); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && MV.cur) { MV.cur.hidden = true; mvStop(true); } });
+
+/** okienko nagrywania w elemencie host: licznik, tekst na żywo, „Gotowe” i „Anuluj”. done(tekst, czyPrzerwanePrzezUkrycieStrony), fail(komunikat, tekst), toggle(widoczne) */
+function mvPanel(host, { stt, okText, toggle, done, fail }) {
+  const hide = () => { host.hidden = true; host.innerHTML = ''; toggle?.(false); }; const t0 = Date.now(); let v = null;
+  host.innerHTML = `<div class="em-vt"><i class="rec-dot"></i><b data-t>Łączę…</b><span class="muted small" data-c>0:00</span></div><p class="em-vx" data-x></p><p class="small muted" data-n></p><div class="btn-row"><button type="button" class="btn pri" data-mv-ok>${esc(okText)}</button><button type="button" class="btn" data-mv-no>Anuluj</button></div>`;
+  host.hidden = false; toggle?.(true); host.scrollIntoView({ block: 'nearest' }); const V = (k) => host.querySelector(`[data-${k}]`);
+  host.onclick = (e) => { if (e.target.closest('[data-mv-ok]')) v?.finish(); else if (e.target.closest('[data-mv-no]')) { v?.cancel(); hide(); } };
+  v = mvStart({ stt,
+    show: (t, state, note) => {
+      if (!host.isConnected) return mvStop(false); if (!V('t')) return; const s = Math.floor((Date.now() - t0) / 1000);
+      V('t').textContent = state === 'wait' ? 'Łączę…' : state === 'end' ? 'Kończę…' : 'Słucham, mów'; V('c').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} z 5:00`;
+      const x = V('x'); if (x.textContent !== t) { x.textContent = t; x.scrollTop = x.scrollHeight; }
+      V('n').textContent = note || (state === 'on' && !t ? 'Możesz robić przerwy. Nagranie kończysz przyciskiem albo klawiszem Enter.' : ''); if (state === 'end') host.querySelectorAll('button').forEach((y) => { y.disabled = true; });
+    },
+    done: (t) => { if (!host.isConnected) return; hide(); done(t, !!v?.hidden); },
+    fail: (m, t) => { if (!host.isConnected) return; hide(); fail(m, t); } });
+}

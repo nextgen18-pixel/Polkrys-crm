@@ -602,7 +602,7 @@ Zasady:
     notify: (w, title, body) => (w.kind === 'crm' ? crm(w.co, 'POST', 'hub/kris-notify', { userId: w.uid, title, body }) : null),
     S: (props, req = []) => ({ type: 'object', properties: props, required: req, additionalProperties: false }) });
   Object.assign(READ, FINDER.READ);
-  const MAILDRAFT = require('./mail-draft')({ api: () => api(), MODEL_FAST, crm, asUser: (w) => asUser(w), KRIS, HttpError, str, recordUsage: (...a) => recordUsage(...a), checkLimit: (...a) => checkLimit(...a), coName });
+  const MAILDRAFT = require('./mail-draft')({ api: () => api(), MODEL_FAST, crm, asUser: (w) => asUser(w), KRIS, HttpError, str, recordUsage: (...a) => recordUsage(...a), checkLimit: (...a) => checkLimit(...a), coName, db, now });
 
   /* ---------- poziom podstawowy (okno Krisa w CRM): tylko to, co dana osoba widzi w swoim CRM-ie ---------- */
   /** Kontrola oferty przed zatwierdzeniem: te same zasady co przy pobieraniu PDF (mini-crm/offer-check.js) + to, o co prosiła osoba w rozmowie.

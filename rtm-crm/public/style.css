@@ -1484,3 +1484,11 @@ body:has(.modal-bg) #bulk-bar{display:none}
 .em-vr{background:var(--surface,#fff);border-radius:8px;padding:12px;margin-bottom:12px}.em-vt{display:flex;gap:10px;align-items:center}.em-vt .rec-dot{width:12px;height:12px;border-radius:50%;background:#E5484D;animation:recp 1s infinite;flex:none}.em-vt [data-c]{margin-left:auto}
 .em-vx{margin:8px 0;min-height:44px;max-height:160px;overflow:auto;line-height:1.5;overflow-wrap:anywhere}.em-vr [data-n]:empty{display:none}.em-done p{margin:0 0 8px}.em-pl{margin:0 0 8px}.em-pl summary{cursor:pointer}
 @media (max-width:820px){.em-vs .btn,.em-vr .btn{min-height:46px;flex:1 1 auto}}
+
+/* tłumacz */
+.tl{display:grid;gap:14px;max-width:1200px;grid-template-columns:minmax(0,1fr)}.tl-g{display:grid;gap:14px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.tl textarea{width:100%;resize:vertical;line-height:1.5}
+.tl-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.tl-bar select{width:auto;min-width:150px}.tl .error:empty{display:none}.tl .error{margin:8px 0 0}.tl [data-tl-vs][hidden]{display:none}.tl .em-vr{background:var(--soft2)}
+.tl .lnk{border:0;background:none;padding:0 4px;color:var(--accent,var(--navy));text-decoration:underline;cursor:pointer;font:inherit}.tl-h{margin:0 0 8px;font-weight:600}.tl-res{font-size:14.5px;margin-bottom:10px}.tl-gist{background:var(--soft2);border-radius:8px;padding:10px 12px;margin:0 0 10px}
+.tl .btn-row{align-items:center;flex-wrap:wrap;margin-top:10px}.tl-ask{margin-top:12px}.tl-form{display:grid;gap:0 12px;grid-template-columns:2fr 1fr 2fr 2fr}.tl-form .btn-row{grid-column:1/-1;margin-top:0}.tl-find{display:flex;gap:8px;margin-bottom:8px}.tl-find select{width:auto;min-width:175px}
+.tl-w{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 170px;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.tl-w small{display:block;color:var(--muted)}.tl-wb{display:flex;gap:4px;justify-content:flex-end}
+@media (max-width:900px){.tl-g,.tl-form{grid-template-columns:minmax(0,1fr)}.tl .btn,.tl select{min-height:44px}.tl-bar .btn.pri{flex:1}.tl-w{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tl-wb{grid-column:1/-1;justify-content:flex-start}}

@@ -154,3 +154,10 @@ E-MAIL Z GŁOSU (od v7.59): karta klienta → „E-mail głosem” (albo okno e-
 Mów w skrócie, po polsku. Pauzy nie kończą nagrania: kończy je „Gotowe, napisz e-mail” albo klawisz Enter. Najwyżej 5 minut.
 Asystent układa e-mail w języku klienta (można wybrać inny). Pod treścią: Krócej, Bardziej oficjalnie, Swobodniej, Powiedz, co zmienić, Cofnij, Kopiuj.
 Przeczytaj treść przed wysłaniem. E-mail wysyła zawsze człowiek.
+
+TŁUMACZ (od v7.60): menu → „Tłumacz”. Widzi go każdy, kto ma włączonego asystenta.
+Wklej tekst i wybierz język. Język oryginału rozpoznaje się sam, a przy wiadomości od klienta jest też krótkie „W skrócie”.
+Tekst tłumaczony na język obcy jest od razu sprawdzany z oryginałem. Pod spodem widać, co znaczy po polsku.
+„Odpowiedz klientowi”: powiedz albo napisz po polsku, co przekazać. Odpowiedź powstaje w języku klienta. Skopiuj ją i wyślij sam.
+Słownik: jak ma się nazywać dany produkt w danym języku. Wspólny dla Polkrys i RTM, używa go też asystent przy pisaniu e-maili.
+Hasło dodaje każdy, zmienia i usuwa jego autor albo administrator CRM-u.

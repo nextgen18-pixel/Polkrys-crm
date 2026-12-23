@@ -136,14 +136,11 @@ async function emCompose(cid, voice) {
   }
   /* nagranie: tekst mowy trafia do pola polecenia (można poprawić i napisać od nowa), a z niego powstaje e-mail */
   const vr = q('[data-em-vr]'); const vs = q('[data-em-vs]');
-  const vrShow = (on) => { if (!vr) return; vr.hidden = !on; vs.hidden = !!on; if (on) vr.innerHTML = `<div class="em-vt"><i class="rec-dot"></i><b data-t>Łączę…</b><span class="muted small" data-c>0:00</span></div><p class="em-vx" data-x aria-live="off"></p><p class="small muted" data-n></p><div class="btn-row"><button type="button" class="btn pri" data-em-vok>Gotowe, napisz e-mail</button><button type="button" class="btn" data-em-vno>Anuluj</button></div>`; };
   function rec(fix) {
-    if (MV.cur || !vr) return; err(''); const edit = fix && !!E.body.value.trim(); vrShow(true); const V = (k) => vr.querySelector(`[data-${k}]`); if (edit) vr.querySelector('[data-em-vok]').textContent = 'Gotowe, popraw e-mail';
-    vr.scrollIntoView({ block: 'nearest' });
-    const v0 = Date.now(); const v = mvStart({ stt: kr?.stt,
-      show: (t, state, note) => { if (!form.isConnected) return mvStop(false); const s = Math.floor((Date.now() - v0) / 1000); V('t').textContent = state === 'wait' ? 'Łączę…' : state === 'end' ? 'Kończę…' : 'Słucham, mów'; V('c').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} z 5:00`; const x = V('x'); if (x.textContent !== t) { x.textContent = t; x.scrollTop = x.scrollHeight; } V('n').textContent = note || (state === 'on' && !t ? 'Możesz robić przerwy. Nagranie kończysz przyciskiem albo klawiszem Enter.' : ''); if (state === 'end') vr.querySelectorAll('button').forEach((y) => { y.disabled = true; }); },
-      done: (t) => { if (!form.isConnected) return; vrShow(false); if (!t) return err('Nic nie usłyszałem. Nagraj jeszcze raz albo napisz w polu.'); if (!edit) { E.ask.value = t; st.said = t; } if (v.hidden) { if (edit) { E.ask.value = t; st.said = t; } return; } ai('fill', vs.querySelector('[data-em-rec]'), { ask: t, voice: true }).then((ok) => { if (!ok) { E.ask.value = t; st.said = t; } else q('[name=body]').scrollIntoView({ block: 'nearest' }); }); },
-      fail: (m, t) => { if (!form.isConnected) return; vrShow(false); if (t) { E.ask.value = t; st.said = t; } err(m); } });
+    if (MV.cur || !vr) return; err(''); const edit = fix && !!E.body.value.trim(); const keep = (t) => { E.ask.value = t; st.said = t; };
+    mvPanel(vr, { stt: kr?.stt, okText: edit ? 'Gotowe, popraw e-mail' : 'Gotowe, napisz e-mail', toggle: (on) => { vs.hidden = on; },
+      done: (t, hidden) => { if (!t) return err('Nic nie usłyszałem. Nagraj jeszcze raz albo napisz w polu.'); if (!edit || hidden) keep(t); if (hidden) return; ai('fill', vs.querySelector('[data-em-rec]'), { ask: t, voice: true }).then((ok) => { if (!ok) keep(t); else q('[name=body]').scrollIntoView({ block: 'nearest' }); }); },
+      fail: (m, t) => { if (t) keep(t); err(m); } });
   }
   async function send() {
     if (MV.cur) throw new Error('Najpierw zakończ nagrywanie'); dictStop(); const x = data(); if (!x.to.length) throw new Error('Podaj adres odbiorcy'); if (!x.subject.trim()) throw new Error('Wpisz temat'); if (!x.body.trim()) throw new Error('Wpisz treść e-maila');
@@ -157,7 +154,7 @@ async function emCompose(cid, voice) {
       st.sent = true; toast(r.rejected?.length ? `Wysłano, ale serwer nie przyjął: ${r.rejected.join(', ')}` : 'E-mail wysłany ✓', !!r.rejected?.length); if (S.detail?.has(cid)) refreshClient(cid);
     } catch (e) { b.textContent = 'Wyślij e-mail'; last = ''; persist(); throw e; }
   }
-  form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && MV.cur && !e.target.matches('[data-em-vno]')) { e.preventDefault(); return mvStop(true); } if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') e.preventDefault(); });
+  form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && MV.cur && !e.target.matches('[data-mv-no]')) { e.preventDefault(); return mvStop(true); } if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') e.preventDefault(); });
   form.addEventListener('input', (e) => { if (e.target.matches('[name=to],[name=cc],[name=subject],[name=body],[name=from]')) touch(); });
   form.addEventListener('change', async (e) => {
     const p = e.target.closest('[data-em-pick]'); if (p) { const s = p.dataset.emPick === 'off' ? st.off : st.att; if (p.checked) s.add(Number(p.value)); else s.delete(Number(p.value)); files(); return touch(); }
@@ -168,7 +165,7 @@ async function emCompose(cid, voice) {
   form.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
     if (D.emTo) { const l = list(E.to.value); if (!l.some((x) => x.toLowerCase() === D.emTo.toLowerCase())) { l.push(D.emTo); E.to.value = l.join(', '); touch(); } return; }
-    if (D.emAi) return ai(D.emAi, b); if ('emRec' in D) { mvUnlock(); return rec(D.emRec === 'fix'); } if ('emVok' in D) return mvStop(true); if ('emVno' in D) { mvStop(false); return vrShow(false); }
+    if (D.emAi) return ai(D.emAi, b); if ('emRec' in D) { mvUnlock(); return rec(D.emRec === 'fix'); }
     if (D.emTw) return ai('fill', b, { ask: EM_TWEAK.find((x) => x[0] === D.emTw)[2], voice: false }); if ('emCpb' in D) return navigator.clipboard.writeText(E.body.value).then(() => toast('Skopiowano ✓'), () => toast('Nie udało się skopiować', true));
     if (D.emRm) { const id = Number(D.emRm); st.files = st.files.filter((f) => f.id !== id); files(); touch(); api(`/api/email/files/${id}`, { method: 'DELETE' }).catch(() => {}); return; }
     if ('emTr' in D) return trRun(); if ('emChk' in D) return trCheck(); if ('emTdrop' in D) { T.p = null; return trShow(); }
