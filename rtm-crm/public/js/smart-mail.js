@@ -1,73 +1,112 @@
 'use strict';
-/* Zakładka „Pisanie e-maili”: osoba mówi albo pisze w skrócie, o co chodzi → gotowy e-mail.
+/* Zakładka „Pisanie e-maili”.
+   Nowy e-mail: osoba mówi albo pisze w skrócie, o co chodzi → gotowa treść. Odpowiedź: wklejony e-mail klienta → gotowa odpowiedź, wskazówki niekonieczne.
    Z klientem z listy (AI zna jego kartę, tekst można przenieść do okna wysyłki) albo bez klienta (sama treść do skopiowania).
-   Ten sam plik w obu CRM-ach; silnik jest w panelu (mail-draft.js). Niczego nie zapisuje i nie wysyła. */
-const ML = { cid: 0, cname: '', ask: '', said: '', lang: '', out: null, old: null, busy: '', err: '', stt: null, ver: 0 };
+   Mój styl: AI uczy się, jak ta osoba pisze. Ten sam plik w obu CRM-ach; silnik jest w panelu (mail-draft.js, mail-style.js). Niczego nie wysyła. */
+const mlNew = () => ({ ask: '', said: '', orig: '', out: null, old: null, busy: '', err: '', ver: 0 });
+const ML = { tab: 'new', cid: 0, cname: '', lang: '', stt: null, new: mlNew(), reply: mlNew(), style: null, own: null, paste: '', sbusy: '', serr: '' };
+const mlS = () => (ML.tab === 'reply' ? ML.reply : ML.new);
 const mlHost = () => document.getElementById('ml');
-const mlOffer = (o) => ({ subject: o.subject, body: o.body, cid: o.cid, cname: o.cname });
+const mlGaps = (t) => [...String(t).matchAll(/\[uzupełnij:?\s*([^\]]*)\]/giu)].map((m) => m[1].trim() || 'brakująca informacja');
+const mlGapsHtml = (t) => { const g = mlGaps(t); return g.length ? `<b>Uzupełnij przed wysłaniem:</b> ${g.map(esc).join('; ')}` : ''; };
+/** poprawiony przez osobę tekst jest wzorem jej stylu; serwer sam odrzuca niezmienione i powtórzone */
+const mlLearn = (body, ai) => { if (body && body.trim() !== String(ai || '').trim()) tlCall('mail-style', { action: 'add', body, ai: ai || '' }).then((r) => { ML.style = r; }).catch(() => {}); };
 
 async function renderSmartMail(v) {
   if (MV.cur) mvStop(false);
   v.innerHTML = '<div class="tl" id="ml"><p class="m">Wczytuję…</p></div>';
   const kr = await api('/api/kris/status').catch(() => null); if (S.view !== '__email' || !mlHost()) return;
   if (!kr?.enabled) { mlHost().innerHTML = '<div class="card glass empty">E-maile pisze asystent AI, a na Twoim koncie jest on wyłączony. Włączy go administrator CRM-u.</div>'; return; }
-  ML.stt = kr.stt; mlDraw();
+  ML.stt = kr.stt; mlDraw(); if (ML.tab === 'style') mlStyle({});
 }
-function mlOut() {
-  const o = ML.out; const dis = ML.busy ? 'disabled' : '';
-  if (!o) return `<p class="m">${ML.busy || 'Tu pojawi się gotowy e-mail. Możesz go poprawić, skopiować albo wysłać do klienta.'}</p>`;
+function mlOut(s) {
+  const o = s.out; const dis = s.busy ? 'disabled' : ''; const re = ML.tab === 'reply';
+  if (!o) return `<p class="m">${s.busy || (re ? 'Tu pojawi się gotowa odpowiedź.' : 'Tu pojawi się gotowy e-mail. Możesz go poprawić, skopiować albo wysłać do klienta.')}</p>`;
   const other = o.cid && o.cid !== ML.cid ? `<p class="small em-bad">Ten e-mail powstał dla: ${esc(o.cname)}. Sprawdź zwroty i ustalenia albo napisz go od nowa.</p>` : '';
-  return `${ML.busy ? `<p class="m">${ML.busy}</p>` : ''}${other}<label class="field"><span>Temat</span><input type="text" data-ml-in="subject" maxlength="300" value="${esc(o.subject)}"></label>
+  return `${s.busy ? `<p class="m">${s.busy}</p>` : ''}${o.gist ? `<p class="tl-gist"><b>Klient pisze:</b> ${esc(o.gist)}</p>` : ''}${other}<label class="field"><span>Temat</span><input type="text" data-ml-in="subject" maxlength="300" value="${esc(o.subject)}"></label>
     <label class="field"><span>Treść</span><textarea class="tl-edit" data-ml-in="body" rows="${Math.min(20, Math.max(10, o.body.split('\n').length + 3))}" maxlength="20000">${esc(o.body)}</textarea></label>
-    ${o.warn ? `<p class="small em-bad">Sprawdź: ${esc(o.warn)}</p>` : ''}${o.pl ? `<details class="em-pl small" open><summary>Co to znaczy po polsku</summary><div class="em-t">${esc(o.pl)}</div></details>` : ''}
+    <p class="small em-bad" data-ml-gaps>${mlGapsHtml(o.body)}</p>${o.warn ? `<p class="small em-bad">Sprawdź: ${esc(o.warn)}</p>` : ''}${o.pl ? `<details class="em-pl small" open><summary>Co to znaczy po polsku</summary><div class="em-t">${esc(o.pl)}</div></details>` : ''}
     <div class="btn-row"><button type="button" class="btn pri" data-ml="copy" ${dis}>Kopiuj treść</button><button type="button" class="btn" data-ml="subj" ${dis}>Kopiuj temat</button><button type="button" class="btn" data-ml="send" ${dis}>Otwórz do wysłania</button></div>
-    <div class="btn-row">${EM_TWEAK.map(([k, t]) => `<button type="button" class="btn sm" data-ml-tw="${k}" ${dis}>${t}</button>`).join('')}<span data-ml-vs="fix"><button type="button" class="btn sm" data-ml-rec="fix" ${dis}>🎤 Powiedz, co zmienić</button></span>${ML.old ? `<button type="button" class="lnk" data-ml="undo" ${dis}>Cofnij</button>` : ''}</div><div class="em-vr" data-ml-vr="fix" hidden></div>
+    <div class="btn-row">${EM_TWEAK.map(([k, t]) => `<button type="button" class="btn sm" data-ml-tw="${k}" ${dis}>${t}</button>`).join('')}<span data-ml-vs="fix"><button type="button" class="btn sm" data-ml-rec="fix" ${dis}>🎤 Powiedz, co zmienić</button></span>${s.old ? `<button type="button" class="lnk" data-ml="undo" ${dis}>Cofnij</button>` : ''}</div><div class="em-vr" data-ml-vr="fix" hidden></div>
     <p class="small muted">Skopiowana treść nie ma podpisu. W oknie wysyłania CRM doda go sam.</p>`;
 }
-function mlDraw() {
-  const h = mlHost(); if (!h) return; const dis = ML.busy ? 'disabled' : '';
-  h.innerHTML = `<div class="tl-g"><section class="card glass pad">
-      <p class="tl-h">Do kogo</p>
+function mlWrite() {
+  const s = mlS(); const re = ML.tab === 'reply'; const dis = s.busy ? 'disabled' : '';
+  const lang = `<select data-ml-in="lang" aria-label="Język e-maila">${EM_LANG.map(([k, t]) => `<option value="${k}" ${k === ML.lang ? 'selected' : ''}>${k || !re ? t : 'Język klienta'}</option>`).join('')}</select>`;
+  const go = `<div class="tl-bar">${lang}<button type="button" class="btn pri" data-ml="go" ${dis}>${s.out ? 'Napisz od nowa' : re ? 'Przygotuj odpowiedź' : 'Napisz e-mail'}</button>${s.ask || s.orig || s.out ? '<button type="button" class="lnk" data-ml="clear">Wyczyść</button>' : ''}</div>`;
+  const ask = (label, ph, rows) => `<label class="field tl-ask"><span>${label}</span><textarea data-ml-in="ask" rows="${rows}" maxlength="8000" placeholder="${ph}">${esc(s.ask)}</textarea></label>`;
+  const rec = (t, cls) => `<div data-ml-vs="ask"><button type="button" class="btn ${cls}" data-ml-rec="ask" ${dis}>🎤 ${t}</button></div><div class="em-vr" data-ml-vr="ask" hidden></div>`;
+  return `<div class="tl-g"><section class="card glass pad">
+      ${re ? `<label class="field"><span>E-mail od klienta</span><textarea data-ml-in="orig" rows="9" maxlength="20000" placeholder="Wklej tu wiadomość klienta, w dowolnym języku">${esc(s.orig)}</textarea></label>` : ''}
+      <p class="tl-h">${re ? 'Kto napisał' : 'Do kogo'}</p>
       <div class="ml-cl">${ML.cid ? `<b>${esc(ML.cname)}</b><button type="button" class="btn sm" data-ml="pick" ${dis}>Zmień</button><button type="button" class="btn sm ghost" data-ml="nocl" ${dis}>Bez klienta</button>` : `<button type="button" class="btn" data-ml="pick" ${dis}>Wybierz klienta z listy</button><small class="muted">Niekonieczne. Bez klienta dostaniesz samą treść do skopiowania.</small>`}</div>
-      <div data-ml-vs="ask"><button type="button" class="btn pri ml-rec" data-ml-rec="ask" ${dis}>🎤 Powiedz, co ma być w e-mailu</button></div><div class="em-vr" data-ml-vr="ask" hidden></div>
-      <label class="field tl-ask"><span>Albo napisz w skrócie</span><textarea data-ml-in="ask" rows="5" maxlength="8000" placeholder="np. podziękuj za spotkanie, próbki wyślemy w środę, zapytaj o ilości na styczeń">${esc(ML.ask)}</textarea></label>
-      <div class="tl-bar"><select data-ml-in="lang" aria-label="Język e-maila">${EM_LANG.map(([k, t]) => `<option value="${k}" ${k === ML.lang ? 'selected' : ''}>${t}</option>`).join('')}</select><button type="button" class="btn pri" data-ml="go" ${dis}>${ML.out ? 'Napisz od nowa' : 'Napisz e-mail'}</button>${ML.ask || ML.out ? `<button type="button" class="lnk" data-ml="clear">Wyczyść</button>` : ''}</div>
-      <p class="error" role="alert">${esc(ML.err)}</p></section>
-    <section class="card glass pad" aria-live="polite"><p class="tl-h">Gotowy e-mail</p>${mlOut()}</section></div>`;
+      ${re ? `${ask('Wskazówki (niekonieczne)', 'np. zgadzamy się na termin, cena 0,92 zł, rabatu nie dajemy', 3)}${rec('Powiedz, co odpowiedzieć', '')}<div class="ml-go">${go}</div>` : `${rec('Powiedz, co ma być w e-mailu', 'pri ml-rec')}${ask('Albo napisz w skrócie', 'np. podziękuj za spotkanie, próbki wyślemy w środę, zapytaj o ilości na styczeń', 5)}${go}`}
+      <p class="error" role="alert">${esc(s.err)}</p></section>
+    <section class="card glass pad" aria-live="polite" data-ml-res><p class="tl-h">${re ? 'Gotowa odpowiedź' : 'Gotowy e-mail'}</p>${mlOut(s)}</section></div>`;
+}
+function mlStyleHtml() {
+  const s = ML.style; const dis = ML.sbusy ? 'disabled' : ''; if (!s) return `<p class="m">${esc(ML.serr) || 'Wczytuję…'}</p>`;
+  const left = Math.max(0, s.every - s.fresh);
+  return `<div class="tl-g"><section class="card glass pad"><p class="tl-h">Twój styl</p>
+      ${s.auto ? `<div class="em-t">${esc(s.auto)}</div>` : `<p class="m">Jeszcze go nie znam. Wklej 3 swoje wcześniejsze e-maile albo po prostu pisz i poprawiaj: opis powstanie sam.</p>`}
+      <p class="small muted">Wzory: ${s.samples}. ${s.fresh && left ? `Następne uczenie po kolejnych: ${left}.` : ''}</p>
+      <div class="btn-row"><button type="button" class="btn sm" data-ml="learn" ${s.samples ? dis : 'disabled'}>Naucz się teraz</button>${s.samples || s.auto ? `<button type="button" class="btn sm ghost" data-ml="forget" ${dis}>Zapomnij mój styl</button>` : ''}</div>
+      ${ML.sbusy ? `<p class="m">${ML.sbusy}</p>` : ''}<p class="error" role="alert">${esc(ML.serr)}</p>
+      <label class="chk"><input type="checkbox" data-ml-learn ${s.learn ? 'checked' : ''}> Ucz się z e-maili, które poprawiam przed skopiowaniem albo wysyłam z CRM-u</label>
+      <p class="small muted">Styl widzisz tylko Ty. Asystent dostaje sam opis, bez nazw, cen i ustaleń z Twoich e-maili.</p></section>
+    <section class="card glass pad"><label class="field"><span>Wklej swój wcześniejszy e-mail</span><textarea data-ml-in="paste" rows="8" maxlength="6000" placeholder="Najlepiej taki, z którego jesteś zadowolony">${esc(ML.paste)}</textarea></label><button type="button" class="btn pri" data-ml="addpaste" ${dis}>Dodaj jako wzór</button>
+      <label class="field tl-ask"><span>Moje zasady</span><textarea data-ml-in="own" rows="4" maxlength="1500" placeholder="np. kończ „Pozdrawiam serdecznie”, bez wykrzykników, pisz krótko">${esc(ML.own ?? s.own)}</textarea></label><button type="button" class="btn" data-ml="saveown" ${dis}>Zapisz zasady</button></section></div>`;
+}
+function mlDraw() {
+  const h = mlHost(); if (!h) return;
+  h.innerHTML = `<div class="fd-tabs seg wrap" role="tablist">${[['new', 'Nowy e-mail'], ['reply', 'Odpowiedź'], ['style', 'Mój styl']].map(([k, l]) => `<button type="button" role="tab" aria-selected="${ML.tab === k}" data-ml-tab="${k}" class="${ML.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>${ML.tab === 'style' ? mlStyleHtml() : mlWrite()}`;
 }
 /** ver: odpowiedź na zapytanie, które osoba w międzyczasie wyczyściła, nie wraca na ekran */
-async function mlGo({ ask = ML.ask.trim(), voice = !!ML.said && ML.ask.trim() === ML.said, edit = false } = {}) {
-  if (ML.busy) return; if (!ask) { ML.err = 'Powiedz albo napisz w skrócie, co ma być w e-mailu'; return mlDraw(); }
-  const n = ++ML.ver; const old = ML.out; const cid = edit ? old.cid : ML.cid; const cname = edit ? old.cname : ML.cname;
-  ML.err = ''; ML.busy = edit ? 'Poprawiam…' : 'Piszę e-mail…'; mlDraw();
+async function mlGo({ ask = mlS().ask.trim(), voice = !!mlS().said && mlS().ask.trim() === mlS().said, edit = false } = {}) {
+  const s = mlS(); const re = s === ML.reply; const orig = re ? (edit ? s.out.orig : s.orig.trim()) : ''; if (s.busy) return;
+  if (re && !orig) { s.err = 'Najpierw wklej e-mail od klienta'; return mlDraw(); } if (!re && !ask) { s.err = 'Powiedz albo napisz w skrócie, co ma być w e-mailu'; return mlDraw(); }
+  const n = ++s.ver; const old = s.out; const cid = edit ? old.cid : ML.cid; const cname = edit ? old.cname : ML.cname;
+  s.err = ''; s.busy = edit ? 'Poprawiam…' : re ? 'Czytam wiadomość i piszę odpowiedź…' : 'Piszę e-mail…'; mlDraw();
   try {
-    const r = await tlCall('mail-draft', { client_id: cid || undefined, free: !cid, ask, voice, lang: ML.lang, ...(edit ? { subject: old.subject, body: old.body } : {}) }); if (n !== ML.ver) return;
-    ML.old = old; ML.out = { subject: r.subject, body: r.body, pl: r.pl || '', warn: r.warn || '', cid, cname };
-  } catch (e) { if (n !== ML.ver) return; ML.err = e.message; }
-  ML.busy = ''; mlDraw(); if (!ML.err && innerWidth <= 900) mlHost()?.querySelectorAll('section')[1]?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    const r = await tlCall('mail-draft', { client_id: cid || undefined, free: !cid, ask, voice, lang: ML.lang, ...(orig ? { orig } : {}), ...(edit ? { subject: old.subject, body: old.body } : {}) }); if (n !== s.ver) return;
+    s.old = old; s.out = { subject: r.subject, body: r.body, ai: r.body, pl: r.pl || '', warn: r.warn || '', gist: r.gist || (edit ? old.gist : '') || '', cid, cname, orig };
+  } catch (e) { if (n !== s.ver) return; s.err = e.message; }
+  s.busy = ''; if (mlS() !== s || ML.tab === 'style') return; mlDraw(); if (!s.err && innerWidth <= 900) mlHost()?.querySelector('[data-ml-res]')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+async function mlStyle(body, busy = '') {
+  ML.serr = ''; ML.sbusy = busy; if (busy) mlDraw(); let ok = false;
+  try { ML.style = await tlCall('mail-style', body); ML.serr = ML.style.error || ''; ok = true; } catch (e) { ML.serr = e.message; }
+  ML.sbusy = ''; if (ML.tab === 'style') mlDraw(); return ok;
 }
 function mlVoice(key) {
-  if (MV.cur || ML.busy) return; const q = (k) => mlHost().querySelector(`[data-ml-${k}="${key}"]`); const vs = q('vs');
-  mvPanel(q('vr'), { stt: ML.stt, okText: key === 'fix' ? 'Gotowe, popraw e-mail' : 'Gotowe, napisz e-mail', toggle: (on) => { vs.hidden = on; },
-    done: (t, hidden) => { if (!t) { ML.err = 'Nic nie usłyszałem. Nagraj jeszcze raz albo napisz.'; return mlDraw(); } if (key === 'ask' || hidden) { ML.ask = t; ML.said = t; } if (hidden) return mlDraw(); mlGo({ ask: t, voice: true, edit: key === 'fix' }); },
-    fail: (m, t) => { if (t) { ML.ask = t; ML.said = t; } ML.err = m; mlDraw(); } });
+  const s = mlS(); if (MV.cur || s.busy) return; const q = (k) => mlHost().querySelector(`[data-ml-${k}="${key}"]`); const vs = q('vs'); const re = s === ML.reply;
+  mvPanel(q('vr'), { stt: ML.stt, okText: key === 'fix' ? 'Gotowe, popraw' : re ? 'Gotowe, napisz odpowiedź' : 'Gotowe, napisz e-mail', toggle: (on) => { vs.hidden = on; },
+    done: (t, hidden) => { if (!t) { s.err = 'Nic nie usłyszałem. Nagraj jeszcze raz albo napisz.'; return mlDraw(); } if (key === 'ask' || hidden) { s.ask = t; s.said = t; } if (hidden) return mlDraw(); mlGo({ ask: t, voice: true, edit: key === 'fix' }); },
+    fail: (m, t) => { if (t) { s.ask = t; s.said = t; } s.err = m; mlDraw(); } });
 }
 /** przenosi tekst do okna e-maila klienta; gdy klient ma tam już swój szkic, tekst czeka obok jako propozycja */
-async function mlSend(cid) { const o = mlOffer(ML.out); await emCompose(cid); if (EM.open?.cid === cid && EM.open.form.isConnected) EM.open.offer({ subject: o.subject, body: o.body }); }
+async function mlSend(cid) { const o = { ...mlS().out }; await emCompose(cid); if (EM.open?.cid === cid && EM.open.form.isConnected) EM.open.offer({ subject: o.subject, body: o.body, ai: o.ai }); }
 document.addEventListener('input', (e) => {
-  const k = e.target.closest?.('#ml [data-ml-in]')?.dataset.mlIn; if (!k) return;
-  if (k !== 'subject' && k !== 'body') { ML[k] = e.target.value; return; }
-  if (!ML.out) return; ML.out[k] = e.target.value; if (k === 'body') { ML.out.pl = ''; mlHost().querySelector('details')?.remove(); } // po ręcznej zmianie polska wersja byłaby nieaktualna
+  const k = e.target.closest?.('#ml [data-ml-in]')?.dataset.mlIn; if (!k) return; const s = mlS(); const v = e.target.value;
+  if (k === 'lang' || k === 'paste' || k === 'own') { ML[k] = v; return; } if (k === 'ask' || k === 'orig') { s[k] = v; return; }
+  if (!s.out) return; s.out[k] = v; if (k === 'body') { s.out.pl = ''; mlHost().querySelector('details')?.remove(); mlHost().querySelector('[data-ml-gaps]').innerHTML = mlGapsHtml(v); } // po ręcznej zmianie polska wersja byłaby nieaktualna
 });
-document.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !mlHost()) return; if (MV.cur && !e.shiftKey && !e.target.closest?.('.modal, #ag, [data-mv-no]')) { e.preventDefault(); return mvStop(true); } if ((e.ctrlKey || e.metaKey) && e.target.matches('[data-ml-in=ask]')) { e.preventDefault(); mlGo(); } });
-document.addEventListener('click', (e) => {
-  const b = e.target.closest?.('#ml button'); if (!b) return; const D = b.dataset; const a = D.ml;
+document.addEventListener('change', (e) => { if (e.target.matches?.('#ml [data-ml-learn]')) mlStyle({ action: 'save', learn: e.target.checked }); });
+document.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !mlHost()) return; if (MV.cur && !e.shiftKey && !e.target.closest?.('.modal, #ag, [data-mv-no]')) { e.preventDefault(); return mvStop(true); } if ((e.ctrlKey || e.metaKey) && e.target.matches('[data-ml-in=ask], [data-ml-in=orig]')) { e.preventDefault(); mlGo(); } });
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest?.('#ml button'); if (!b) return; const D = b.dataset; const a = D.ml; const s = mlS();
   if (D.mlRec) { mvUnlock(); return mlVoice(D.mlRec); }
+  if (MV.cur && !b.matches('[data-mv-ok], [data-mv-no]')) mvStop(false);
+  if (D.mlTab) { ML.tab = D.mlTab; ML.serr = ''; mlDraw(); if (ML.tab === 'style') mlStyle({}); return; }
   if (D.mlTw) return mlGo({ ask: EM_TWEAK.find((x) => x[0] === D.mlTw)[2], voice: false, edit: true });
-  if (a && MV.cur) mvStop(false);
-  if (a === 'go') return mlGo(); if (a === 'copy') return tlCopy(ML.out.body); if (a === 'subj') return tlCopy(ML.out.subject);
+  if (a === 'go') return mlGo(); if (a === 'subj') return tlCopy(s.out.subject);
+  if (a === 'copy') { const g = mlGaps(s.out.body).length; await tlCopy(s.out.body); if (g) toast(`Skopiowano. Do uzupełnienia: ${g}`); else mlLearn(s.out.body, s.out.ai); return; }
   if (a === 'pick') return emPick((c) => { ML.cid = c.id; ML.cname = c.name; mlDraw(); }); if (a === 'nocl') { ML.cid = 0; ML.cname = ''; return mlDraw(); }
-  if (a === 'undo') { ML.out = ML.old; ML.old = null; ML.err = ''; return mlDraw(); }
+  if (a === 'undo') { s.out = s.old; s.old = null; s.err = ''; return mlDraw(); }
   if (a === 'send') { const go1 = (id) => mlSend(id).catch((x) => toast(x.message, true)); if (ML.cid) return go1(ML.cid); return emPick((c) => { ML.cid = c.id; ML.cname = c.name; mlDraw(); go1(c.id); }); }
-  if (a === 'clear') { ML.ver++; Object.assign(ML, { ask: '', said: '', out: null, old: null, busy: '', err: '' }); mlDraw(); }
+  if (a === 'clear') { ML[ML.tab] = { ...mlNew(), ver: s.ver + 1 }; s.ver++; return mlDraw(); }
+  if (a === 'learn') return mlStyle({ action: 'learn' }, 'Czytam wzory i opisuję Twój styl…');
+  if (a === 'addpaste') { if (await mlStyle({ action: 'add', src: 'paste', body: ML.paste }, 'Dodaję wzór…')) { ML.paste = ''; mlDraw(); toast('Dodano wzór ✓'); } return; }
+  if (a === 'saveown') { if (await mlStyle({ action: 'save', own: ML.own ?? ML.style.own })) { ML.own = null; mlDraw(); toast('Zapisano zasady ✓'); } return; }
+  if (a === 'forget' && await confirmDialog('Zapomnieć Twój styl? Znikną wzory i opis. Twoje zasady zostaną.', 'Zapomnij')) mlStyle({ action: 'forget' });
 });

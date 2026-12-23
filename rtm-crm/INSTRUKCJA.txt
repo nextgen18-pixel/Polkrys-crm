@@ -193,3 +193,8 @@ Powiedz albo napisz w skrócie, o co chodzi. Asystent ułoży z tego temat i tre
 Bez klienta: dostajesz samą treść i kopiujesz ją, np. do Outlooka. Z klientem z listy: asystent zna jego kartę, notatki i wcześniejsze e-maile.
 Pod treścią: Kopiuj treść, Kopiuj temat, Krócej, Bardziej oficjalnie, Swobodniej, Powiedz, co zmienić, Cofnij.
 „Otwórz do wysłania” przenosi tekst do okna e-maila klienta. Wysyła zawsze człowiek. Zakładka nie zapisuje tekstu: po zamknięciu CRM-u znika.
+
+ODPOWIEDŹ NA E-MAIL KLIENTA (od v1.76): „Pisanie e-maili” → „Odpowiedź”. Wklej wiadomość i kliknij „Przygotuj odpowiedź”. Wskazówki są niekonieczne.
+Czego asystent nie wie (cena, termin, zgoda na rabat), to oznacza jako [uzupełnij: …]. Sam niczego nie obiecuje ani nie ustala.
+MÓJ STYL (od v1.76): „Pisanie e-maili” → „Mój styl”. Wklej 3 swoje wcześniejsze e-maile albo pisz i poprawiaj: co 3 nowe wzory asystent opisuje Twój styl na nowo.
+Każdy ma swój styl, osobny w Polkrys i w RTM, i widzi tylko swój. „Moje zasady” wpisujesz sam. Naukę można wyłączyć, a styl usunąć („Zapomnij mój styl”).

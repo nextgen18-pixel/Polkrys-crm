@@ -99,7 +99,7 @@ async function emCompose(cid, voice) {
   const pol = (p) => (p.pl ? `<details class="em-pl"><summary>Co to znaczy po polsku</summary><div class="em-t">${esc(p.pl)}</div></details>` : '');
   const prop = () => { const h = q('[data-em-prop]'); if (!h) return; const p = st.prop; h.innerHTML = p ? `<div class="em-prop"><b>${esc(p.subject)}</b><div class="em-t">${esc(p.body)}</div>${p.warn ? `<p class="small em-bad">Sprawdź: ${esc(p.warn)}</p>` : ''}${pol(p)}<div class="btn-row"><button type="button" class="btn sm pri" data-em-use>Wstaw do e-maila</button><button type="button" class="btn sm" data-em-cp>Kopiuj</button><button type="button" class="btn sm ghost" data-em-drop>Odrzuć</button></div></div>`
     : st.undo ? `<div class="em-done small"><p>${st.undo.warn ? `<span class="em-bad">Sprawdź: ${esc(st.undo.warn)}</span> ` : 'Treść wstawiona. Przeczytaj ją przed wysłaniem. '}<button type="button" class="lnk" data-em-undo>Cofnij</button></p>${pol(st.undo)}${st.undo.ai ? `<div class="em-aib">${EM_TWEAK.map(([k, t]) => `<button type="button" class="btn sm" data-em-tw="${k}">${t}</button>`).join('')}<button type="button" class="btn sm" data-em-rec="fix">🎤 Powiedz, co zmienić</button><button type="button" class="btn sm" data-em-cpb>Kopiuj</button></div>` : ''}</div>` : ''; };
-  const use = (p) => { st.undo = { subject: E.subject.value, body: E.body.value, warn: p.warn, pl: p.pl, ai: true }; if (p.subject && (!E.subject.value.trim() || !E.body.value.trim())) E.subject.value = p.subject; E.body.value = p.body; st.prop = null; prop(); touch(); };
+  const use = (p) => { st.undo = { subject: E.subject.value, body: E.body.value, warn: p.warn, pl: p.pl, ai: true, was: st.aiText }; st.aiText = p.ai ?? p.body; if (p.subject && (!E.subject.value.trim() || !E.body.value.trim())) E.subject.value = p.subject; E.body.value = p.body; st.prop = null; prop(); touch(); };
   /* tłumacz: AI tłumaczy, a potem osobno porównuje tłumaczenie z oryginałem; do e-maila trafia dopiero po „Wstaw” */
   const T = { p: null, src: null, put: null, lang: '', busy: '' }; const lname = (k) => (EM_LANG.find((x) => x[0] === k)?.[1] || '').toLowerCase();
   const trShow = () => {
@@ -151,6 +151,8 @@ async function emCompose(cid, voice) {
     try {
       const r = await api(`/api/clients/${cid}/emails`, { method: 'POST', keepalive: false, body: { ...x, copy: E.copy.checked, nonce: st.nonce } });
       if (!r.ok) throw new Error('Nie wiadomo, czy ten e-mail wyszedł. Sprawdź w skrzynce, zanim wyślesz ponownie.');
+      // wysłany e-mail to wzór stylu tej osoby; przy starym szkicu nie wiadomo, czyj to tekst
+      if (kris && (st.aiText !== undefined || !dr.body)) mlLearn(x.body, st.aiText);
       st.sent = true; toast(r.rejected?.length ? `Wysłano, ale serwer nie przyjął: ${r.rejected.join(', ')}` : 'E-mail wysłany ✓', !!r.rejected?.length); if (S.detail?.has(cid)) refreshClient(cid);
     } catch (e) { b.textContent = 'Wyślij e-mail'; last = ''; persist(); throw e; }
   }
@@ -170,12 +172,12 @@ async function emCompose(cid, voice) {
     if (D.emRm) { const id = Number(D.emRm); st.files = st.files.filter((f) => f.id !== id); files(); touch(); api(`/api/email/files/${id}`, { method: 'DELETE' }).catch(() => {}); return; }
     if ('emTr' in D) return trRun(); if ('emChk' in D) return trCheck(); if ('emTdrop' in D) { T.p = null; return trShow(); }
     if ('emTcp' in D) return navigator.clipboard.writeText(T.p.body).then(() => toast('Skopiowano ✓'), () => toast('Nie udało się skopiować', true));
-    if ('emTput' in D) { if (T.p.subject) E.subject.value = T.p.subject; E.body.value = T.p.body; T.put = { body: E.body.value }; T.p = null; st.undo = null; prop(); trShow(); return touch(); }
-    if ('emTback' in D) { E.subject.value = T.src.subject; E.body.value = T.src.body; T.put = null; trShow(); return touch(); }
+    if ('emTput' in D) { if (T.p.subject) E.subject.value = T.p.subject; E.body.value = T.p.body; T.put = { body: E.body.value, was: st.aiText }; st.aiText = T.p.body; T.p = null; st.undo = null; prop(); trShow(); return touch(); }
+    if ('emTback' in D) { E.subject.value = T.src.subject; E.body.value = T.src.body; st.aiText = T.put?.was; T.put = null; trShow(); return touch(); }
     if ('emUse' in D) return use(st.prop); if ('emDrop' in D) { st.prop = null; prop(); last = ''; return touch(); }
     if ('emCp' in D) return navigator.clipboard.writeText(st.prop.body).then(() => toast('Skopiowano ✓'), () => toast('Nie udało się skopiować', true));
-    if ('emUndo' in D) { E.subject.value = st.undo.subject; E.body.value = st.undo.body; st.undo = null; prop(); return touch(); }
-    if (D.emAgain) { const m = d.messages.find((x) => x.id === Number(D.emAgain)); st.undo = { subject: E.subject.value, body: E.body.value }; E.subject.value = m.subject; E.body.value = box.signature && m.body.endsWith(box.signature) ? m.body.slice(0, -box.signature.length).trim() : m.body; prop(); E.body.focus(); return touch(); }
+    if ('emUndo' in D) { E.subject.value = st.undo.subject; E.body.value = st.undo.body; st.aiText = st.undo.was; st.undo = null; prop(); return touch(); }
+    if (D.emAgain) { const m = d.messages.find((x) => x.id === Number(D.emAgain)); st.undo = { subject: E.subject.value, body: E.body.value, was: st.aiText }; E.subject.value = m.subject; E.body.value = box.signature && m.body.endsWith(box.signature) ? m.body.slice(0, -box.signature.length).trim() : m.body; st.aiText = E.body.value; prop(); E.body.focus(); return touch(); }
     if ('emBoxOpen' in D) { flush(); return emBoxDialog(cid).catch((x) => toast(x.message, true)); }
   });
   const flush = () => { if (MV.cur) mvStop(false); clearTimeout(debouncers.get(key)); debouncers.delete(key); pendingSaves.delete(key); persist(); };
