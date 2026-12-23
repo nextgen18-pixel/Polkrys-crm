@@ -1,8 +1,8 @@
 'use strict';
 /* E-mail do klienta z karty klienta: okno pisania, załączniki, skrzynka, historia (serwer: email.js).
    Kris (AI) może napisać treść – wysyła zawsze człowiek przyciskiem „Wyślij e-mail”. */
-const emBtnHas = (d) => !!(d.email || d.contacts?.some((x) => x.email));
-const emailBtn = (d) => (emBtnHas(d) ? `<button type="button" class="btn sm" data-email="${d.id}" title="Napisz e-mail do klienta">✉️ E-mail</button><button type="button" class="btn sm" data-email="${d.id}" data-email-voice title="Powiedz w skrócie, co ma być w e-mailu – asystent go napisze">🎤 E-mail głosem</button>` : '');
+// przycisk jest zawsze: gdy klient nie ma adresu, wpisuje się go w oknie w polu „Do”
+const emailBtn = (d) => `<button type="button" class="btn sm" data-email="${d.id}" title="Napisz e-mail do klienta">✉️ E-mail</button><button type="button" class="btn sm" data-email="${d.id}" data-email-voice title="Powiedz w skrócie, co ma być w e-mailu – asystent go napisze">🎤 E-mail głosem</button>`;
 const EM = {};
 const emSize = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const EM_LANG = [['', 'Język: automatycznie'], ['pl', 'Polski'], ['en', 'Angielski'], ['de', 'Niemiecki'], ['fr', 'Francuski'], ['it', 'Włoski'], ['es', 'Hiszpański'], ['cs', 'Czeski'], ['sk', 'Słowacki'], ['nl', 'Niderlandzki'], ['sv', 'Szwedzki'], ['da', 'Duński'], ['uk', 'Ukraiński'], ['lt', 'Litewski'], ['hu', 'Węgierski'], ['ro', 'Rumuński'], ['pt', 'Portugalski'], ['no', 'Norweski'], ['fi', 'Fiński'], ['lv', 'Łotewski'], ['et', 'Estoński'], ['sl', 'Słoweński'], ['hr', 'Chorwacki'], ['sr', 'Serbski'], ['bg', 'Bułgarski'], ['el', 'Grecki'], ['tr', 'Turecki']];
@@ -60,7 +60,7 @@ async function emCompose(cid, voice) {
     <div class="em-l">
       ${from.length ? `<label class="field"><span>Od</span>${from.length > 1 ? `<select name="from">${from.map(([k, m]) => `<option value="${k}" ${dr.from === k ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>` : `<b class="em-from">${esc(from[0][1])}</b>`}</label>`
         : `<div class="hint em-nobox"><span>${box.server ? 'Aby wysyłać, podłącz swoją skrzynkę pocztową. Treść możesz już napisać, zapisze się jako szkic.' : box.admin ? 'Aby wysyłać, ustaw serwer poczty firmy i podłącz skrzynkę.' : 'Administrator musi najpierw ustawić serwer poczty firmy. Treść możesz już napisać, zapisze się jako szkic.'}</span>${box.server || box.admin ? '<button type="button" class="btn sm pri" data-em-box-open>Podłącz skrzynkę</button>' : ''}</div>`}
-      <label class="field"><span>Do</span><input type="text" name="to" value="${esc((dr.to?.length ? dr.to : d.people.slice(0, 1).map((x) => x.email)).join(', '))}" inputmode="email" autocapitalize="off" autocomplete="off"></label>
+      <label class="field"><span>Do</span><input type="text" name="to" value="${esc((dr.to?.length ? dr.to : d.people.slice(0, 1).map((x) => x.email)).join(', '))}" inputmode="email" autocapitalize="off" autocomplete="off" placeholder="adres e-mail odbiorcy">${d.people.length ? '' : '<small class="muted">Ten klient nie ma w CRM-ie adresu e-mail. Wpisz go tutaj.</small>'}</label>
       ${d.people.length > 1 ? `<div class="em-ppl">${d.people.map((p) => `<button type="button" class="btn sm ghost" data-em-to="${esc(p.email)}" title="${esc(p.email)}">+ ${esc(p.name)}</button>`).join('')}</div>` : ''}
       <label class="field"><span>Do wiadomości (DW)</span><input type="text" name="cc" value="${esc((dr.cc || []).join(', '))}" inputmode="email" autocapitalize="off" autocomplete="off"></label>
       <label class="field"><span>Temat</span><input type="text" name="subject" maxlength="300" value="${esc(dr.subject || '')}"></label>
@@ -186,3 +186,15 @@ async function emCompose(cid, voice) {
   if (voice) { if (kris) rec(false); else err('Asystent nie jest włączony na Twoim koncie. Napisz e-mail ręcznie.'); }
 }
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-email]'); if (!b) return; e.preventDefault(); const voice = 'emailVoice' in b.dataset; if (voice) mvUnlock(); emCompose(Number(b.dataset.email), voice).catch((x) => toast(x.message, true)); });
+
+/** „+” → E-mail: wybór klienta, potem to samo okno pisania */
+function emPick() {
+  const norm = (t) => String(t || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const all = S.clients.map((c) => ({ c, k: norm([c.name, c.company, c.city, c.email].filter(Boolean).join(' ')) })).sort((a, b) => a.c.name.localeCompare(b.c.name, 'pl'));
+  const { form, close } = modal('E-mail do klienta', '<label class="field"><span>Do którego klienta?</span><input type="search" name="q" placeholder="nazwa, miasto albo adres e-mail" autocomplete="off"></label><div class="em-pick" data-em-pl></div>', { cancel: 'Anuluj' });
+  emBar(form); const host = form.querySelector('[data-em-pl]');
+  const draw = () => { const w = norm(form.elements.q.value).split(/\s+/).filter(Boolean); const hit = all.filter((x) => w.every((y) => x.k.includes(y))); host.innerHTML = hit.slice(0, 30).map(({ c }) => `<button type="button" data-em-go="${c.id}"><b>${esc(c.name)}</b><small>${esc([c.city, c.email || 'bez adresu e-mail'].filter(Boolean).join(' · '))}</small></button>`).join('') + (hit.length > 30 ? `<p class="muted small">Pokazuję 30 z ${hit.length}. Wpisz więcej, żeby zawęzić.</p>` : hit.length ? '' : '<p class="muted small">Nie ma takiego klienta.</p>'); };
+  form.elements.q.addEventListener('input', draw); draw();
+  form.addEventListener('submit', (e) => { e.preventDefault(); const b = host.querySelectorAll('[data-em-go]'); if (b.length === 1) b[0].click(); });
+  form.addEventListener('click', (e) => { const b = e.target.closest('[data-em-go]'); if (!b) return; close(); emCompose(Number(b.dataset.emGo)).catch((x) => toast(x.message, true)); });
+}

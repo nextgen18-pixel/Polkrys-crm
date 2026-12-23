@@ -683,6 +683,7 @@ function togglePlus(on) {
     const pj = S.cfg.sections.find((s) => s.type === 'projects');
     const it = [['meet', 'meet2', 'Spotkanie'], ['task', 'tasks', 'Zadanie'], ['rem', 'alarm', 'Przypomnienie'], ['event', 'calendar', 'Wpis w kalendarzu']];
     if (cs) it.push(['client', 'clients', cs.type === 'leads' ? 'Potencjalny klient' : 'Klient']);
+    if (S.clients.length) it.push(['email', 'mail', 'E-mail do klienta']);
     if (pj) it.push(['project', 'projects', 'Projekty']);
     m.innerHTML = it.map(([k, i, l]) => `<button type="button" role="menuitem" data-plus="${k}"><svg class="ics" aria-hidden="true"><use href="#ti-${i}"/></svg>${l}</button>`).join('');
   }
@@ -691,7 +692,7 @@ function togglePlus(on) {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-plus]'); if (!b) return;
   togglePlus(false); const k = b.dataset.plus;
-  if (k === 'client') { const s = plusClientSec(); if (s) newClientDialog(s); } else if (k === 'project') { const s = S.cfg.sections.find((x) => x.type === 'projects'); if (s) go(s.id); } else eventDialog({ type: k });
+  if (k === 'client') { const s = plusClientSec(); if (s) newClientDialog(s); } else if (k === 'email') emPick(); else if (k === 'project') { const s = S.cfg.sections.find((x) => x.type === 'projects'); if (s) go(s.id); } else eventDialog({ type: k });
 });
 function navCount(s) {
   if (['clients', 'leads', 'clientlist'].includes(s.type)) {

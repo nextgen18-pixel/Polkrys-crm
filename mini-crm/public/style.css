@@ -1502,3 +1502,4 @@ body:has(.modal-bg) #bulk-bar{display:none}
   .toolbar>.seg.wrap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.toolbar>.seg.wrap button{justify-content:flex-start;white-space:normal;text-align:left;border-bottom:1px solid var(--line2)}
 }
 .osel{grid-template-columns:minmax(0,1fr)}.osel>*{min-width:0}
+.em-pick{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;max-height:50vh;overflow:auto}.em-pick button{display:grid;gap:2px;min-height:44px;padding:8px 12px;text-align:left;border:1px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer;color:var(--text);font:inherit;overflow-wrap:anywhere}.em-pick button:hover,.em-pick button:focus-visible{border-color:var(--blue)}.em-pick small{color:var(--muted)}
