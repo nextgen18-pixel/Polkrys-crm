@@ -9,7 +9,7 @@ const TL = { PL: ['pl'], DE: ['de'], AT: ['de'], LI: ['de'], CH: ['de', 'fr', 'i
 /* [hurt opakowań, hurt gastronomiczny, hurt cukierniczy i piekarniczy] */
 const W = {
   pl: [['hurtownia opakowań', 'opakowania jednorazowe hurt', 'hurtownia opakowań gastronomicznych', 'opakowania i chemia hurtownia'], ['hurtownia gastronomiczna', 'zaopatrzenie gastronomii hurt', 'artykuły jednorazowe dla gastronomii'], ['hurtownia cukiernicza', 'zaopatrzenie piekarni i cukierni']],
-  de: [['Verpackungsgroßhandel', 'Einwegverpackungen Großhandel', 'Serviceverpackungen Großhandel', 'Verpackung und Hygiene Fachgroßhandel', 'Papier- und Verpackungsgroßhandel', 'Einweggeschirr Großhandel', 'To-go-Verpackungen Großhandel'], ['Gastronomiebedarf Großhandel', 'Gastro Großhandel Zustellung', 'Imbissbedarf Großhandel', 'Hotel- und Gaststättenbedarf Großhandel', 'Pizzeria Großhandel Lieferant'], ['Bäckereibedarf Großhandel', 'Konditoreibedarf Großhandel', 'Bäko Bäckereieinkauf', 'Tortenkartons Tortenunterlagen Großhandel']],
+  de: [['Verpackungsgroßhandel', 'Einwegverpackungen Großhandel', 'Serviceverpackungen Großhandel', 'Verpackung und Hygiene Fachgroßhandel', 'Papier- und Verpackungsgroßhandel', 'Einweggeschirr Großhandel', 'To-go-Verpackungen Großhandel', 'Papiergroßhandel', 'Verpackungsmaterial Großhandel'], ['Gastronomiebedarf Großhandel', 'Gastro Großhandel Zustellung', 'Imbissbedarf Großhandel', 'Hotel- und Gaststättenbedarf Großhandel', 'Pizzeria Großhandel Lieferant'], ['Bäckereibedarf Großhandel', 'Konditoreibedarf Großhandel', 'Bäko Bäckereieinkauf', 'Tortenkartons Tortenunterlagen Großhandel']],
   fr: [['grossiste emballage alimentaire', 'grossiste emballages jetables', 'distributeur emballage et hygiène', 'grossiste vaisselle jetable', 'fournisseur emballage métiers de bouche'], ['grossiste restauration CHR', 'fournisseur restauration rapide', 'grossiste alimentaire professionnels'], ['grossiste boulangerie pâtisserie', 'fournitures boulangerie pâtisserie emballage']],
   it: [['ingrosso imballaggi alimentari', 'ingrosso monouso', 'forniture imballaggi e detergenza', 'ingrosso carta e packaging alimentare', 'articoli monouso per ristorazione ingrosso'], ['forniture per ristorazione ingrosso', 'grossista ho.re.ca.', 'forniture pizzerie ingrosso'], ['forniture pasticceria ingrosso', 'forniture panifici e pasticcerie']],
   es: [['mayorista envases alimentarios', 'distribuidor envases desechables', 'mayorista embalaje alimentario', 'productos de un solo uso hostelería mayorista', 'envases y limpieza distribuidor'], ['mayorista hostelería', 'distribuidor horeca', 'suministros para restauración mayorista'], ['mayorista pastelería y panadería', 'suministros para pastelerías envases']],
@@ -39,10 +39,21 @@ const W = {
   en: [['food packaging wholesaler', 'disposable packaging wholesale', 'catering disposables wholesale', 'packaging and hygiene supplies distributor', 'takeaway packaging supplier'], ['catering supplies wholesaler', 'foodservice distributor', 'pizza and fast food wholesaler'], ['bakery supplies wholesaler', 'cake boxes and boards wholesale']],
 };
 const CAT = [['hurtownia_opakowan', 'sklep_internetowy', 'importer'], ['hurtownia_gastro', 'hurtownia_spozywcza'], ['hurtownia_cukiernicza']];
-/** Hasła hurtowe w językach kraju; only = wybrane rodzaje firm (puste: wszystkie trzy grupy). Na przemian z grup, od najogólniejszych. */
+/** Hasła hurtowe w językach kraju; only = wybrane rodzaje firm (puste: wszystkie trzy grupy). Na przemian z grup, od najogólniejszych.
+   Hurtownie opakowań często opisują się jako zaopatrzenie piekarni lub gastronomii (np. Bäckereibedarf), więc dostają też te hasła. */
 function wordsOf(c, only = []) {
   const g = [0, 1, 2].filter((i) => !only.length || CAT[i].some((k) => only.includes(k))); const out = [];
-  for (const l of TL[c] || ['en']) for (let n = 0; n < 8; n++) for (const i of g) { const x = (W[l] || W.en)[i][n]; if (x && !out.includes(x)) out.push(x); }
+  for (const l of TL[c] || ['en']) {
+    for (let n = 0; n < 10; n++) for (const i of g) { const x = (W[l] || W.en)[i][n]; if (x && !out.includes(x)) out.push(x); }
+    if (g.includes(0)) for (const i of [2, 1]) if (!g.includes(i)) for (const x of (W[l] || W.en)[i].slice(0, 2)) if (!out.includes(x)) out.push(x);
+  }
   return out;
 }
-module.exports = { TOWNS, PART, partsOf, townsOf, wordsOf, TL, W };
+/** Dwa hasła do łączenia z miejscowościami: opakowania i zaopatrzenie piekarni albo gastronomii */
+function townWords(c, only = []) {
+  const l = wordsOf(c, only); if (l.length < 2) return l; const g = W[(TL[c] || ['en'])[0]] || W.en; const at = (x) => g.findIndex((y) => y.includes(x));
+  return [l[0], l.find((x) => at(x) === 2 && at(l[0]) !== 2) || l.find((x) => at(x) >= 0 && at(x) !== at(l[0])) || l[1]];
+}
+/* Katalogi firm: nie są klientami, ale ich strony dla miejscowości wymieniają lokalne hurtownie */
+const DIRS = /(^|\.)(11880|gelbeseiten|dasoertliche|dastelefonbuch|goyellow|meinestadt|branchenbuch[a-z-]*|cylex[a-z-]*|wlw|europages|kompass|lieferanten|firmenwissen|northdata|yumda|dnb|herold|firmenabc|local|search|pagesjaunes|societe|paginegialle|paginasamarillas|pai|paginasamarelas|goudengids|pagesdor|telefoonboek|firmy|zivefirmy|zlatestranky|azet|aranyoldalak|listafirme|paginiaurii|hitta|eniro|allabolag|gulesider|proff|krak|degulesider|fonecta|finder|panoramafirm|pkt|aleo|yell|thomsonlocal|goldenpages|xo|vrisko|zlatnestrane|bizi|rekvizitai|visalietuva|1188|firmas|teatmik|rusprofile|yellowpages|hotfrog|infobel|tupalo)\.[a-z.]{2,7}$/i;
+module.exports = { townWords, DIRS, TOWNS, PART, partsOf, townsOf, wordsOf, TL, W };

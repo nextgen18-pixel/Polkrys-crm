@@ -361,6 +361,8 @@ z tego tygodnia” albo „otwarte przetargi na opakowania”:
     i listę miejscowości, także małych (45 krajów, dla Niemiec 129). Claude dostaje w prompcie, które części listy ma przejść,
     i ma osobno sprawdzić największe hurtownie oraz firmy z oddziałami. Jedno duże zlecenie dla jednego kraju to około 300–500
     zapytań Google. Miesięczny limit ustawia SERPER_MONTHLY_LIMIT w pliku .env (bez wpisu: 10000).
+    Od v1.86 Claude dostaje też lokalne katalogi firm dla każdej miejscowości, a gdy chce skończyć za wcześnie,
+    konektor raz prosi go o dokończenie listy miejscowości.
     Miejscowości pochodzą z bazy GeoNames (geonames.org, licencja CC BY 4.0).
     Rejestry firm (28 krajów) i przetargi (TED, BZP, BOAMP, Contracts Finder, simap, TenderNed, Prozorro) są bez klucza.
     Prawdziwe wyniki Google danego kraju: konto na serper.dev → API Key → w .env panelu:
