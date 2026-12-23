@@ -30,6 +30,7 @@ const PARTNERS = { pk: [
   { name: 'Ronald Modler Farben + Verpackungen', country: 'DE', city: 'Magdeburg', dom: '', about: 'głównie farby, a tacki i opakowania sprzedaje dodatkowo i nie pisze o tym na stronie; widać to po nazwie sklepu na eBayu' },
   { name: 'KTC Körner Trading Consulting', country: 'DE', city: 'Gelsenkirchen', dom: '', about: 'importuje z Chin artykuły jednorazowe i zaopatruje sieci, także pod ich markami; importer i dostawca sieci handlowych' },
   { name: 'Vivaplast', country: 'DE', dom: 'vivaplast.de', about: 'opakowania i artykuły jednorazowe: torby, kubki, folie, sztućce, talerzyki papierowe' },
+  { name: 'DEKOS R', country: 'CZ', city: 'Říčany', dom: 'shop-obaly.cz', about: 'hurtownia opakowań z dużym sklepem internetowym: opakowania gastronomiczne, naczynia jednorazowe, kubki, torby, folie, higiena' },
   { name: 'Aluplast', country: 'FR', dom: 'aluplast.fr', about: 'dystrybutor i producent opakowań i naczyń (aluminium, karton, trzcina, drewno) dla hurtowni' },
   { name: 'Firstpack', country: 'FR', dom: 'firstpack.fr', about: 'opakowania i naczynia jednorazowe dla gastronomii, duży sklep internetowy, marka Packnwood', more: ['packnwood.com'] },
 ] };
