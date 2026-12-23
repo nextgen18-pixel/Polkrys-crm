@@ -29,10 +29,13 @@ function areaGrid(list) {
   });
   const win = new Int8Array(w * h).fill(-1);
   for (let i = 0; i < w * h; i++) { let b = AG.min; for (let k = 0; k < names.length; k++) if (d[k][i] > b) { b = d[k][i]; win[i] = k; } }
+  // spójne kawałki obszaru – nazwa staje na głównym kawałku, a nie na odległej wysepce
+  const part = new Int32Array(w * h).fill(-1); let np = 0;
+  for (let i = 0; i < w * h; i++) { if (win[i] < 0 || part[i] >= 0) continue; const st = [i]; part[i] = np; while (st.length) { const j = st.pop(); const x = j % w; for (const q of [x > 0 ? j - 1 : -1, x < w - 1 ? j + 1 : -1, j - w, j + w]) if (q >= 0 && q < w * h && part[q] < 0 && win[q] === win[i]) { part[q] = np; st.push(q); } } np++; }
   // ile klientów regionu mieszka tam, gdzie region ma przewagę (region wymieszany z innymi podpisujemy tam, gdzie ma najwięcej klientów)
   const home = names.map((n, k) => { const l = near.filter((p) => p.r === n); return l.filter((p) => win[Math.floor(p.y - y0) * w + Math.floor(p.x - x0)] === k).length / l.length; });
   const peak = d.map((x) => x.reduce((m, v) => Math.max(m, v), 0) || 1);
-  return { x0, y0, w, h, names, cnt, d, win, home, peak };
+  return { x0, y0, w, h, names, cnt, d, win, home, peak, part };
 }
 /** obraz obszarów: wypełnienie + wyraźniejsza granica między regionami */
 function areaImage(g) {
@@ -89,9 +92,10 @@ function placeAreaLabels() {
       if (p.x < w / 2 + 6 || p.x > size.x - w / 2 - 6 || p.y < h / 2 + 6 || p.y > size.y - h / 2 - 6) continue;
       let s = a[i] / g.peak[k] * (wins ? 14 : 100); if (wins) for (let dy = -6; dy <= 6; dy += 3) for (let dx = -9; dx <= 9; dx += 3) { const X = x + dx; const Y = y + dy; if (X >= 0 && Y >= 0 && X < g.w && Y < g.h) { const j = Y * g.w + X; s += g.win[j] === k ? 1 + Math.min(1, a[j] / 6) : g.win[j] < 0 ? 0 : -0.6; } }
       for (const m of pins) if (Math.abs(m.x - p.x) < w / 2 + m.r && Math.abs(m.y - p.y) < h * 0.42 + m.r) s -= m.r > 8 ? 9 : 3;
-      cand.push({ p, s });
+      cand.push({ p, s, part: wins ? g.part[i] : 0, a: a[i] });
     }
-    cand.sort((q, r) => r.s - q.s);
+    const mass = new Map(); cand.forEach((q) => mass.set(q.part, (mass.get(q.part) || 0) + q.a)); const main = [...mass].sort((q, r) => r[1] - q[1])[0]?.[0];
+    cand.sort((q, r) => (r.part === main) - (q.part === main) || r.s - q.s);
     const hit = cand.find(({ p }) => !placed.some((b) => Math.abs(b.x - p.x) < (b.w + w) / 2 && Math.abs(b.y - p.y) < (b.h + h) / 2));
     if (!hit) return;
     placed.push({ x: hit.p.x, y: hit.p.y, w, h });
