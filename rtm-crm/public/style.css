@@ -1469,3 +1469,12 @@ body:has(.modal-bg) #bulk-bar{display:none}
   .rt-map-wrap:not(.rt-max):not(:fullscreen) { height: auto; } .rt-map-wrap:not(.rt-max):not(:fullscreen) #rt-map { flex: none; height: 58vh; }
 }
 .t td.nm small { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* wyszukiwarka: mapa Polski z miastami */
+.pl-map{width:100%;height:auto;aspect-ratio:760/721;display:block;touch-action:manipulation;cursor:pointer;user-select:none}
+.pl-map path{fill:var(--line2);fill-opacity:.75;stroke:var(--surface);stroke-width:calc(1.4px*var(--u,1))}.pl-map path:hover{fill:var(--blue);fill-opacity:.3}.pl-map path.on{fill:var(--blue);fill-opacity:.42}
+.pl-map.in path:not(.cur){fill-opacity:.35}.pl-map circle{fill:var(--navy);stroke:var(--surface);stroke-width:calc(1px*var(--u,1));pointer-events:none}.pl-map circle.on{fill:var(--red,#d92d20)}
+.pl-map text{font-size:var(--fs,12px);fill:var(--text);dominant-baseline:central;pointer-events:none;paint-order:stroke;stroke:var(--surface);stroke-width:calc(2.5px*var(--u,1));stroke-linejoin:round}.pl-map text.on{font-weight:700}
+.fd-sel [data-plz]{max-width:240px}
+.pl-add{display:flex;gap:8px}.pl-add input{flex:1;min-width:0}
+.fd-g>.fd-box:only-child{grid-column:1/-1}

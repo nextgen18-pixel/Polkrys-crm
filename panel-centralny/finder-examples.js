@@ -6,6 +6,9 @@ const CC = { 49: 'DE', 43: 'AT', 41: 'CH', 420: 'CZ', 421: 'SK', 33: 'FR', 39: '
 const TLD = { de: 'DE', at: 'AT', ch: 'CH', cz: 'CZ', sk: 'SK', fr: 'FR', it: 'IT', es: 'ES', pt: 'PT', nl: 'NL', be: 'BE', lu: 'LU', uk: 'GB', ie: 'IE', dk: 'DK', se: 'SE', no: 'NO', fi: 'FI', is: 'IS', hu: 'HU', ro: 'RO', md: 'MD', bg: 'BG', gr: 'GR', cy: 'CY', hr: 'HR', si: 'SI', rs: 'RS', ba: 'BA', mk: 'MK', al: 'AL', ua: 'UA', lt: 'LT', lv: 'LV', ee: 'EE', mt: 'MT', tr: 'TR' };
 const FREE = /^(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|icloud|me|aol|gmx|web|t-online|freenet|mail|email|proton|protonmail|wp|o2|onet|op|interia|poczta|tlen|gazeta|orange|wanadoo|free|laposte|sfr|libero|virgilio|tiscali|alice|seznam|centrum|azet|zoznam|abv|ukr|i|bluewin|telenet|skynet|ziggo|kpnmail|freemail|citromail|telia|telefonica|terra|sapo)\.[a-z.]{2,7}$/i;
 const VAT = /^(AT|BE|BG|CY|CZ|DE|DK|EE|EL|GR|ES|FI|FR|HR|HU|IE|IT|LT|LU|LV|MT|NL|PT|RO|SE|SI|SK|GB|CHE)[A-Z0-9]{5,13}$/;
+/** nazwa do porównań: bez polskich znaków, form prawnych i znaków */
+const flat = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/spolka (z ograniczona odpowiedzialnoscia|jawna|komandytowa|cywilna|akcyjna)/g, ' ').replace(/\bsp\.? ?z ?o\.? ?o\.?|\bsp\.? ?[jk]\b\.?|\bs\.? ?[ac]\.?(?= |$)/g, ' ').replace(/[^a-z0-9]+/g, '');
+const tel9 = (s) => { const d = String(s || '').replace(/\D/g, ''); return d.length >= 9 ? d.slice(-9) : ''; };
 const TTL = 15 * 60000; const FRESH = 90 * 86400000;
 
 module.exports = ({ db, now, str, crm, asUser, prefKey, inspect, domainOf, cName, isSite, pool, PARTNERS = {} }) => {
@@ -31,8 +34,9 @@ module.exports = ({ db, now, str, crm, asUser, prefKey, inspect, domainOf, cName
   async function load(who, ms = 8000) {
     if (who?.kind !== 'crm') return null; const id = prefKey(who); const had = cache.get(id); if (had && had.at > now() - TTL) return had; if (loading.has(id)) return loading.get(id);
     const p = (async () => { try {
-      const rows = await crm(who.co, 'GET', 'clients', undefined, asUser(who)); const doms = new Set(); const all = [];
+      const rows = await crm(who.co, 'GET', 'clients', undefined, asUser(who)); const doms = new Set(); const names = new Map(); const tels = new Set(); const all = [];
       for (const c of Array.isArray(rows) ? rows : []) {
+        for (const n of new Set([flat(c.name), flat(c.company)])) if (n.length > 4) names.set(n, (names.get(n) || new Set()).add(flat(c.city))); const tl = tel9(c.phone); if (tl) tels.add(tl);
         const web = str(c.website, 300).trim(); const mail = str(c.email, 200).split(/[,;\s]/)[0].split('@')[1] || ''; let dom = web ? domainOf(/^https?:/i.test(web) ? web : `https://${web}`) : ''; if (!dom || !isSite(dom)) dom = mail && !FREE.test(mail) ? domainOf(`https://${mail}`) : ''; if (dom && !isSite(dom)) dom = ''; if (dom) doms.add(dom);
         const [country, guess] = countryOf(c, dom || (mail && mail.toLowerCase())); if (country === 'PL') continue;
         all.push({ id: c.id, name: str(c.company || c.name, 160).trim(), country, guess, city: str(c.city, 80), lead: c.stage === 'lead', category: str(c.category, 60), dom, url: web && dom && domainOf(/^https?:/i.test(web) ? web : `https://${web}`) === dom ? (/^https?:/i.test(web) ? web : `https://${web}`) : dom && `https://${dom}/` });
@@ -41,7 +45,10 @@ module.exports = ({ db, now, str, crm, asUser, prefKey, inspect, domainOf, cName
         [x.dom, ...(x.more || [])].filter(Boolean).forEach((d) => doms.add(d)); const w = x.name.toLowerCase().split(/[^a-z0-9]+/)[0]; const old = all.find((y) => (x.dom && y.dom === x.dom) || (y.country === x.country && y.name.toLowerCase().split(/[^a-z0-9]+/).includes(w)));
         if (old) old.about = x.about; else all.push({ name: x.name, country: x.country, guess: false, city: x.city || '', lead: false, category: '', dom: x.dom, url: x.dom && `https://${x.dom}/`, about: x.about, partner: true });
       }
-      all.sort((a, b) => !!b.about - !!a.about || a.lead - b.lead || a.country.localeCompare(b.country) || a.name.localeCompare(b.name)); await read(all, ms); const v = { at: now(), list: all, doms }; cache.set(id, v); return v;
+      all.sort((a, b) => !!b.about - !!a.about || a.lead - b.lead || a.country.localeCompare(b.country) || a.name.localeCompare(b.name)); await read(all, ms); 
+      /** ten sam telefon albo ta sama nazwa w tym samym mieście (gdy miasto znane): firma jest już w CRM-ie */
+      const has = (x) => { if ((x.phones || []).some((t) => tels.has(tel9(t)))) return true; const c = names.get(flat(x.name)); if (!c) return false; const m = flat(x.city); return !m || c.has('') || c.has(m); };
+      const v = { at: now(), list: all, doms, has }; cache.set(id, v); return v;
     } catch (e) { console.error('[finder] klienci z CRM-u', e.message); return had || null; } finally { loading.delete(id); } })();
     loading.set(id, p); return p;
   }

@@ -169,3 +169,9 @@ Konta: Administracja → Regiony → wybierz konto przy regionie → „Zapisz i
 Przy zakładaniu konta (Użytkownicy → Nowe konto) wybierz „Region kontrahentów” – konto od razu dostanie cały region.
 Import pliku z regionami: Klienci → Excel → plik → „Dalej – podgląd” → „Importuj”. Ten sam plik można wczytać ponownie, klienci się nie zdublują.
 Po imporcie pinezki stoją przy miejscowości (z kodu pocztowego), a dokładne adresy mapa ustala w tle.
+
+WYSZUKIWARKA KONTAKTÓW – TYLKO POLSKA (od v1.70): w RTM CRM szuka się firm, przetargów, targów i portali tylko w Polsce.
+Dotyczy to też Krisa i konektora Claude połączonego z kontem RTM. Blokadę trzyma Panel centralny (od v1.90).
+Mapa: kliknij miasto, żeby je dodać. Kliknij województwo, żeby je powiększyć i zobaczyć mniejsze miasta. „Całe województwo” dodaje wszystkie.
+Mniejszą miejscowość wpisz w polu pod mapą. Najwyżej 10 miejsc naraz; bez wyboru szukamy w całej Polsce.
+Zapisane wcześniej kontakty z zagranicy zostają w zakładce „Kontakty”.
