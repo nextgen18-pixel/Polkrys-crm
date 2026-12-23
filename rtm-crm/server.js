@@ -565,6 +565,7 @@ require('./connector')({ app, db, sec, wrap, HttpError });
 projApi = require('./projects')({ app, db, auth, wrap, HttpError, now, notifyUser, getUpload: () => upload.array('files', 10), UPLOAD_DIR, MAX_UPLOAD_MB });
 require('./integrations')({ app, db, auth, wrap, HttpError, now, notifyUser, getCore: () => core });
 routesApi = require('./routes')({ app, db, auth, wrap, HttpError, now, getCore: () => core });
+core.areas = require('./areas')({ app, db, auth, wrap, HttpError, now, getCore: () => core });
 core.regions = require('./regions')({ app, db, auth, wrap, HttpError, now, getCore: () => core });
 
 /* ----- Dane CRM ----- */
@@ -679,6 +680,10 @@ app.post('/api/clients/bulk', auth, wrap((req, res) => {
   } else if (act === 'category') {
     const st = db.prepare('UPDATE clients SET category=?, updated_at=? WHERE id=?');
     ok.forEach((c) => st.run(String(b.value ?? '').slice(0, 30), t, c.id));
+  } else if (act === 'area') { // region kontrahenta (REGION A…); konto regionu zostaje opiekunem
+    const rg = core.areas.resolve(b.value); const ao = core.feature(req.user, 'changeOwner') ? core.areas.ownerOf(rg) : null;
+    const st = db.prepare('UPDATE clients SET region=?, owner_id=COALESCE(?,owner_id), updated_at=? WHERE id=?');
+    ok.forEach((c) => st.run(rg, ao, t, c.id));
   } else if (act === 'group' || act === 'status') {
     const st = db.prepare(`UPDATE clients SET ${act === 'group' ? 'group_key' : 'status'}=?, updated_at=? WHERE id=?`);
     ok.forEach((c) => st.run(str(String(b.value ?? ''), 60), t, c.id));

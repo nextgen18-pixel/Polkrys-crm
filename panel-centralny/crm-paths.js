@@ -7,7 +7,7 @@ const NO_ANY = [
   /^users(\/|$)/, /^pending-users$/, /^me\/password$/, /^security(\/|$)/, /^session(\/|$)/, /^(login|logout|register|setup)$/,
   /^shares(\/|$)/, /^kris(\/|$)/, /^hub(\/|-|$)/, /^admin(\/|$)/, /^google(\/|$)/, /^push(\/|$)/, /^sms\/in(\/|$)/,
   /^import(\/|$)/, /^ws\/\d+\/import$/, /^clients\/bulk$/, /^ws\/\d+\/settings$/,
-  /^categories$/, /^regions(\/|$)/, /^calc\/(publish|reset)$/, /^lita\/(publish|reset)$/, /^offers\/(settings|mockups)$/, /^routes\/settings$/,
+  /^categories$/, /^regions(\/|$)/, /^areas(\/|$)/, /^calc\/(publish|reset)$/, /^lita\/(publish|reset)$/, /^offers\/(settings|mockups)$/, /^routes\/settings$/,
   // e-mail do klienta: wysyła tylko człowiek; asystent może najwyżej zapisać szkic (PUT clients/<id>/email-draft)
   /^email(\/|$)/, /^clients\/\d+\/emails$/, /^clients\/\d+\/email-files$/,
   /^me\/(menu|mine-first)$/, /^presence$/, /^config$/,

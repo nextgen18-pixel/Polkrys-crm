@@ -5,7 +5,7 @@ const ExcelJS = require('exceljs');
 const multer = require('multer');
 
 const CLIENT_COLS = [
-  ['name', 'Nazwa', 30], ['stage', 'Etap', 12], ['category', 'Kategoria', 18], ['group', 'Grupa', 14], ['company', 'Firma', 24], ['status', 'Status', 14],
+  ['name', 'Nazwa', 30], ['stage', 'Etap', 12], ['category', 'Kategoria', 18], ['group', 'Grupa', 14], ['company', 'Firma', 24], ['nip', 'NIP', 14], ['region', 'Region', 14], ['status', 'Status', 14],
   ['contact', 'Osoba kontaktowa', 24], ['phone', 'Telefon', 18], ['email', 'E-mail', 26], ['website', 'WWW', 26],
   ['address', 'Adres', 30], ['postal', 'Kod pocztowy', 12], ['city', 'Miasto', 18], ['voivodeship', 'Województwo', 18], ['country', 'Kraj', 8],
   ['owner', 'Opiekun', 20], ['bok', 'Opiekun BOK', 20], ['note', 'Notatki', 60],
@@ -55,7 +55,7 @@ module.exports = function excel({ app, db, auth, wrap, HttpError, now, requireRo
     const wsC = wb.addWorksheet(labels.clients || 'Klienci');
     wsC.columns = CLIENT_COLS.map(([key, header, width]) => ({ key, header, width }));
     clients.forEach((c) => wsC.addRow(c).alignment = { vertical: 'top', wrapText: true });
-    if (template) wsC.addRow({ name: 'Przykładowy klient', stage: 'klient', group: 'Nowi', company: 'Firma Sp. z o.o.', status: 'Aktywny', contact: 'Jan Kowalski', phone: '+48 600 000 000', email: 'kontakt@firma.pl', website: 'www.firma.pl', address: 'ul. Prosta 1', postal: '00-001', city: 'Warszawa', voivodeship: 'mazowieckie', country: 'PL', note: 'Notatka…' });
+    if (template) wsC.addRow({ name: 'Przykładowy klient', stage: 'klient', group: 'Nowi', company: 'Firma Sp. z o.o.', status: 'Aktywny', contact: 'Jan Kowalski', phone: '+48 600 000 000', email: 'kontakt@firma.pl', website: 'www.firma.pl', address: 'ul. Prosta 1', postal: '00-001', city: 'Warszawa', region: 'REGION A', voivodeship: 'mazowieckie', country: 'PL', note: 'Notatka…' });
     head(wsC);
 
     if (format === 'csv') {
@@ -125,7 +125,9 @@ module.exports = function excel({ app, db, auth, wrap, HttpError, now, requireRo
     email: ['email', 'mail', 'adresemail'],
     address: ['adres', 'address', 'ulica', 'adresfirmy'],
     city: ['miasto', 'miejscowosc', 'city'],
-    voivodeship: ['wojewodztwo', 'woj', 'region', 'land', 'bundesland', 'landbundesland', 'wojewodztwoland', 'wojland', 'stan', 'state', 'provinz'],
+    nip: ['nip', 'numernip', 'nrnip', 'vat', 'vatid'],
+    region: ['region', 'regionsprzedazy', 'regionhandlowy', 'rejon'],
+    voivodeship: ['wojewodztwo', 'woj', 'land', 'bundesland', 'landbundesland', 'wojewodztwoland', 'wojland', 'stan', 'state', 'provinz'],
     category: ['kategoria', 'asortyment', 'branza', 'rodzaj', 'kategoriaasortymentu'],
     country: ['kraj', 'country'],
     postal: ['kodpocztowy', 'kodpoczt', 'postal'],
@@ -145,7 +147,7 @@ module.exports = function excel({ app, db, auth, wrap, HttpError, now, requireRo
     const header = ws.getRow(1);
     const map = {};
     const heads = [];
-    header.eachCell((cell, col) => heads.push({ col, h: norm(cellText(cell.value)) }));
+    header.eachCell((cell, col) => { const label = cellText(cell.value).replace(/\s*\(atrybut\)\s*$/i, '').trim(); heads.push({ col, label, attr: /\(atrybut\)/i.test(cellText(cell.value)), h: norm(label) }); });
     const used = new Set();
     // pierwszeństwo: kolejność pól, potem kolejność nazw nagłówków (np. „Nazwa” przed „Kod”)
     for (const key of wanted) {
@@ -162,17 +164,37 @@ module.exports = function excel({ app, db, auth, wrap, HttpError, now, requireRo
         if (hit) { map[key] = hit.col; used.add(hit.col); break; }
       }
     }
+    if (wanted.includes('owner')) {
+      // „Handlowiec” i „Opiekun” w jednym pliku: opiekunem klienta jest handlowiec, a „Opiekun” to osoba z BOK
+      const hOf = (h) => heads.find((x) => x.h === h)?.col;
+      const hand = hOf('handlowiec'); const opk = hOf('opiekun');
+      if (hand && opk && !map.bok) { map.owner = hand; map.bok = opk; }
+      // „Kod” z nazwami lokali (np. „PIZZERIA ROMA”) + „Nazwa” z nazwą firmy → nazwa klienta = Kod, firma = Nazwa
+      const kod = hOf('kod'); const nz = hOf('nazwa');
+      if (kod && nz && map.name === nz && !map.company) {
+        const vals = []; ws.eachRow((row, i) => { if (i > 1) { const v = cellText(row.getCell(kod).value).trim(); if (v) vals.push(v); } });
+        const uniq = new Set(vals.map((v) => v.toLowerCase())).size;
+        if (vals.length && uniq >= vals.length * 0.99 && vals.filter((v) => /\p{L}{3}/u.test(v)).length >= vals.length * 0.8) { map.name = kod; map.company = nz; map.__keyed = true; }
+      }
+    }
+    const keyed = !!map.__keyed; delete map.__keyed;
+    const taken = new Set(Object.entries(map).filter(([k]) => k !== 'owner' && k !== 'bok').map(([, c]) => c));
+    const extra = heads.filter((x) => x.label && !taken.has(x.col)).slice(0, 12);
+    // „{pusty}”, „BRAK”, powtórzone linie i znaki z systemu („_x000D_”) → czysta wartość
+    const tidy = (v) => { const t = cellText(v).replace(/_x000D_/g, '').replace(/\r/g, '').trim(); return /^(\{pusty\}|brak|-+)$/i.test(t) ? '' : t; };
+    const uniqLines = (t) => [...new Set(t.split('\n').map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean))].join(' / ');
     const rows = [];
     ws.eachRow((row, i) => {
       if (i === 1) return;
       const o = {};
       for (const [key, col] of Object.entries(map)) {
         const v = row.getCell(col).value;
-        o[key] = key === 'when' ? v : cellText(v).trim();
+        o[key] = key === 'when' ? v : key === 'note' || key === 'text' ? cellText(v).replace(/_x000D_/g, '').trim() : ['region', 'status', 'owner', 'bok', 'address', 'city', 'postal', 'nip', 'phone'].includes(key) ? uniqLines(tidy(v)) : cellText(v).trim();
       }
+      if (extra.length) { o.__x = {}; extra.forEach((x) => { const v = uniqLines(tidy(row.getCell(x.col).value)); if (v) o.__x[x.label] = v.slice(0, 500); }); }
       rows.push(o);
     });
-    return { rows, map };
+    return { rows, map, keyed, extra: extra.map((x) => ({ label: x.label, attr: x.attr })) };
   }
   function parseWhen(v) {
     if (v instanceof Date) { // Excel: data „lokalna” zapisana jako UTC
@@ -365,7 +387,7 @@ module.exports = function excel({ app, db, auth, wrap, HttpError, now, requireRo
     d.voivodeship = v;
   }
   const PENDING = new Map(); // token → dane podglądu (30 min)
-  const FIELDS = ['company', 'status', 'phone', 'email', 'address', 'city', 'voivodeship', 'country', 'postal', 'website'];
+  const FIELDS = ['company', 'nip', 'region', 'status', 'phone', 'email', 'address', 'city', 'voivodeship', 'country', 'postal', 'website'];
 
   app.post('/api/import/preview', auth, upload.single('file'), wrap(async (req, res) => {
     const core = getCore();
@@ -375,14 +397,27 @@ module.exports = function excel({ app, db, auth, wrap, HttpError, now, requireRo
     const sheets = wb.worksheets;
     const byName = (re) => sheets.find((w) => re.test(norm(w.name)));
     const wsClients = byName(/^(klienci|clients|klient)/) || sheets[0];
-    const C = readSheet(wsClients, ['name', 'company', 'status', 'phone', 'email', 'address', 'city', 'voivodeship', 'country', 'postal', 'website', 'contact', 'note', 'owner', 'bok', 'category']);
+    const C = readSheet(wsClients, ['name', 'company', 'nip', 'region', 'status', 'phone', 'email', 'address', 'city', 'voivodeship', 'country', 'postal', 'website', 'contact', 'note', 'owner', 'bok', 'category']);
     if (!C.map || !C.map.name) throw new HttpError(400, 'W pierwszym arkuszu brakuje kolumny „Nazwa” (lub „Klient” / „Kod”). Pobierz szablon importu.');
+    // kolumna „Region” z nazwami województw / landów (starsze pliki) → to województwo, nie region handlowy
+    if (C.map.region && !C.map.voivodeship) {
+      const vs = C.rows.map((r) => r.region).filter(Boolean);
+      const isV = (v) => VOIVS.some((x) => norm(x) === norm(String(v).replace(/^woj(ewództwo|\.)?\s*/i, ''))) || ['DE', 'AT'].some((cc) => landOf(cc, v)) || /^zagranica/i.test(v);
+      if (vs.length && vs.filter(isV).length > vs.length / 2) { C.map.voivodeship = C.map.region; delete C.map.region; C.rows.forEach((r) => { r.voivodeship = r.region; delete r.region; }); }
+    }
     const wsTasks = byName(/^(zadania|checklista|tasks)/);
     const wsRems = byName(/^(przypomnienia|kalendarz|reminders)/);
     const tasks = wsTasks ? readSheet(wsTasks, ['client', 'text', 'done', 'color', 'note']).rows : [];
     const rems = wsRems ? readSheet(wsRems, ['client', 'when', 'title']).rows.map((r) => ({ ...r, when: parseWhen(r.when) })) : [];
     // cała baza firmy – duplikat może należeć do innego opiekuna
-    const all = db.prepare('SELECT id, name, city, owner_id, bok_id, stage FROM clients').all().map((c) => ({ ...c, s: prep(c.name) }));
+    const all = db.prepare('SELECT id, name, company, nip, city, owner_id, bok_id, stage FROM clients').all().map((c) => ({ ...c, s: prep(c.name) }));
+    // szybkie trafienia: ta sama nazwa / ten sam NIP (bez porównywania z całą bazą)
+    const add = (m, k, c) => { if (k) (m.get(k) || m.set(k, []).get(k)).push(c); };
+    const byKey = new Map(); const byNip = new Map(); const nipD = (v) => String(v || '').replace(/[^0-9]/g, '');
+    all.forEach((c) => { add(byKey, norm(c.name), c); add(byNip, nipD(c.nip), c); });
+    const nipInFile = new Map(); C.rows.forEach((r) => { const n = nipD(r.nip); if (n) nipInFile.set(n, (nipInFile.get(n) || 0) + 1); });
+    const uname = new Map(db.prepare('SELECT id, name FROM users').all().map((u) => [u.id, u.name]));
+    const claimed = new Set(); // klient z CRM pasuje najwyżej do jednego wiersza pliku z kodami
     const rows = [];
     const inFile = [];
     let skippedEmpty = 0;
@@ -390,13 +425,28 @@ module.exports = function excel({ app, db, auth, wrap, HttpError, now, requireRo
       const nm = String(r.name || '').trim().slice(0, 200);
       if (!nm) { skippedEmpty++; return; }
       const s = prep(nm);
-      const matches = all.map((c) => ({ c, score: similarity(s, c.s) })).filter((x) => x.score >= 0.65).sort((a, b) => b.score - a.score).slice(0, 3)
+      const rn = nipD(r.nip);
+      const free = (l) => (l || []).filter((c) => !claimed.has(c.id));
+      let hits = [];
+      if (C.keyed) {
+        let c = free(byKey.get(norm(nm)))[0] || free(byKey.get(norm(r.company))).find((x) => !rn || !nipD(x.nip) || nipD(x.nip) === rn);
+        if (!c && rn && nipInFile.get(rn) === 1) { const l = free(byNip.get(rn)); if (l.length === 1) [c] = l; }
+        if (c) { hits = [{ c, score: 1 }]; claimed.add(c.id); }
+        // podobna nazwa: tylko gdy NIP i miejscowość nie mówią, że to ktoś inny
+        else {
+          const s2 = r.company ? prep(r.company) : null;
+          hits = all.filter((x) => !claimed.has(x.id) && !(rn && nipD(x.nip) && nipD(x.nip) !== rn) && !(x.city && r.city && norm(x.city) !== norm(r.city)))
+            .map((x) => ({ c: x, score: Math.min(0.94, Math.max(similarity(s, x.s), s2 ? similarity(s2, x.s) : 0)) })).filter((x) => x.score >= 0.65);
+        }
+      } else hits = all.map((c) => ({ c, score: similarity(s, c.s) })).filter((x) => x.score >= 0.65);
+      const matches = hits.sort((a, b) => b.score - a.score).slice(0, 3)
         .map(({ c, score }) => {
           // cudzy klient: tylko informacja, że istnieje i kto jest opiekunem – bez szczegółów
           const see = core.canSeeClient(req.user, c);
-          return { id: see ? c.id : null, name: c.name, city: see ? c.city : '', score: Math.round(score * 100), owner: db.prepare('SELECT name FROM users WHERE id=?').get(c.owner_id)?.name || '', canEdit: see && core.canEditClient(req.user, c), hidden: !see };
+          return { id: see ? c.id : null, name: c.name, city: see ? c.city : '', score: Math.round(score * 100), owner: uname.get(c.owner_id) || '', canEdit: see && core.canEditClient(req.user, c), hidden: !see };
         });
-      const dupInFile = inFile.map((x) => ({ row: x.row, name: x.name, score: Math.round(similarity(s, x.s) * 100) })).filter((x) => x.score >= 65).slice(0, 2);
+      // plik z niepowtarzalnymi kodami: podobne nazwy w pliku to różne lokale
+      const dupInFile = C.keyed ? [] : inFile.map((x) => ({ row: x.row, name: x.name, score: Math.round(similarity(s, x.s) * 100) })).filter((x) => x.score >= 65).slice(0, 2);
       inFile.push({ row: idx + 2, name: nm, s });
       const data = { name: nm };
       [...FIELDS, 'contact', 'note', 'owner', 'bok', 'category'].forEach((f) => { if (C.map[f] && r[f]) data[f] = String(r[f]).slice(0, f === 'note' ? 20000 : 500); });
@@ -405,8 +455,16 @@ module.exports = function excel({ app, db, auth, wrap, HttpError, now, requireRo
         // adres „ulica kod miasto” → ulica + kod (+ miasto, jeśli brak kolumny Miejscowość)
         if (sp && (!data.city || norm(sp.city) === norm(data.city))) { data.address = sp.address; if (!data.city) data.city = sp.city; if (!data.postal) data.postal = sp.postal; }
       }
+      if (data.nip) { // „PL 558-173-18-99” → 5581731899; „DE 357071303” → DE357071303 i kraj DE
+        const nc = /^\s*([A-Za-z]{2})\s*\d/.exec(data.nip)?.[1].toUpperCase(); const abroad = nc && nc !== 'PL';
+        data.nip = abroad ? data.nip.replace(/[^0-9A-Za-z]/g, '').toUpperCase().slice(0, 20) : nipD(data.nip).slice(0, 20);
+        if (abroad && !data.country) data.country = nc === 'EL' ? 'GR' : nc;
+      }
+      if (data.region) data.region = core.areas.clean(data.region);
+      if (data.city && C.keyed) data.city = titleIfUpper(data.city.replace(/\s+/g, ' ')).replace(/(\s)(Nad|Pod|K|I|W|Na)(?=\s)/g, (x, p1, w) => p1 + w.toLowerCase());
       normalizeRegion(data);
-      rows.push({ i: rows.length, row: idx + 2, data, matches, dupInFile });
+      if (!data.voivodeship && data.postal) { const ap = core.areas.approx(data); if (ap?.voiv) data.voivodeship = ap.voiv; }
+      rows.push({ i: rows.length, row: idx + 2, data, extra: r.__x || {}, matches, dupInFile });
     });
     const token = require('crypto').randomBytes(12).toString('hex');
     PENDING.set(token, { userId: req.user.id, rows, tasks, rems, at: Date.now() });
@@ -437,7 +495,14 @@ module.exports = function excel({ app, db, auth, wrap, HttpError, now, requireRo
       rows.forEach((r) => { const id = core.regions.ownerForData(r.data); if (id) by[um.get(id) || '?'] = (by[um.get(id) || '?'] || 0) + 1; else unknown++; });
       regions = { by, unknown };
     }
-    res.json({ token, regions, owners: people('owner'), boks: people('bok'), rows: rows.map(({ i, row, data, matches, dupInFile }) => ({ i, row, name: data.name, city: data.city || '', phone: data.phone || '', matches, dupInFile })),
+    // regiony z pliku: ile kontrahentów i które konto je prowadzi
+    let areas = null;
+    if (C.map.region) {
+      const cnt = new Map(); rows.forEach((r) => { if (r.data.region) { r.data.region = core.areas.resolve(r.data.region); cnt.set(r.data.region, (cnt.get(r.data.region) || 0) + 1); } });
+      areas = [...cnt].sort((a, b) => a[0].localeCompare(b[0], 'pl', { numeric: true })).map(([name, count]) => ({ name, count, owner: uname.get(core.areas.ownerOf(name)) || '' }));
+    }
+    const extra = (C.extra || []).map((x) => ({ ...x, count: rows.filter((r) => r.extra[x.label]).length })).filter((x) => x.count);
+    res.json({ token, regions, areas, extra, keyed: C.keyed, owners: people('owner'), boks: people('bok'), rows: rows.map(({ i, row, data, matches, dupInFile }) => ({ i, row, name: data.name, city: data.city || '', phone: data.phone || '', matches, dupInFile })),
       skippedEmpty, tasks: tasks.length, reminders: rems.length, columns: Object.keys(C.map) });
   }));
 
@@ -467,8 +532,27 @@ module.exports = function excel({ app, db, auth, wrap, HttpError, now, requireRo
     const catFor = (d) => (d.category ? core.ensureCategory(d.category) : catAll);
     const byRegion = b.byRegion === true && canPeople && core.regions?.configured();
     // opiekun: z kolumny „Opiekun” w pliku → wg regionu (województwo / kod / mapa) → wybrany w oknie importu
-    const ownerFor = (d) => userOk(ownerMap[String(d.owner || '').trim()]) || (byRegion ? userOk(core.regions.ownerForData(d)) : null);
+    const areaOwner = canPeople && b.byArea !== false ? new Map(core.areas.list().filter((a) => a.ownerId).map((a) => [a.name, a.ownerId])) : new Map();
+    const ownerFor = (d) => areaOwner.get(d.region) || userOk(ownerMap[String(d.owner || '').trim()]) || (byRegion ? userOk(core.regions.ownerForData(d)) : null);
     const bokFor = (d) => userOk(bokMap[String(d.bok || '').trim()]);
+    // pozostałe kolumny pliku (np. Trasa, Teren, Handlowiec) → własne pola klienta; nowe pole dodaje administrator
+    const xcols = new Map();
+    if (Array.isArray(b.extra) && b.extra.length) {
+      const cols = core.getConfig().columns.slice(); let added = false;
+      b.extra.slice(0, 12).forEach((l) => {
+        // „Handlowiec” / „Opiekun” z pliku to tylko informacja – nie mylić z opiekunem ustawionym w CRM
+        const label = { handlowiec: 'Handlowiec (z pliku)', opiekun: 'Opiekun BOK (z pliku)' }[norm(l)] || String(l).slice(0, 40); let c = cols.find((x) => norm(x.name) === norm(label));
+        if (!c && core.isAdmin(req.user) && cols.length < 40) { c = { key: `x_${norm(label).slice(0, 24)}`, name: label === label.toUpperCase() ? label.charAt(0) + label.slice(1).toLowerCase() : label, type: 'text', options: [], inTable: false }; cols.push(c); added = true; }
+        if (c) xcols.set(String(l), c);
+      });
+      if (added) core.setSetting('columns', cols);
+    }
+    const setExtra = (id, x, over) => {
+      if (!xcols.size || !x) return;
+      const cur = JSON.parse(db.prepare('SELECT custom FROM clients WHERE id=?').get(id)?.custom || '{}'); let ch = false;
+      xcols.forEach((c, l) => { if (x[l] && (over || !cur[c.key])) { cur[c.key] = c.type === 'number' ? Number(x[l]) || 0 : x[l]; ch = true; } });
+      if (ch) db.prepare('UPDATE clients SET custom=? WHERE id=?').run(JSON.stringify(cur), id);
+    };
     const stats = { added: 0, updated: 0, skipped: 0, tasks: 0, reminders: 0 };
     const nameToId = new Map();
     const t = now();
@@ -482,8 +566,9 @@ module.exports = function excel({ app, db, auth, wrap, HttpError, now, requireRo
           const id = Number(dec.slice(7));
           const c = core.clientById(id);
           if (!c || !core.canEditClient(req.user, c)) { stats.skipped++; continue; }
-          const set = FIELDS.filter((f) => d[f] && (overwrite || (overwriteAddr && ADDR.includes(f)) || !String(c[f] || '').trim() || (f === 'country' && (c[f] || 'PL') === 'PL')));
+          const set = FIELDS.filter((f) => d[f] && (overwrite || f === 'region' || (overwriteAddr && ADDR.includes(f)) || !String(c[f] || '').trim() || (f === 'country' && (c[f] || 'PL') === 'PL')));
           if (set.length) db.prepare(`UPDATE clients SET ${set.map((f) => `${f}=?`).join(',')}, updated_at=? WHERE id=?`).run(...set.map((f) => (f === 'country' ? d[f].toUpperCase().slice(0, 4) : d[f])), t, id);
+          setExtra(id, r.extra, overwrite);
           { const ck = catFor(d); if (ck && (overwrite || !c.category)) db.prepare('UPDATE clients SET category=?, updated_at=? WHERE id=?').run(ck, t, id); }
           if (peopleExisting) {
             const o = ownerFor(d); const k = bokFor(d);
@@ -503,6 +588,7 @@ module.exports = function excel({ app, db, auth, wrap, HttpError, now, requireRo
         const ins = db.prepare(`INSERT INTO clients (owner_id,name,note,stage,group_key,bok_id,${FIELDS.join(',')},created_at,updated_at) VALUES (?,?,'',?,?,?,${FIELDS.map(() => '?').join(',')},?,?)`)
           .run(ownerFor(d) || ownerId, d.name, stage, group, bokFor(d) || bokId, ...vals, t, t);
         const nid = Number(ins.lastInsertRowid);
+        setExtra(nid, r.extra, true);
         { const ck = catFor(d); if (ck) db.prepare('UPDATE clients SET category=? WHERE id=?').run(ck, nid); }
         if (d.contact) db.prepare('UPDATE clients SET contacts=? WHERE id=?').run(JSON.stringify([{ name: d.contact.slice(0, 120), role: '', phone: '', email: '' }]), nid);
         addNote(nid, d.note);

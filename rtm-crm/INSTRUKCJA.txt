@@ -161,3 +161,11 @@ Treść może napisać asystent (przyciski „Napisz w treści”, „Pokaż pro
 Asystent wie, którego klienta masz otwartego: „napisz mi maila do tego klienta” → „Otwórz e-mail” albo „Kopiuj” (sama treść, do Outlooka lub Gmaila). Podgląd ekranu wyłączysz nad polem pisania.
 Tłumacz pod treścią: wybierz język → „Przetłumacz i sprawdź”. AI tłumaczy, potem porównuje z oryginałem i pokazuje poprawki.
 Odpowiedzi klientów przychodzą do zwykłej skrzynki, nie do CRM-u. Po odtworzeniu CRM-u z kopii hasła do skrzynek trzeba wpisać od nowa.
+
+REGIONY KONTRAHENTÓW (od v1.69): pole „Region” na karcie klienta (np. REGION A), kolumna i filtr na liście, kolumna w imporcie i eksporcie.
+Mapa (Trasy): kolorowe obszary i duże nazwy regionów w tle, przyciski A, B, C… pokazują jeden region. „regiony w tle mapy” włącza i wyłącza tło.
+Obszar ma kolor regionu, który ma w okolicy najwięcej kontrahentów.
+Konta: Administracja → Regiony → wybierz konto przy regionie → „Zapisz i przydziel kontrahentów”.
+Przy zakładaniu konta (Użytkownicy → Nowe konto) wybierz „Region kontrahentów” – konto od razu dostanie cały region.
+Import pliku z regionami: Klienci → Excel → plik → „Dalej – podgląd” → „Importuj”. Ten sam plik można wczytać ponownie, klienci się nie zdublują.
+Po imporcie pinezki stoją przy miejscowości (z kodu pocztowego), a dokładne adresy mapa ustala w tle.

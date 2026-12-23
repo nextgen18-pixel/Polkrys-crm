@@ -46,6 +46,7 @@ const DEFAULT_GROUPS = [
 const BUILTIN_COLUMNS = [
   { key: 'group', name: 'Grupa', builtin: true },
   { key: 'city', name: 'Miasto', builtin: true },
+  { key: 'region', name: 'Region', builtin: true },
   { key: 'voivodeship', name: 'Woj.', builtin: true },
   { key: 'country', name: 'Kraj', builtin: true },
   { key: 'owner', name: 'Opiekun', builtin: true },
@@ -121,7 +122,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
   for (const [n, d] of [['stage', "TEXT NOT NULL DEFAULT 'client'"], ['group_key', "TEXT NOT NULL DEFAULT ''"], ['bok_id', 'INTEGER'],
     ['city', "TEXT NOT NULL DEFAULT ''"], ['voivodeship', "TEXT NOT NULL DEFAULT ''"], ['country', "TEXT NOT NULL DEFAULT 'PL'"],
     ['postal', "TEXT NOT NULL DEFAULT ''"], ['website', "TEXT NOT NULL DEFAULT ''"], ['contacts', "TEXT NOT NULL DEFAULT '[]'"],
-    ['custom', "TEXT NOT NULL DEFAULT '{}'"], ['phone_cc', "TEXT NOT NULL DEFAULT '+48'"], ['category', "TEXT NOT NULL DEFAULT ''"], ['nip', "TEXT NOT NULL DEFAULT ''"]]) addCol('clients', n, d);
+    ['custom', "TEXT NOT NULL DEFAULT '{}'"], ['phone_cc', "TEXT NOT NULL DEFAULT '+48'"], ['category', "TEXT NOT NULL DEFAULT ''"], ['nip', "TEXT NOT NULL DEFAULT ''"], ['region', "TEXT NOT NULL DEFAULT ''"]]) addCol('clients', n, d);
   const taskCols = (t) => {
     addCol(t, 'due_at', 'INTEGER'); addCol(t, 'remind_before', 'INTEGER'); addCol(t, 'notified_remind', 'INTEGER NOT NULL DEFAULT 0');
     addCol(t, 'notified_overdue', 'INTEGER NOT NULL DEFAULT 0'); addCol(t, 'done_at', 'INTEGER');
@@ -240,6 +241,8 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
     });
     setSetting('privacy_v1', true);
   }
+  /** kolumna dodana w nowej wersji (Region) pojawia się też przy wcześniej zapisanym układzie kolumn */
+  const withNewColumns = (l) => { if (l.some((x) => x.key === 'region')) return l; const o = [...l]; const i = o.findIndex((x) => x.key === 'city'); o.splice(i + 1, 0, BUILTIN_COLUMNS.find((x) => x.key === 'region')); return o; };
   function getConfig() {
     let sections = getSetting('sections', null) || DEFAULT_SECTIONS;
     sections = sections.filter((s) => SECTION_TYPES.includes(s.type));
@@ -261,7 +264,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
       groups: getSetting('groups', DEFAULT_GROUPS),
       categories: getSetting('categories', []),
       columns: getSetting('columns', []),
-      builtinColumns: getSetting('builtin_columns', BUILTIN_COLUMNS),
+      builtinColumns: withNewColumns(getSetting('builtin_columns', BUILTIN_COLUMNS)),
       statuses: getSetting('statuses', oldS.statuses || ['Aktywny', 'Wstrzymany', 'Zakończony']),
       colors: getSetting('colors', oldS.colors || { red: 'Ważne', orange: 'Pilne', yellow: 'Do sprawdzenia', green: 'Na dobrej drodze', blue: 'Info', purple: 'Prywatne' }),
       perms,
@@ -392,7 +395,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
       hiddenSections: sections.hiddenSecs || [],
       allowRegister: isAdmin(u) ? getSetting('allow_register', true) : undefined,
       notes: { main: noteLevel(u, 'main'), bok: noteLevel(u, 'bok') },
-      scopeAll: scopeAll(u), users, voivodeships: VOIVODESHIPS, lands: LANDS, canNote: feature(u, 'addNotes'),
+      scopeAll: scopeAll(u), users, areas: core.areas?.list().map(({ name, color, ownerId }) => ({ name, color, ownerId })) || [], voivodeships: VOIVODESHIPS, lands: LANDS, canNote: feature(u, 'addNotes'),
       perms: isAdmin(u) ? cfg.perms : undefined,
       allSections: isAdmin(u) ? cfg.sections : undefined,
       allColumns: isAdmin(u) ? cfg.columns : undefined,
@@ -467,7 +470,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
         const o = { id: id(x.id) || `u${req.user.id}${crypto.randomBytes(3).toString('hex')}`, type: x.type, name: str(x.name, 40).trim() || 'Lista', icon: str(x.icon, 8) || '★' };
         if (!o.id.startsWith(`u${req.user.id}`)) o.id = `u${req.user.id}${o.id}`.slice(0, 40);
         if (x.type === 'clientlist') {
-          o.filter = {}; ['country', 'voivodeship', 'city', 'group', 'owner', 'bok', 'stage'].forEach((k) => { if (x.filter?.[k]) o.filter[k] = str(String(x.filter[k]), 60); });
+          o.filter = {}; ['country', 'voivodeship', 'region', 'city', 'group', 'owner', 'bok', 'stage'].forEach((k) => { if (x.filter?.[k]) o.filter[k] = str(String(x.filter[k]), 60); });
           if (x.manual || !Object.keys(o.filter).length) o.manual = true;
           if (o.manual && x.exclusive) o.exclusive = true;
         }
@@ -512,7 +515,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
         if (s.type === 'clientlist') {
           const f = s.filter || {};
           out.filter = {};
-          ['country', 'voivodeship', 'city', 'group', 'owner', 'bok'].forEach((k) => { if (f[k]) out.filter[k] = str(String(f[k]), 60); });
+          ['country', 'voivodeship', 'region', 'city', 'group', 'owner', 'bok'].forEach((k) => { if (f[k]) out.filter[k] = str(String(f[k]), 60); });
           if (s.manual || !Object.keys(out.filter).length) out.manual = true; // lista bez filtra = lista ręczna
           if (out.manual && s.exclusive) out.exclusive = true; // klienci z listy nie pokazują się w sekcji Klienci
         }
@@ -696,7 +699,7 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
       const nexts = [['meet', c.next_meet], ['rem', c.next_rem], ['task', c.next_task]].filter((x) => x[1]).sort((a, b) => a[1] - b[1]);
       return {
         id: c.id, name: c.name, stage: c.stage, group: c.group_key, category: c.category || '', color: marks.get(c.id) || '', ownerId: c.owner_id, bokId: c.bok_id,
-        company: c.company, city: c.city, voivodeship: c.voivodeship, country: c.country, postal: c.postal,
+        company: c.company, city: c.city, region: c.region || '', voivodeship: c.voivodeship, country: c.country, postal: c.postal,
         phone: c.phone, phoneCc: c.phone_cc, email: c.email, website: c.website, address: c.address, status: c.status, nip: c.nip || '',
         custom: filterCustom(u, c.custom), createdAt: c.created_at, updatedAt: c.updated_at,
         tasksTotal: c.tasks_total, tasksDone: c.tasks_done,
@@ -739,6 +742,12 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
       }
     }
     if (typeof b.group === 'string') { sets.push('group_key=?'); vals.push(str(b.group, 30)); }
+    if (typeof b.region === 'string') {
+      const rg = core.areas ? core.areas.resolve(b.region) : str(b.region, 60).trim(); sets.push('region=?'); vals.push(rg);
+      // zmiana regionu = klient przechodzi do osoby, która prowadzi ten region (chyba że opiekuna wybrano ręcznie)
+      const ao = !isNew && b.ownerId === undefined && feature(u, 'changeOwner') && rg !== db.prepare('SELECT region FROM clients WHERE id=?').get(id)?.region ? core.areas?.ownerOf(rg) : null;
+      if (ao) { sets.push('owner_id=?'); vals.push(ao); }
+    }
     if (typeof b.category === 'string') { sets.push('category=?'); vals.push(str(b.category, 30)); }
     if (b.stage === 'lead' || b.stage === 'client') { sets.push('stage=?'); vals.push(b.stage); }
     if (b.contacts !== undefined && Array.isArray(b.contacts)) {
@@ -1491,9 +1500,10 @@ module.exports = function core({ app, db, auth, wrap, HttpError, now, notifyUser
   }
   setInterval(digest, 5 * 60e3);
 
-  return {
+  const core = {
     lateMigrate,
     guardClient, canSeeClient, canEditClient, isAdmin, isBoss, bossIds, mgmtIds, hiddenFor, meetVisible, visibleWhere, ensureCategory, roleOf, getConfig, typeLevel, feature,
     clientById, applyTaskFields, reminderTarget, rolesList, roleKeys, LEVEL_OF: LEVEL, noteLevel, visibleNoteKinds, requireSection, scopeAll, notifyMentions, getSetting, setSetting, LEVEL,
   };
+  return core; // moduły dokładają swoje części (core.areas, core.regions…)
 };

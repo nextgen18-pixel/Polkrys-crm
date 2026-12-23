@@ -191,7 +191,8 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
         if (c.geo_q === k && c.lat !== null) continue;
         try {
           const g = await geocodeClient(c);
-          db.prepare('UPDATE clients SET lat=?, lng=?, geo_q=? WHERE id=?').run(g?.lat ?? null, g?.lng ?? null, k, c.id);
+          const ap = g ? null : core().areas?.approx(c); // adresu nie ma na mapie → zostaje miejscowość z kodu pocztowego
+          db.prepare('UPDATE clients SET lat=?, lng=?, geo_q=? WHERE id=?').run((g || ap)?.lat ?? null, (g || ap)?.lng ?? null, k, c.id);
         } catch (e) {
           console.error('geocode', e.message);
           await sleep(5000);
@@ -200,6 +201,11 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
     } finally { busy = false; }
   }
   const needsGeo = (c) => !c.geo_manual && !!(c.city || c.address) && (c.geo_q !== geoKey(c));
+  /** Zanim mapa ustali dokładny adres: od razu miejscowość z kodu pocztowego (bez pytania serwisów z zewnątrz) */
+  function placeApprox(rows) {
+    const st = db.prepare('UPDATE clients SET lat=?, lng=? WHERE id=? AND lat IS NULL');
+    db.transaction(() => rows.forEach((c) => { if (c.lat !== null || !needsGeo(c)) return; const a = core().areas?.approx(c); if (!a) return; st.run(a.lat, a.lng, c.id); c.lat = a.lat; c.lng = a.lng; }))();
+  }
   function enqueue(ids, first = false) {
     // przystanki trasy mają pierwszeństwo przed resztą klientów
     if (first) { ids.slice().reverse().forEach((id) => { const i = queue.indexOf(id); if (i >= 0) queue.splice(i, 1); queue.unshift(id); }); }
@@ -211,14 +217,15 @@ module.exports = function routes({ app, db, auth, wrap, HttpError, now, getCore 
   app.get('/api/map/clients', auth, wrap((req, res) => {
     const u = req.user;
     const v = core().visibleWhere(u);
-    const rows = db.prepare(`SELECT c.id, c.name, c.city, c.address, c.postal, c.country, c.voivodeship, c.group_key, c.owner_id, c.bok_id, c.stage, c.phone, c.phone_cc,
+    const rows = db.prepare(`SELECT c.id, c.name, c.city, c.address, c.postal, c.country, c.voivodeship, c.region, c.group_key, c.owner_id, c.bok_id, c.stage, c.phone, c.phone_cc,
       c.lat, c.lng, c.geo_q, c.geo_manual, c.status, c.created_at, (SELECT MAX(n.created_at) FROM client_notes n WHERE n.client_id=c.id) AS last_note FROM clients c WHERE ${v.sql}`).all(...v.params);
+    placeApprox(rows);
     const pend = rows.filter(needsGeo).map((c) => c.id);
     if (pend.length && req.query.geocode !== '0') enqueue(pend);
     res.json({
       pending: pend.length, noCity: rows.filter((c) => !c.city && !c.address && c.lat === null).length,
       notFound: rows.filter((c) => c.lat === null && !needsGeo(c) && (c.city || c.address)).length,
-      clients: rows.map((c) => ({ id: c.id, name: c.name, city: c.city, address: c.address, postal: c.postal, country: c.country, voivodeship: c.voivodeship,
+      clients: rows.map((c) => ({ id: c.id, name: c.name, city: c.city, address: c.address, postal: c.postal, country: c.country, voivodeship: c.voivodeship, region: c.region || '',
         group: c.group_key, ownerId: c.owner_id, bokId: c.bok_id, stage: c.stage, phone: c.phone, phoneCc: c.phone_cc, status: c.status,
         lat: c.lat, lng: c.lng, manual: !!c.geo_manual, pending: needsGeo(c), lastNote: c.last_note || null, createdAt: c.created_at })),
     });

@@ -1046,13 +1046,18 @@ function newUserDialog() {
       <label class="field"><span>Hasło startowe * (min. 8 znaków)</span><input name="password" minlength="8" required autocomplete="new-password"></label>
       <label class="field"><span>Rola</span><select name="role">${optList(Object.entries(ROLE_NAMES), 'sales')}</select></label>
     </div>
+    ${areaNames().length ? `<label class="field"><span>Region kontrahentów</span><select name="region">${areaOpts('', '— bez regionu —')}</select><small class="m">Nowe konto od razu dostanie wszystkich kontrahentów z tego regionu.</small></label>` : ''}
     <p class="muted small">Login i hasło przekaż osobie osobiście. Po utworzeniu konta możesz ustawić jej dostęp do każdej sekcji (🔑 Uprawnienia).</p>
     <label class="chk"><input type="checkbox" name="perms" checked> od razu ustaw uprawnienia do sekcji</label>`, {
     submit: 'Utwórz konto', wide: true,
     onSubmit: async (fd) => {
       const b = Object.fromEntries(fd);
       const r = await api('/api/users', { method: 'POST', body: { name: b.name, login: b.login, password: b.password, role: b.role } });
-      toast('Utworzono konto ✅'); await loadConfig();
+      if (b.region) {
+        const a = await api('/api/areas/assign', { method: 'POST', body: { name: b.region, ownerId: Number(r.id), apply: true } });
+        toast(`Utworzono konto ✅ ${b.region}: przydzielono ${a.done} kontrahentów`); await loadClients(true);
+      } else toast('Utworzono konto ✅');
+      await loadConfig();
       if (b.perms && b.role !== 'admin') setTimeout(() => userPermsDialog({ id: Number(r.id), name: b.name, role: b.role }), 50); else renderView();
     },
   });
@@ -1093,13 +1098,45 @@ async function userPermsDialog(u) {
   });
   m.form.querySelectorAll('[data-all]').forEach((b) => b.addEventListener('click', () => m.form.querySelectorAll('[data-ps]').forEach((x) => { x.value = b.dataset.all; })));
 }
+/* ---------- Regiony kontrahentów (pole „Region”): kolor na mapie + konto, które je prowadzi ---------- */
+async function areasCard(host) {
+  let list = (await api('/api/areas')).map((a) => ({ ...a, was: a.name }));
+  const collect = () => host.querySelectorAll('[data-ar]').forEach((r) => { const a = list[Number(r.dataset.ar)]; a.name = r.querySelector('[data-ar-n]').value.trim(); a.color = r.querySelector('[data-ar-c]').value; a.ownerId = Number(r.querySelector('[data-ar-o]').value) || null; });
+  const draw = () => {
+    host.innerHTML = `<div class="card glass pad reg" style="margin-bottom:14px"><h3 style="margin-top:0">Regiony kontrahentów</h3>
+      <p class="m small">To pole „Region” u klienta (np. REGION A). Wybierz konto, które prowadzi region – po kliknięciu „Zapisz i przydziel” dostanie ono wszystkich kontrahentów z tego regionu. Kolor widać na mapie w Trasach.</p>
+      <div class="ar-list">${list.map((a, i) => `<div class="ar-r" data-ar="${i}"><input type="color" data-ar-c value="${esc(a.color || '#1F6FEB')}" aria-label="Kolor regionu"><input data-ar-n value="${esc(a.name)}" maxlength="60" aria-label="Nazwa regionu">
+        <select data-ar-o aria-label="Konto, które prowadzi region">${userOpts(a.ownerId || '', (u) => !u.parentId, '— bez konta —')}</select><small class="m">${a.count || 0} kontrahentów</small>
+        ${a.count ? '' : `<button class="icon-btn del" data-ar-del="${i}" title="Usuń pusty region">✕</button>`}</div>`).join('') || '<p class="m">Nie ma jeszcze regionów. Pojawią się po imporcie pliku z kolumną „Region” albo dodaj je tutaj.</p>'}</div>
+      <div class="btn-row mt"><button class="btn sm" data-ar-add>＋ Region</button><span class="spacer"></span><button class="btn" data-ar-save>Zapisz</button><button class="btn pri" data-ar-assign>Zapisz i przydziel kontrahentów</button></div></div>`;
+  };
+  draw();
+  const save = async () => { collect(); list = (await api('/api/areas', { method: 'PUT', body: { areas: list } })).map((a) => ({ ...a, was: a.name })); await loadConfig(); await loadClients(true); draw(); };
+  host.onclick = async (e) => {
+    const t = e.target;
+    try {
+      if (t.closest('[data-ar-add]')) { collect(); list.push({ name: `REGION ${String.fromCharCode(65 + Math.min(25, list.length))}`, color: OWNER_COLORS[list.length % OWNER_COLORS.length], ownerId: null, count: 0 }); return draw(); }
+      const d = t.closest('[data-ar-del]'); if (d) { collect(); list.splice(Number(d.dataset.arDel), 1); return draw(); }
+      if (t.closest('[data-ar-save]')) { await save(); return toast('Zapisano regiony'); }
+      if (t.closest('[data-ar-assign]')) {
+        await save();
+        const p = await api('/api/areas/assign', { method: 'POST', body: {} });
+        const no = p.rows.filter((r) => !r.owner && r.count);
+        if (!p.change) return toast(no.length === p.rows.length ? 'Najpierw wybierz konta przy regionach' : 'Zapisano. Wszyscy kontrahenci są już przydzieleni.');
+        modal('Przydział kontrahentów do kont', `<table class="tbl"><thead><tr><th>Region</th><th>Konto</th><th>Kontrahentów</th><th>Zmieni opiekuna</th></tr></thead><tbody>${p.rows.filter((r) => r.count).map((r) => `<tr><td>${areaTag(r.name)}</td><td>${esc(r.owner) || '<span class="m">bez konta – bez zmian</span>'}</td><td>${r.count}</td><td><b>${r.change}</b></td></tr>`).join('')}</tbody></table>`, {
+          submit: `Przydziel (${p.change})`, onSubmit: async () => { const r = await api('/api/areas/assign', { method: 'POST', body: { apply: true } }); await loadClients(true); S.detail.clear(); toast(`Przydzielono kontrahentów: ${r.done}`); draw(); },
+        });
+      }
+    } catch (er) { toast(er.message, true); }
+  };
+}
 /* ---------- Regiony sprzedaży: województwo → region → opiekun ---------- */
 async function adminRegions(body) {
   const cfg = await api('/api/regions');
   const cityTxt = () => Object.entries(cfg.cities).map(([k, v]) => `${k} = ${cfg.regions.find((r) => r.key === v)?.name || v}`).join('\n');
   const draw = () => {
-    body.innerHTML = `<div class="card glass pad reg">
-      <h3 style="margin-top:0">🗺 Regiony sprzedaży</h3>
+    body.innerHTML = `<div id="areas-card"></div><div class="card glass pad reg">
+      <h3 style="margin-top:0">🗺 Podział według województw</h3>
       <p class="m small">Każdy klient trafia do regionu według województwa. CRM ustala je z kolumny „Województwo”, z położenia na mapie albo z kodu pocztowego. Opiekun regionu jest przypisywany przy imporcie (opcja w oknie importu) albo przyciskiem poniżej.</p>
       <div class="reg-regs">${cfg.regions.map((r, i) => `<div class="reg-r" style="--rc:${ownerColor ? ownerColor(r.ownerId) : '#1F6FEB'}"><input data-rg-name="${i}" value="${esc(r.name)}" maxlength="40" aria-label="Nazwa regionu">
         <label class="f">Opiekun<select data-rg-owner="${i}">${userOpts(r.ownerId || '', (u) => !u.parentId, '— nikt —')}</select></label>
@@ -1115,6 +1152,7 @@ async function adminRegions(body) {
     <div class="card glass pad mt"><h3 style="margin-top:0">Przypisz opiekunów klientom w bazie</h3>
       <p class="m small">Najpierw zobaczysz podgląd (kto do kogo trafi), zmiany zapiszą się dopiero po zatwierdzeniu. Możesz też zaznaczyć wybranych klientów na liście i użyć przycisku „🗺 Wg regionu”.</p>
       <div class="btn-row"><button class="btn" data-rg-run="lead">🗺 Potencjalni klienci</button><button class="btn" data-rg-run="client">🗺 Klienci</button><button class="btn" data-rg-run="">🗺 Wszyscy</button></div></div>`;
+    areasCard(body.querySelector('#areas-card')).catch((er) => toast(er.message, true));
   };
   const collect = () => {
     body.querySelectorAll('[data-rg-name]').forEach((x) => { cfg.regions[Number(x.dataset.rgName)].name = x.value; });
@@ -1225,7 +1263,7 @@ function excelDialog() {
   modal('Import / eksport (Excel)', `
     ${f.export ? `<h3>Eksport</h3><p class="muted">Wszyscy klienci, których widzisz: arkusze Klienci (z opiekunami, grupą, notatkami), Zadania i Przypomnienia.</p>
     <div class="btn-row"><a class="btn" href="${base}?format=xlsx">⇩ Excel (.xlsx)</a><a class="btn" href="${base}?format=csv">⇩ CSV (tylko klienci)</a></div>` : ''}
-    ${f.import ? `<h3>Import – dodawanie i aktualizacja klientów</h3><p class="muted">Plik .xlsx lub .csv. Nagłówki: <b>Nazwa</b> (wymagana), Firma, Status, Osoba kontaktowa, Telefon, E-mail, WWW, Adres, Kod pocztowy, Miasto, Województwo, Kraj, Notatki. <a href="${base}?template=1">Pobierz szablon</a></p>
+    ${f.import ? `<h3>Import – dodawanie i aktualizacja klientów</h3><p class="muted">Plik .xlsx lub .csv. Nagłówki: <b>Nazwa</b> (wymagana), Firma, NIP, Region, Status, Osoba kontaktowa, Telefon, E-mail, WWW, Adres, Kod pocztowy, Miasto, Województwo, Kraj, Notatki. <a href="${base}?template=1">Pobierz szablon</a></p>
     <label class="field"><span>Plik</span><input type="file" name="file" accept=".xlsx,.csv" required></label>
     <div class="grid2">
       <label class="field"><span>Dodaj nowych do</span><select name="stage">${canClient ? `<option value="client" ${sec?.type !== 'leads' ? 'selected' : ''}>Klienci</option>` : ''}${canLead ? `<option value="lead" ${sec?.type === 'leads' ? 'selected' : ''}>Potencjalni klienci</option>` : ''}</select></label>
@@ -1252,6 +1290,9 @@ function importPreviewDialog(p, opts) {
   p.rows.forEach((r) => { const best = r.matches[0]; decisions[r.i] = best?.canEdit && best.score >= 95 ? `update:${best.id}` : r.matches.length || r.dupInFile.length ? '' : 'add'; });
   const hasAddr = ['postal', 'city', 'voivodeship', 'address'].some((k) => p.columns?.includes(k));
   const nUpd = p.rows.filter((r) => String(decisions[r.i]).startsWith('update:')).length;
+  // przy dużych plikach: najpierw wiersze do decyzji, a z rozpoznanych na pewno pokazuję pierwsze 200
+  const open = flagged.filter((r) => !decisions[r.i]); const sure = flagged.filter((r) => decisions[r.i]);
+  const shown = [...open, ...sure.slice(0, 200)];
   const rowHtml = (r) => `<div class="imp-row" data-ir="${r.i}">
     <div class="imp-n"><b>${esc(r.name)}</b><small class="m">wiersz ${r.row}${r.city ? ' · ' + esc(r.city) : ''}${r.phone ? ' · ' + esc(r.phone) : ''}</small></div>
     <div class="imp-w">${r.matches.map((m) => `<div>⚠ podobny w <b>${m.score}%</b> do: <b>${esc(m.name)}</b>${m.city ? ` (${esc(m.city)})` : ''} <span class="m">· opiekun ${esc(m.owner || '–')}</span></div>`).join('')}
@@ -1262,8 +1303,12 @@ function importPreviewDialog(p, opts) {
   const m = modal('Podgląd importu', `
     <div class="imp-sum"><span class="pill green">✔ nowi bez konfliktu: ${clean}</span>${p.rows.filter((r) => String(decisions[r.i]).startsWith('update:')).length ? `<span class="pill blue">↻ już są w CRM – uzupełnię: ${p.rows.filter((r) => String(decisions[r.i]).startsWith('update:')).length}</span>` : ''}${flagged.filter((r) => !decisions[r.i]).length ? `<span class="pill orange">⚠ do decyzji: ${flagged.filter((r) => !decisions[r.i]).length}</span>` : ''}
       ${p.tasks ? `<span class="pill grey">zadania: ${p.tasks}</span>` : ''}${p.reminders ? `<span class="pill grey">przypomnienia: ${p.reminders}</span>` : ''}${p.skippedEmpty ? `<span class="pill grey">puste wiersze: ${p.skippedEmpty}</span>` : ''}</div>
-    <label class="chk imp-only"><input type="checkbox" name="onlyUpdate" data-only-upd> <b>↻ Tylko zaktualizuj klientów, którzy już są w CRM</b> – nowych nie dodawaj (pominę ${p.rows.length - nUpd} spoza CRM; podobne nazwy możesz nadal wybrać niżej)</label>
+    <label class="chk imp-only wrap-chk"><input type="checkbox" name="onlyUpdate" data-only-upd> <span><b>↻ Tylko zaktualizuj klientów, którzy już są w CRM</b> – nowych nie dodawaj (pominę ${p.rows.length - nUpd} spoza CRM; podobne nazwy możesz nadal wybrać niżej)</span></label>
     <p class="muted">Nowi klienci trafią do: <b>${opts.stage === 'lead' ? 'Potencjalni klienci' : 'Klienci'}</b>${opts.group ? `, grupa: <b>${esc(groupOf(opts.group)?.name || '')}</b>` : ''}.</p>
+    ${p.keyed ? '<p class="m small">Nazwa klienta pochodzi z kolumny <b>Kod</b> (nazwa lokalu), a kolumna <b>Nazwa</b> trafia do pola „Firma”.</p>' : ''}
+    ${p.areas?.length ? `<div class="hint mt"><b>Regiony z pliku</b> – trafią do pola „Region” i na mapę:<div class="imp-areas">${p.areas.map((a) => `<span>${areaTag(a.name)} <b>${a.count}</b>${a.owner ? ` → ${esc(a.owner)}` : ''}</span>`).join('')}</div>
+      <label class="chk wrap-chk"><input type="checkbox" name="byArea" checked> <span>opiekunem zostaje konto, które prowadzi region${p.areas.some((a) => a.owner) ? '' : ' <span class="m">(żaden region nie ma jeszcze konta – kontrahenci trafią do opiekuna wybranego wcześniej, a konta przydzielisz później w Administracja → Regiony)</span>'}</span></label></div>` : ''}
+    ${p.extra?.length ? `<div class="mt"><b>Pozostałe kolumny z pliku</b> <span class="m small">– zaznaczone zapiszę jako pola na karcie klienta</span><div class="imp-areas">${p.extra.map((x) => `<label class="chk"><input type="checkbox" data-xcol="${esc(x.label)}" ${x.attr ? 'checked' : ''}> ${esc(x.label)} <small class="m">(${x.count})</small></label>`).join('')}</div></div>` : ''}
     ${(p.owners.length || p.boks.length) && (S.cfg.features.changeOwner || S.me.role === 'bok') ? `<h3>Osoby z pliku → konta w CRM</h3>
       <p class="m small">Sprawdź, czy wpisy z pliku są dopasowane do właściwych osób. Niedopasowane wybierz ręcznie.</p>
       <div class="imp-people">
@@ -1274,7 +1319,7 @@ function importPreviewDialog(p, opts) {
     ${flagged.length ? `<h3>Podobne nazwy – zdecyduj dla każdego</h3>
       <div class="btn-row"><button type="button" class="btn sm pri" data-all-dec="update">① Identyczne nazwy (≥ 95%): uzupełnij istniejącego</button><button type="button" class="btn sm" data-all-dec="addrest">② Pozostałe niewybrane: dodaj jako nowych</button><button type="button" class="btn sm" data-all-dec="skip">Wszystkie: pomiń</button></div>
       <p class="m small">Np. „AKU” i „AKU TCZEW” to podobne nazwy, ale różni klienci – dlatego uzupełniane są tylko nazwy niemal identyczne. Resztę możesz dodać przyciskiem ② albo wybrać pojedynczo.</p>
-      <div class="imp-list">${flagged.map(rowHtml).join('')}</div>` : '<div class="hint">✅ Nie znaleziono podobnych nazw – wszyscy zostaną dodani jako nowi.</div>'}
+      <div class="imp-list">${shown.map(rowHtml).join('')}</div>${flagged.length > shown.length ? `<p class="m small">…oraz ${flagged.length - shown.length} klientów rozpoznanych na pewno (zostaną uzupełnieni).</p>` : ''}` : '<div class="hint">✅ Nie znaleziono podobnych nazw – wszyscy zostaną dodani jako nowi.</div>'}
     ${p.regions ? `<div class="hint mt"><label class="chk"><input type="checkbox" name="byRegion" checked> <b>🗺 Przypisz opiekuna według regionu</b> (gdy w pliku nie ma kolumny „Opiekun”)</label>
       <div class="m small">${Object.entries(p.regions.by).map(([n, c]) => `→ <b>${esc(n)}</b>: ${c}`).join(' · ')}${p.regions.unknown ? ` · <span class="red-hint">nie ustalono regionu: ${p.regions.unknown}</span> (dostaną opiekuna wybranego wyżej – później użyj „🗺 Wg regionu”)` : ''}</div></div>` : ''}
     ${(S.cfg.categories || []).length ? `<label class="field mt"><span>🏷 Kategoria asortymentu dla importowanych${p.columns?.includes('category') ? ' (gdy w pliku kolumna „Kategoria” jest pusta)' : ''}</span><select name="category"><option value="">— bez kategorii —</option>${S.cfg.categories.map((c) => `<option value="${esc(c.key)}" ${S.view && filtersFor(S.view).cat === c.key ? 'selected' : ''}>${esc((c.icon ? c.icon + ' ' : '') + c.name)}</option>`).join('')}</select></label>` : ''}
@@ -1291,8 +1336,8 @@ function importPreviewDialog(p, opts) {
       }
       const ownerMap = {}; const bokMap = {};
       m.form.querySelectorAll('[data-pmap]').forEach((x) => { if (x.value) (x.dataset.pmap === 'owner' ? ownerMap : bokMap)[x.dataset.v] = Number(x.value); });
-      const r = await api('/api/import/commit', { method: 'POST', body: { token: p.token, decisions, overwrite: !!fd.get('overwrite'), overwriteAddr: !!fd.get('overwriteAddr'), ownerMap, bokMap, peopleExisting: !!fd.get('peopleExisting'), byRegion: !!fd.get('byRegion'), category: fd.get('category') || '', ...opts } });
-      S.detail.clear(); await loadClients(true); renderView();
+      const r = await api('/api/import/commit', { method: 'POST', body: { token: p.token, decisions, overwrite: !!fd.get('overwrite'), overwriteAddr: !!fd.get('overwriteAddr'), ownerMap, bokMap, peopleExisting: !!fd.get('peopleExisting'), byRegion: !!fd.get('byRegion'), byArea: !p.areas || !!fd.get('byArea'), extra: [...m.form.querySelectorAll('[data-xcol]:checked')].map((x) => x.dataset.xcol), category: fd.get('category') || '', ...opts } });
+      S.detail.clear(); await loadConfig(); await loadClients(true); renderView();
       setTimeout(() => modal('Import zakończony', `<p class="muted">Dodani: <b>${r.added}</b><br>Uzupełnieni: <b>${r.updated}</b><br>Pominięci: <b>${r.skipped}</b>${r.tasks ? `<br>Zadania: <b>${r.tasks}</b>` : ''}${r.reminders ? `<br>Przypomnienia: <b>${r.reminders}</b>` : ''}</p>`, { cancel: 'OK' }), 30);
     },
   });
@@ -1300,12 +1345,12 @@ function importPreviewDialog(p, opts) {
     const sel = e.target.closest('[data-dec]'); if (!sel) return;
     decisions[sel.dataset.dec] = sel.value; sel.classList.toggle('need', !sel.value); sel.classList.remove('err');
   });
-  m.form.querySelectorAll('[data-all-dec]').forEach((b) => b.addEventListener('click', () => m.form.querySelectorAll('[data-dec]').forEach((x) => {
+  m.form.querySelectorAll('[data-all-dec]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.allDec === 'skip') sure.forEach((r) => { decisions[r.i] = 'skip'; }); m.form.querySelectorAll('[data-dec]').forEach((x) => {
     let v = b.dataset.allDec;
     if (v === 'update') { if (Number(x.dataset.best) < 95) return; const opt = [...x.options].find((o) => o.value.startsWith('update:')); if (!opt) return; v = opt.value; }
     if (v === 'addrest') { if (x.value) return; v = 'add'; }
     x.value = v; decisions[x.dataset.dec] = v; x.classList.remove('need', 'err');
-  })));
+  }); }));
   m.form.addEventListener('change', (e) => {
     if (!e.target.matches('[data-only-upd]')) return;
     const on = e.target.checked;

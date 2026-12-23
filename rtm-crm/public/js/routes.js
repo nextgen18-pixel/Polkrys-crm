@@ -1,6 +1,6 @@
 'use strict';
 /* ================= Trasy i mapa klientów (wersja bez kluczy API) ================= */
-S.rt = { onlyRoute: (() => { try { return localStorage.getItem('rt_only') === '1'; } catch { return false; } })(), tab: 'planned', routes: [], archive: [], cur: null, clients: [], pending: 0, settings: null, flt: { owner: '', group: '', q: '', stage: '', cat: (() => { try { return localStorage.getItem('rt_cat') || 'all'; } catch { return 'all'; } })() }, side: (() => { try { return localStorage.getItem('rt_side') !== '0'; } catch { return true; } })(), map: null, layers: null, poll: null, moving: null };
+S.rt = { onlyRoute: (() => { try { return localStorage.getItem('rt_only') === '1'; } catch { return false; } })(), tab: 'planned', routes: [], archive: [], cur: null, clients: [], pending: 0, settings: null, flt: { owner: '', region: '', group: '', q: '', stage: '', cat: (() => { try { return localStorage.getItem('rt_cat') || 'all'; } catch { return 'all'; } })() }, side: (() => { try { return localStorage.getItem('rt_side') !== '0'; } catch { return true; } })(), map: null, layers: null, poll: null, moving: null };
 
 /* ---------- Leaflet (z własnego serwera) ---------- */
 let leafletP = null;
@@ -192,7 +192,7 @@ function startGeoPoll() {
   const info = () => {
     const el = document.getElementById('rt-geo'); if (!el) return;
     const on = S.rt.clients.filter((c) => c.lat != null).length;
-    el.innerHTML = `${on} z ${S.rt.clients.length} klientów na mapie${S.rt.pending ? ` · <b>ustalanie położenia: ${S.rt.pending}</b> (ok. ${Math.max(1, Math.ceil(S.rt.pending * 2 / 60))} min, mapa uzupełnia się na bieżąco)` : ''}${S.rt.noCity ? ` · bez adresu: ${S.rt.noCity}` : ''}${S.rt.notFound ? ` · nie znaleziono adresu: ${S.rt.notFound} (wskaż ręcznie)` : ''}`;
+    el.innerHTML = `${on} z ${S.rt.clients.length} klientów na mapie${S.rt.pending ? ` · <b>dokładny adres ustalam jeszcze dla ${S.rt.pending}</b> (ok. ${((m) => (m >= 90 ? `${Math.round(m / 60)} godz.` : `${m} min`))(Math.max(1, Math.ceil(S.rt.pending * 2 / 60)))}; na razie stoją przy swojej miejscowości)` : ''}${S.rt.noCity ? ` · bez adresu: ${S.rt.noCity}` : ''}${S.rt.notFound ? ` · nie znaleziono adresu: ${S.rt.notFound} (wskaż ręcznie)` : ''}`;
   };
   info();
   if (!S.rt.pending) return;
@@ -224,8 +224,14 @@ function initMap() {
   const map = L.map('rt-map', { zoomControl: true, attributionControl: true }).setView([52.0, 19.3], 6);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin', attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
   S.rt.map = map;
-  S.rt.layers = { clients: L.layerGroup().addTo(map), route: L.layerGroup().addTo(map) };
+  // regiony pod pinezkami i trasą: kolorowe obszary, a nad nimi duże nazwy
+  map.createPane('areas').style.zIndex = 310; map.createPane('areaNames').style.zIndex = 320; ['areas', 'areaNames'].forEach((p) => { map.getPane(p).style.pointerEvents = 'none'; });
+  map.attributionControl.addAttribution('kody pocztowe: <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a>');
+  AR.sig = ''; AR.img = null;
+  S.rt.layers = { areas: L.layerGroup().addTo(map), clients: L.layerGroup().addTo(map), route: L.layerGroup().addTo(map) };
   map.on('zoomend', () => drawMap(false));
+  // duże zbliżenie pokazuje pinezki tylko z okolicy – po przesunięciu dorysuj kolejne
+  map.on('moveend', () => { if (areasOn()) placeAreaLabels(); if (S.rt.drawn && !S.rt.drawn.contains(map.getBounds()) && !map._popup?.isOpen()) drawMap(false); });
   // ręczne wskazanie położenia klienta (gdy adresu nie da się znaleźć)
   map.on('click', async (e) => {
     const id = S.rt.placing; if (!id) return;
@@ -270,14 +276,16 @@ function mapCatOf(c) {
   return S.rt.memberOf.get(c.id) || (c.stage === 'lead' ? 'lead' : 'client');
 }
 const mapCatLabel = (c) => { const k = mapCatOf(c); return (mapCats().find((x) => x.key === k) || {}).label || 'Klient'; };
-const mapPinColor = (c) => (mapCatOf(c) === 'client' ? ownerColor(c.ownerId) : MAP_YELLOW);
+/** kolor pinezki klienta: region (gdy regiony są włączone na mapie) albo opiekun */
+const pinCol = (c) => (areasOn() && c.region ? areaColor(c.region) : ownerColor(c.ownerId));
+const mapPinColor = (c) => (mapCatOf(c) === 'client' ? pinCol(c) : MAP_YELLOW);
 function drawCats(all) {
   const el = document.getElementById('rt-cats'); if (!el) return;
   const cnt = new Map(); all.forEach((c) => { const k = mapCatOf(c); cnt.set(k, (cnt.get(k) || 0) + 1); });
   const cats = mapCats().filter((k) => k.key === 'client' || k.key === 'lead' || cnt.get(k.key));
   if (S.rt.flt.cat !== 'all' && !cats.some((k) => k.key === S.rt.flt.cat)) S.rt.flt.cat = 'all';
   const cur = S.rt.flt.cat;
-  el.innerHTML = `<span class="m small">Mapa:</span><div class="seg wrap">${cats.map((k) => `<button type="button" class="${cur === k.key ? 'on' : ''}" data-rt-cat="${esc(k.key)}" title="${k.key === 'client' ? 'Twoi obecni klienci – kolor pinezki = opiekun' : 'Żółte pinezki'}">${k.key === 'client' ? '' : '<span class="lg-dot y"></span>'}${esc(k.name)} <small>${cnt.get(k.key) || 0}</small></button>`).join('')}<button type="button" class="${cur === 'all' ? 'on' : ''}" data-rt-cat="all" title="Wszyscy klienci ze wszystkich zakładek na jednej mapie">🗺 Wspólna <small>${all.length}</small></button></div>`;
+  el.innerHTML = `<span class="m small">Mapa:</span><div class="seg wrap">${cats.map((k) => `<button type="button" class="${cur === k.key ? 'on' : ''}" data-rt-cat="${esc(k.key)}" title="${k.key === 'client' ? 'Twoi obecni klienci – kolor pinezki = opiekun' : 'Żółte pinezki'}">${k.key === 'client' ? '' : '<span class="lg-dot y"></span>'}${esc(k.name)} <small>${cnt.get(k.key) || 0}</small></button>`).join('')}<button type="button" class="${cur === 'all' ? 'on' : ''}" data-rt-cat="all" title="Wszyscy klienci ze wszystkich zakładek na jednej mapie">🗺 Wspólna <small>${all.length}</small></button></div>${areasBarHtml(mapClients(false, false, true))}`;
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-rt-cat]'); if (!b || !S.rt.map) return;
@@ -290,7 +298,7 @@ function drawLegend(list) {
   const cnt = new Map(); list.forEach((c) => cnt.set(c.ownerId || 0, (cnt.get(c.ownerId || 0) || 0) + 1));
   const sel = Number(S.rt.flt.owner) || 0;
   const owners = [...cnt.entries()].map(([id, n]) => ({ id, n, name: id ? userName(id) : 'bez opiekuna' })).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
-  el.innerHTML = `<span class="lg-t">Opiekunowie:</span>${owners.map((o) => `<button type="button" class="lg-i ${sel === o.id ? 'on' : ''}" data-lg-owner="${o.id}" title="${sel === o.id ? 'Pokaż wszystkich' : 'Pokaż tylko klientów tej osoby'}"><span class="lg-dot" style="background:${ownerColor(o.id)}"></span>${esc(o.name)} <small>${o.n}</small></button>`).join('') || '<span class="m small">brak klientów na mapie</span>'}
+  el.innerHTML = `<span class="lg-t">${areasOn() ? 'Kolor pinezki = region. Opiekunowie:' : 'Opiekunowie:'}</span>${owners.map((o) => `<button type="button" class="lg-i ${sel === o.id ? 'on' : ''}" data-lg-owner="${o.id}" title="${sel === o.id ? 'Pokaż wszystkich' : 'Pokaż tylko klientów tej osoby'}">${areasOn() ? '' : `<span class="lg-dot" style="background:${ownerColor(o.id)}"></span>`}${esc(o.name)} <small>${o.n}</small></button>`).join('') || '<span class="m small">brak klientów na mapie</span>'}
     ${sel ? '<button type="button" class="lg-i" data-lg-owner="">✕ pokaż wszystkich</button>' : ''}
     <span class="lg-sep"></span><span class="lg-i st"><span class="lg-dot y"></span>potencjalni i klienci z innych list (najedź, by zobaczyć kategorię)</span><span class="lg-i st"><span class="pin-num lg-num">1</span>przystanek trasy</span><span class="lg-i st">🏁 start</span>`;
 }
@@ -300,12 +308,12 @@ document.addEventListener('click', (e) => {
   const sel = document.querySelector('[data-rtf="owner"]'); if (sel) { sel.value = S.rt.flt.owner; sel.closest('.chip-sel')?.classList.toggle('on', !!S.rt.flt.owner); }
   drawMap(true);
 });
-function mapClients(anyOwner, anyCat) {
+function mapClients(anyOwner, anyCat, anyArea) {
   const f = S.rt.flt; const q = fold(f.q);
   const cold = Date.now() - 45 * 864e5;
   const stOk = (c) => f.stage !== 'cold' || (c.lastNote || c.createdAt || 0) < cold;
   return S.rt.clients.filter((c) => c.lat != null && (anyOwner || !f.owner || c.ownerId === Number(f.owner)) && (!f.group || c.group === f.group) && stOk(c) && (!q || fold(`${c.name} ${c.city}`).includes(q))
-    && (anyCat || !f.cat || f.cat === 'all' || mapCatOf(c) === f.cat));
+    && (anyArea || !f.region || (f.region === '__none' ? !c.region : c.region === f.region)) && (anyCat || !f.cat || f.cat === 'all' || mapCatOf(c) === f.cat));
 }
 function drawMap(fit) {
   const map = S.rt.map; if (!map) return;
@@ -316,13 +324,14 @@ function drawMap(fit) {
   const list = only ? [] : mapClients();
   const singles = clusterClients(list.filter((c) => !inRoute.has(c.id)), map);
   singles.forEach((c) => {
-    const col = ownerColor(c.ownerId);
+    const col = pinCol(c);
     const y = mapCatOf(c) !== 'client';
-    const m = L.marker([c.lat, c.lng], { icon: L.divIcon({ className: 'pin-wrap', html: `<span class="mpin ${y ? 'y' : ''}" style="${y ? `border-color:${col}` : `background:${col}`}"></span>`, iconSize: y ? [14, 14] : [12, 12], iconAnchor: y ? [7, 7] : [6, 6] }), title: `${c.name} · ${mapCatLabel(c)} · ${c.ownerId ? userName(c.ownerId) : 'bez opiekuna'}`, draggable: S.rt.moving === c.id, zIndexOffset: y ? 0 : 50 });
+    const m = L.marker([c.lat, c.lng], { icon: L.divIcon({ className: 'pin-wrap', html: `<span class="mpin ${y ? 'y' : ''}" style="${y ? `border-color:${col}` : `background:${col}`}"></span>`, iconSize: y ? [14, 14] : [12, 12], iconAnchor: y ? [7, 7] : [6, 6] }), title: `${c.name} · ${mapCatLabel(c)}${c.region ? ` · ${c.region}` : ''} · ${c.ownerId ? userName(c.ownerId) : 'bez opiekuna'}`, draggable: S.rt.moving === c.id, zIndexOffset: y ? 0 : 50 });
     m.bindPopup(() => popupHtml(c, false));
     if (S.rt.moving === c.id) { m.on('dragend', async () => { const p = m.getLatLng(); try { await api(`/api/map/clients/${c.id}`, { method: 'PUT', body: { lat: p.lat, lng: p.lng } }); c.lat = p.lat; c.lng = p.lng; c.manual = true; toast('Zapisano nowe położenie'); } catch (er) { toast(er.message, true); } S.rt.moving = null; drawMap(false); }); }
     S.rt.layers.clients.addLayer(m);
   });
+  drawAreas();
   drawLegend(only ? [] : mapClients(true));
   drawCats(only ? [] : mapClients(false, true));
   // trasa
@@ -354,28 +363,33 @@ function drawMap(fit) {
   }
   if (fit) {
     const all = pts.length > 1 || only ? pts : list.map((c) => [c.lat, c.lng]);
-    if (all.length > 1) map.fitBounds(all, { padding: [30, 30], maxZoom: 12 }); else if (all.length === 1) map.setView(all[0], 11);
+    // dużo klientów: kilka odległych adresów (np. z zagranicy) nie oddala mapy do całej Europy
+    if (pts.length < 2 && all.length > 100) { const q = (i) => { const v = all.map((x) => x[i]).sort((a, b) => a - b); return [v[Math.floor(v.length * 0.02)], v[Math.floor(v.length * 0.98)]]; }; const [a, b] = [q(0), q(1)]; map.fitBounds([[a[0], b[0]], [a[1], b[1]]], { padding: [10, 10], maxZoom: 12 }); } else if (all.length > 1) map.fitBounds(all, { padding: [30, 30], maxZoom: 12 }); else if (all.length === 1) map.setView(all[0], 11);
   }
 }
 /* Grupowanie: kropki bliżej niż ~44 px łączą się w kółko z liczbą klientów (kolor = opiekun większości). Kliknięcie przybliża. */
 function clusterClients(list, map) {
   const z = map.getZoom();
-  if (z >= 13 || list.length < 40) return list;
+  S.rt.drawn = null;
+  if (list.length < 40) return list;
+  if (z >= 13) { if (list.length < 400) return list; S.rt.drawn = map.getBounds().pad(1); return list.filter((c) => S.rt.drawn.contains([c.lat, c.lng])); }
   const cell = z >= 10 ? 38 : z >= 8 ? 48 : 58;
   const grid = new Map();
   list.forEach((c) => { const p = map.project([c.lat, c.lng], z); const k = `${Math.floor(p.x / cell)}|${Math.floor(p.y / cell)}`; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(c); });
   const singles = [];
   grid.forEach((g) => {
     if (g.length < 3) { singles.push(...g); return; }
-    const ck = (c) => (mapCatOf(c) === 'client' ? c.ownerId || 0 : 'y');
+    const byArea = areasOn();
+    const ck = (c) => (mapCatOf(c) === 'client' ? (byArea && c.region ? `a:${c.region}` : c.ownerId || 0) : 'y');
+    const nameOf = (id) => (id === 'y' ? 'potencjalni / inne listy' : String(id).startsWith('a:') ? id.slice(2) : id ? userName(id) : 'bez opiekuna');
     const cnt = new Map(); g.forEach((c) => cnt.set(ck(c), (cnt.get(ck(c)) || 0) + 1));
     const parts = [...cnt.entries()].sort((a, b) => b[1] - a[1]);
-    const pc = (id) => (id === 'y' ? MAP_YELLOW : ownerColor(id));
+    const pc = (id) => (id === 'y' ? MAP_YELLOW : String(id).startsWith('a:') ? areaColor(id.slice(2)) : ownerColor(id));
     let acc = 0; const stops = parts.map(([id, n]) => { const a = acc; acc += n / g.length * 100; return `${pc(id)} ${a}% ${acc}%`; }).join(',');
     const lat = g.reduce((s, c) => s + c.lat, 0) / g.length; const lng = g.reduce((s, c) => s + c.lng, 0) / g.length;
     const sz = g.length >= 100 ? 44 : g.length >= 25 ? 38 : 32;
     const m = L.marker([lat, lng], { icon: L.divIcon({ className: 'pin-wrap', html: `<span class="mclu" style="width:${sz}px;height:${sz}px;background:conic-gradient(${stops})"><b>${g.length}</b></span>`, iconSize: [sz, sz], iconAnchor: [sz / 2, sz / 2] }),
-      title: `${g.length} klientów: ${parts.map(([id, n]) => `${id === 'y' ? 'potencjalni / inne listy' : id ? userName(id) : 'bez opiekuna'} ${n}`).join(', ')}`, zIndexOffset: 100 });
+      title: `${g.length} klientów: ${parts.map(([id, n]) => `${nameOf(id)} ${n}`).join(', ')}`, zIndexOffset: 100 });
     const b = L.latLngBounds(g.map((c) => [c.lat, c.lng]));
     if (map.distance(b.getSouthWest(), b.getNorthEast()) < 80) m.bindPopup(() => `<div class="pop"><b>${g.length} klientów w tym samym miejscu</b><div style="max-height:220px;overflow:auto;margin-top:6px">${g.map((c) => `<div><span class="lg-dot" style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${mapPinColor(c)}"></span> ${esc(c.name)} <small class="m">${esc(mapCatLabel(c))}</small></div>`).join('')}</div></div>`);
     else m.on('click', () => map.fitBounds(b, { padding: [40, 40], maxZoom: Math.min(z + 3, 14) }));
@@ -407,7 +421,7 @@ function popupHtml(c, inRoute) {
   const ck = mapCatOf(c);
   return `<div class="pop"><b>${flag(c.group)} ${esc(c.name)}</b><br><span class="pop-cat ${ck === 'client' ? '' : 'y'}">${esc(mapCatLabel(c))}</span><br><span class="m">${esc([c.address, [c.postal, c.city].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</span>
     ${c.phone ? `<br><a href="tel:${esc((c.phoneCc || '') + c.phone)}">📞 ${esc(c.phoneCc || '')} ${esc(c.phone)}</a>` : ''}
-    ${c.ownerId ? `<br><span class="m">opiekun: ${esc(userName(c.ownerId))}</span>` : ''}
+    ${c.region ? `<br>${areaTag(c.region)}` : ''}${c.ownerId ? `<br><span class="m">opiekun: ${esc(userName(c.ownerId))}</span>` : ''}
     <div class="pop-b">
       ${inRoute ? (editable ? `<button class="btn sm" data-pop="remove" data-id="${c.id}">✕ Usuń z trasy</button>` : '') : S.rt.edit ? `<button class="btn sm pri" data-pop="add" data-id="${c.id}">＋ Dodaj do trasy</button>` : ''}
       <button class="btn sm" data-pop="open" data-id="${c.id}">Otwórz klienta</button>

@@ -7,7 +7,7 @@ const OVERDUE_OPTS = [
 ];
 /** domyślnie (ustawienie konta) Klienci i Potencjalni klienci pokazują tylko moich klientów – „wszyscy” wybiera się w filtrze Opiekun */
 const mineByDefault = (secId) => S.me?.mineFirst && ['clients', 'leads'].includes(S.cfg?.sections?.find((s) => s.id === secId)?.type);
-const filtersFor = (secId) => (S.filters[secId] ||= { cat: '', color: '', group: '', voivodeship: '', city: '', country: '', owner: mineByDefault(secId) ? String(S.me.id) : '', bok: '', status: '', overdue: [], days: 30 });
+const filtersFor = (secId) => (S.filters[secId] ||= { cat: '', color: '', group: '', region: '', voivodeship: '', city: '', country: '', owner: mineByDefault(secId) ? String(S.me.id) : '', bok: '', status: '', overdue: [], days: 30 });
 const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l');
 
 function baseClients(sec) {
@@ -20,7 +20,7 @@ function baseClients(sec) {
   }
   if (sec.type === 'clientlist' && sec.filter) {
     const f = sec.filter;
-    list = list.filter((c) => (!f.country || c.country === f.country) && (!f.voivodeship || c.voivodeship === f.voivodeship)
+    list = list.filter((c) => (!f.country || c.country === f.country) && (!f.voivodeship || c.voivodeship === f.voivodeship) && (!f.region || c.region === f.region)
       && (!f.city || fold(c.city) === fold(f.city)) && (!f.group || c.group === f.group)
       && (!f.owner || c.ownerId === Number(f.owner)) && (!f.bok || c.bokId === Number(f.bok)));
   }
@@ -73,6 +73,7 @@ function clientsForSection(sec) {
     if (f.cat && (f.cat === '__none' ? c.category : c.category !== f.cat)) return false;
     if (f.color && (f.color === 'none' ? c.color : c.color !== f.color)) return false;
     if (f.group && c.group !== f.group) return false;
+    if (f.region && (f.region === '__none' ? c.region : c.region !== f.region)) return false;
     if (f.voivodeship && c.voivodeship !== f.voivodeship) return false;
     if (f.city && !fold(c.city).includes(fold(f.city))) return false;
     if (f.country && c.country !== f.country) return false;
@@ -86,20 +87,26 @@ function clientsForSection(sec) {
       if (!hit) return false;
     }
     if (q) {
-      const hay = fold([c.name, c.company, c.city, c.voivodeship, c.country, c.email, c.phone, c.status, userName(c.ownerId), userName(c.bokId), ...Object.values(c.custom || {})].join(' '));
+      const hay = fold([c.name, c.company, c.city, c.region, c.voivodeship, c.country, c.nip, c.email, c.phone, c.status, userName(c.ownerId), userName(c.bokId), ...Object.values(c.custom || {})].join(' '));
       if (!q.split(/\s+/).every((w) => hay.includes(w))) return false;
     }
     return true;
   });
   const { key, dir } = S.sort;
   const val = (c) => ({
-    name: fold(c.name), city: fold(c.city), voivodeship: fold(c.voivodeship), country: c.country, group: groupOf(c.group)?.name || 'zzz',
+    name: fold(c.name), city: fold(c.city), region: fold(c.region) || 'zzz', voivodeship: fold(c.voivodeship), country: c.country, group: groupOf(c.group)?.name || 'zzz',
     overdue: -(c.overdue * 10 + (c.overdueComplaints || 0) * 10 + c.openComplaints + (c.meetNoNote ? 1 : 0)), next: c.next?.at || 9e15, owner: fold(userName(c.ownerId)), bok: fold(userName(c.bokId)),
     tasks: -(c.tasksTotal - c.tasksDone), lastnote: -(c.lastNote?.at || 0),
   }[key] ?? fold(c.custom?.[key] ?? ''));
   list.sort((a, b) => (val(a) > val(b) ? dir : val(a) < val(b) ? -dir : 0));
   return list;
 }
+
+/* ---------- Regiony kontrahentów (REGION A, B…) ---------- */
+const areaOf = (n) => (S.cfg.areas || []).find((a) => a.name === n);
+const areaNames = (list) => [...new Set([...(S.cfg.areas || []).map((a) => a.name), ...(list || []).map((c) => c.region)].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pl', { numeric: true }));
+const areaTag = (n) => (n ? `<span class="area-tag" style="--ac:${areaOf(n)?.color || '#7A8699'}">${esc(n)}</span>` : '');
+const areaOpts = (cur, none = '— brak —') => `<option value="">${none}</option>${areaNames([{ region: cur }]).map((x) => `<option value="${esc(x)}" ${cur === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}`;
 
 function visibleColumns() {
   const b = (S.cfg.builtinColumns || []).filter((c) => !c.hidden);
@@ -139,6 +146,7 @@ async function renderClients(v, sec) {
     </div>` : ''}
     <div class="toolbar">
       ${sel('group', 'Grupa', `<option value="">wszystkie</option>${S.cfg.groups.map((g) => `<option value="${esc(g.key)}" ${f.group === g.key ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}`, f.group)}
+      ${areaNames(base).length ? sel('region', 'Region', `<option value="">wszystkie</option>${areaNames(base).map((x) => `<option value="${esc(x)}" ${f.region === x ? 'selected' : ''}>${esc(x)} · ${base.filter((c) => c.region === x).length}</option>`).join('')}<option value="__none" ${f.region === '__none' ? 'selected' : ''}>— bez regionu · ${base.filter((c) => !c.region).length}</option>`, f.region) : ''}
       ${sel('voivodeship', regForeign ? regionLabel(regCc) : 'Województwo / land', `<option value="">wszystkie</option>${voivs.map((x) => `<option value="${esc(x)}" ${f.voivodeship === x ? 'selected' : ''}>${esc(regForeign ? `${landName(regCc, x)} · ${regN(x)}` : x)}</option>`).join('')}`, f.voivodeship)}
       <label class="chip-sel ${f.city ? 'on' : ''}"><span>Miasto</span><input data-flt="city" list="dl-cities" value="${esc(f.city)}" placeholder="wszystkie"><datalist id="dl-cities">${cities.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
       ${sec.filter?.country ? '' : sel('country', 'Kraj', `<option value="">wszystkie</option>${countries.map((x) => `<option value="${esc(x)}" ${f.country === x ? 'selected' : ''}>${esc(countryOf(x)?.[1] || x)}</option>`).join('')}`, f.country)}
@@ -224,8 +232,8 @@ function renderBulkBar() {
   if (!bar) { bar = document.createElement('div'); bar.id = 'bulk-bar'; bar.className = 'bulk-bar glass-strong'; document.body.appendChild(bar); }
   const f = S.cfg.features;
   bar.innerHTML = `<b>Zaznaczono: ${n}</b>
-    ${f.changeOwner ? '<button class="btn sm" data-bulk="owner">👤 Opiekun</button><button class="btn sm" data-bulk="region" title="Przypisz opiekuna według regionu (województwa)">🗺 Wg regionu</button><button class="btn sm" data-bulk="bok">🎧 Opiekun BOK</button>' : ''}
-    <button class="btn sm" data-bulk="category" title="Przenieś zaznaczonych do kategorii asortymentu">🏷 Kategoria</button><button class="btn sm" data-bulk="color" title="Twoje własne oznaczenie, inni go nie widzą">Kolor</button><button class="btn sm" data-bulk="group">⚑ Grupa</button><button class="btn sm" data-bulk="status">Status</button><button class="btn sm" data-bulk="stage">⇄ Przenieś</button>
+    ${f.changeOwner ? '<button class="btn sm" data-bulk="owner">👤 Opiekun</button><button class="btn sm" data-bulk="region" title="Przypisz opiekuna według województwa">🗺 Wg województwa</button><button class="btn sm" data-bulk="bok">🎧 Opiekun BOK</button>' : ''}
+    <button class="btn sm" data-bulk="area" title="Zmień region zaznaczonych klientów (np. REGION A)">▦ Region</button><button class="btn sm" data-bulk="category" title="Przenieś zaznaczonych do kategorii asortymentu">🏷 Kategoria</button><button class="btn sm" data-bulk="color" title="Twoje własne oznaczenie, inni go nie widzą">Kolor</button><button class="btn sm" data-bulk="group">⚑ Grupa</button><button class="btn sm" data-bulk="status">Status</button><button class="btn sm" data-bulk="stage">⇄ Przenieś</button>
     ${S.cfg.sections.some((x) => x.manual && (x.own || x.level === 'full')) ? '<button class="btn sm" data-bulk="tolist">📋 Przenieś na listę</button>' : ''}
     ${sectionById(S.view)?.manual ? '<button class="btn sm" data-bulk="fromlist">⇄ Przenieś do Klientów</button>' : ''}
     ${S.cfg.sections.some((x) => x.type === 'routes' && x.level === 'full') ? '<button class="btn sm" data-bulk="route">🚗 Dodaj do trasy</button>' : ''}
@@ -278,6 +286,7 @@ async function bulkAction(act) {
   const opts = {
     owner: ['Opiekun', `<select name="v" required>${userOpts('', () => true, '— wybierz —')}</select>`],
     bok: ['Opiekun BOK', `<select name="v">${userOpts('', (u) => u.role === 'bok' || u.role === 'admin', '— brak (usuń opiekuna BOK) —')}</select>`],
+    area: ['Region', `<select name="v">${areaOpts('', '— bez regionu —')}</select><small class="m">Klienci przejdą też do osoby, która prowadzi ten region (jeśli jest ustawiona).</small>`],
     group: ['Grupa', `<select name="v"><option value="">— brak grupy —</option>${S.cfg.groups.map((g) => `<option value="${esc(g.key)}">${esc(g.name)}</option>`).join('')}</select>`],
     status: ['Status', `<select name="v"><option value="">— brak —</option>${S.cfg.statuses.map((x) => `<option>${esc(x)}</option>`).join('')}</select>`],
     stage: ['Przenieś do', '<select name="v"><option value="client">Klienci</option><option value="lead">Potencjalni klienci</option></select>'],
@@ -300,6 +309,7 @@ function cellHtml(c, col) {
   switch (col.key) {
     case 'group': { const g = groupOf(c.group); return g ? `${flag(c.group)} ${esc(g.name)}` : '<span class="m">–</span>'; }
     case 'city': return esc(c.city) || '<span class="m">–</span>';
+    case 'region': return areaTag(c.region) || '<span class="m">–</span>';
     case 'voivodeship': return esc(c.voivodeship) || '<span class="m">–</span>';
     case 'country': return ctry(c.country);
     case 'owner': return c.ownerId ? `${avatar(c.ownerId)} <span class="m">${esc(userName(c.ownerId).split(' ')[0])}</span>` : '–';
@@ -418,6 +428,7 @@ function detailHtml(d, full = false) {
       <div class="owners">
         ${fieldRow('Opiekun', canOwner ? `<select data-cf="ownerId">${userOpts(d.ownerId, () => true, '— wybierz —')}</select>` : `<div>${avatar(d.ownerId)} ${esc(userName(d.ownerId))}</div>`)}
         ${fieldRow('<b class="bok-t">Opiekun BOK</b>', canOwner ? `<select data-cf="bokId">${userOpts(d.bokId, (u) => u.role === 'bok' || u.role === 'admin' || u.id === d.bokId, '— brak —')}</select>` : `<div>${d.bokId ? avatar(d.bokId) + ' ' + esc(userName(d.bokId)) : '–'}</div>`)}
+        ${fieldRow('Region', `<select data-cf="region" ${dis}>${areaOpts(d.region)}</select>`)}
         ${fieldRow('Kategoria', `<select data-cf="category" ${dis}><option value="">— bez kategorii —</option>${(S.cfg.categories || []).map((c) => `<option value="${esc(c.key)}" ${d.category === c.key ? 'selected' : ''}>${esc((c.icon ? c.icon + ' ' : '') + c.name)}</option>`).join('')}</select>`)}
         ${fieldRow('Grupa', `<select data-cf="group" ${dis}><option value="">— brak —</option>${S.cfg.groups.map((g) => `<option value="${esc(g.key)}" ${d.group === g.key ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>`)}
         ${fieldRow('Status', `<select data-cf="status" ${dis}><option value=""></option>${[...new Set([...S.cfg.statuses, d.status].filter(Boolean))].map((x) => `<option ${d.status === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`)}
@@ -898,6 +909,7 @@ function newClientDialog(sec) {
     <div class="grid2">
       <label class="field"><span>Kategoria</span><select name="category"><option value="">— bez kategorii —</option>${(S.cfg.categories || []).map((c) => `<option value="${esc(c.key)}" ${filtersFor(sec.id).cat === c.key ? 'selected' : ''}>${esc((c.icon ? c.icon + ' ' : '') + c.name)}</option>`).join('')}</select></label>
       <label class="field"><span>Grupa</span><select name="group"><option value="">— brak —</option>${S.cfg.groups.map((g) => `<option value="${esc(g.key)}" ${pre.group === g.key ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
+      ${areaNames().length ? `<label class="field"><span>Region</span><select name="region">${areaOpts(pre.region || (S.cfg.areas || []).filter((a) => a.ownerId === S.me.id).map((a) => a.name).filter((x, i, l) => l.length === 1)[0] || '')}</select></label>` : ''}
       <label class="field"><span>Kraj</span><select name="country">${COUNTRIES.map((c) => `<option value="${c[0]}" ${(pre.country || 'PL') === c[0] ? 'selected' : ''}>${c[2]} ${c[1]}</option>`).join('')}</select></label>
       <label class="field"><span>Ulica i numer</span><input name="address" placeholder="np. ul. Okólna 45" maxlength="300"></label>
       <label class="field"><span>Kod pocztowy</span><input name="postal" placeholder="00-000" maxlength="12"></label>
@@ -914,7 +926,7 @@ function newClientDialog(sec) {
     onSubmit: async (fd) => {
       const b = Object.fromEntries(fd);
       if (!b.name.trim()) throw new Error('Podaj nazwę');
-      const body = { name: b.name, category: b.category || '', group: b.group, country: b.country, address: (b.address || '').trim(), postal: (b.postal || '').trim(), city: b.city, voivodeship: b.voivodeship, phone: b.phone, phoneCc: countryOf(b.country)?.[3] || '+48', email: b.email, website: b.website, stage: lead ? 'lead' : 'client', nip: (b.nip || '').replace(/\D/g, ''), ...(b.company ? { company: b.company } : {}) };
+      const body = { name: b.name, category: b.category || '', group: b.group, country: b.country, address: (b.address || '').trim(), postal: (b.postal || '').trim(), city: b.city, region: b.region || '', voivodeship: b.voivodeship, phone: b.phone, phoneCc: countryOf(b.country)?.[3] || '+48', email: b.email, website: b.website, stage: lead ? 'lead' : 'client', nip: (b.nip || '').replace(/\D/g, ''), ...(b.company ? { company: b.company } : {}) };
       if (b.ownerId) body.ownerId = Number(b.ownerId);
       if (b.bokId) body.bokId = Number(b.bokId);
       if (b.contact) body.contacts = [{ name: b.contact, role: '', phone: b.phone || '', email: b.email || '' }];
@@ -936,7 +948,7 @@ function saveViewDialog(sec) {
     ${S.me.isAdmin ? '<label class="chk"><input type="checkbox" name="forAll"> dla wszystkich użytkowników</label>' : '<p class="m small">Sekcja pojawi się tylko w Twoim menu.</p>'}`, {
     onSubmit: async (fd) => {
       const filter = {};
-      ['country', 'voivodeship', 'city', 'group', 'owner', 'bok'].forEach((k) => { if (f[k] && f[k] !== 'none') filter[k] = f[k]; });
+      ['country', 'voivodeship', 'region', 'city', 'group', 'owner', 'bok'].forEach((k) => { if (f[k] && !['none', '__none'].includes(f[k])) filter[k] = f[k]; });
       const name = fd.get('name') || 'Lista'; const icon = fd.get('icon') || '★';
       if (fd.get('forAll')) {
         const all = (S.cfg.allSections || S.cfg.sections).map(({ level, ...s }) => s);
