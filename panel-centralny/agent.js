@@ -598,7 +598,7 @@ Zasady:
   Object.assign(READ, APOLLO.READ);
 
   /* ---------- wyszukiwarka kontaktów (firmy, przetargi, targi w wybranych krajach) – finder.js ---------- */
-  const FINDER = require('./finder')({ db, now, str, HttpError, api: () => api(), MODEL_FAST, recordUsage: (...a) => recordUsage(...a), checkLimit: (...a) => checkLimit(...a), usageOf: (...a) => usageOf(...a), prefKey: (w) => prefKey(w), KRIS, LEADS, isAdmin: APOLLO.isAdmin,
+  const FINDER = require('./finder')({ db, now, str, HttpError, api: () => api(), MODEL_FAST, recordUsage: (...a) => recordUsage(...a), checkLimit: (...a) => checkLimit(...a), usageOf: (...a) => usageOf(...a), prefKey: (w) => prefKey(w), KRIS, LEADS, isAdmin: APOLLO.isAdmin, crm: (...a) => crm(...a), asUser: (w) => asUser(w),
     notify: (w, title, body) => (w.kind === 'crm' ? crm(w.co, 'POST', 'hub/kris-notify', { userId: w.uid, title, body }) : null),
     S: (props, req = []) => ({ type: 'object', properties: props, required: req, additionalProperties: false }) });
   Object.assign(READ, FINDER.READ);

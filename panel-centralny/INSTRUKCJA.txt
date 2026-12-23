@@ -363,6 +363,16 @@ z tego tygodnia” albo „otwarte przetargi na opakowania”:
     zapytań Google. Miesięczny limit ustawia SERPER_MONTHLY_LIMIT w pliku .env (bez wpisu: 10000).
     Od v1.86 Claude dostaje też lokalne katalogi firm dla każdej miejscowości, a gdy chce skończyć za wcześnie,
     konektor raz prosi go o dokończenie listy miejscowości.
+    Wzór z CRM-u (od v1.87): każde szukanie bierze za wzór klientów spoza Polski, których dana osoba widzi w CRM-ie
+    (nazwa, kraj, miasto, kategoria i opis z ich strony; bez osób, telefonów, e-maili i notatek). Firmy, które już są
+    w CRM-ie, są pomijane w wynikach. Przegląd: poproś Krisa albo Claude „pokaż klientów spoza Polski z CRM”.
+    Sprzedawcy z eBaya, Amazona i podobnych (od v1.87): z serwisu bierzemy tylko nazwę sklepu lub marki, a kontakt
+    z własnej strony firmy. Regulamin eBaya zabrania zbierania danych sprzedawców i pisania do nich z ofertą przez serwis.
+    Firmy podane przez handlowca jako wzór (od v1.87): lista PARTNERS w pliku finder-chains.js, tylko dla Polkrys CRM.
+    Sieci handlowe (od v1.87): w „Kogo szukam” są „sieci handlowe” i „dostawcy sieci handlowych”; nazwy sieci na start: finder-chains.js.
+    Importerzy (od v1.87): dla Wielkiej Brytanii urzędowy wykaz importerów według towaru (HMRC, uktradeinfo.com,
+    Open Government Licence v3.0), bez klucza. Nie podaje kraju pochodzenia ani wartości. Hiszpański katalog
+    directory.camara.es jest do ręcznego przeszukania (portale). USA: wyniki ImportYeti.
     Miejscowości pochodzą z bazy GeoNames (geonames.org, licencja CC BY 4.0).
     Rejestry firm (28 krajów) i przetargi (TED, BZP, BOAMP, Contracts Finder, simap, TenderNed, Prozorro) są bez klucza.
     Prawdziwe wyniki Google danego kraju: konto na serper.dev → API Key → w .env panelu:
