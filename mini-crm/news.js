@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Newsy: informacje ze świata i z branży oraz o konkurencji. Wrzucają je agenci (konektor Claude: add_news w panelu, news.js)
- * i ludzie z CRM-u. Czytają wszyscy zalogowani. Plik identyczny w Polkrys CRM i RTM CRM.
+ * i ludzie z CRM-u. Czytają wszyscy zalogowani. Tylko Polkrys CRM – w RTM CRM tej sekcji nie ma (decyzja użytkownika).
  *  GET    /api/news?kind=world|comp&topic=&firm=&q=&from=&to=&fresh=1&before=<dzień>:<id>&limit=   najnowsze (data informacji) na górze
  *  GET    /api/news/unread        ile nowych
  *  POST   /api/news/seen          { id }  przeczytane do tego numeru

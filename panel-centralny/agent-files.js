@@ -249,9 +249,10 @@ module.exports = function agentFiles({ app, db, wrap, HttpError, now, str, UPLOA
       let name = 'plik'; try { name = decodeURIComponent(req.get('x-file-name') || 'plik'); } catch { /* zostaje „plik” */ }
       name = str(name.replace(/[\\/\x00-\x1f]+/g, ' '), 200).trim() || 'plik';
       const mime = str(req.get('x-file-type') || 'application/octet-stream', 120).toLowerCase();
-      if (isMail(mime, name)) return res.json(await saveMail(who, name, mime, buf));
+      const rtm = who?.kind === 'crm' && who.co === 'rtm'; // RTM CRM: bez czytania e-maili (decyzja użytkownika)
+      if (isMail(mime, name) && !rtm) return res.json(await saveMail(who, name, mime, buf));
       const k = kindOf(mime, name);
-      if (k === 'none') throw new HttpError(400, 'Ten typ pliku nie jest obsługiwany – wyślij e-mail (.msg, .eml), PDF, zdjęcie, Excel (.xlsx), Word (.docx) albo plik tekstowy/CSV');
+      if (k === 'none') throw new HttpError(400, `Ten typ pliku nie jest obsługiwany – wyślij ${rtm ? '' : 'e-mail (.msg, .eml), '}PDF, zdjęcie, Excel (.xlsx), Word (.docx) albo plik tekstowy/CSV`);
       if (k === 'pdf' && buf.subarray(0, 5).toString() !== '%PDF-') throw new HttpError(400, 'To nie jest poprawny plik PDF');
       const r = save({ who, kind: 'up', name, mime: k === 'pdf' ? 'application/pdf' : mime, buf });
       await readText(r, k);

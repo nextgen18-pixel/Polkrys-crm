@@ -1,5 +1,5 @@
 /* Newsy – informacje ze świata i z branży oraz o konkurencji, ułożone po dacie. Wrzucają je agenci (konektor) i ludzie.
-   Plik identyczny w obu CRM-ach. Dane: news.js na serwerze CRM-u. */
+   Tylko Polkrys CRM – w RTM CRM tej sekcji nie ma (decyzja użytkownika). Dane: news.js na serwerze CRM-u. */
 const NW = { tab: '', chip: '', period: '', from: '', to: '', q: '', fresh: false, since: null, d: null, items: [], unread: 0, seq: 0 };
 const nwHost = () => document.getElementById('nw');
 async function refreshNews() { if (S.view === '__news') return; try { const n = (await api('/api/news/unread')).count || 0; if (n !== NW.unread) { NW.unread = n; nwBadge(); } } catch { /* brak sieci */ } }

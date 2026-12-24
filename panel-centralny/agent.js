@@ -812,6 +812,7 @@ Tablica: ${where}` };
       icon: '⚑', label: 'Reklamacja',
       async prepare(i, who) {
         const ext = who?.kind === 'crm'; const co = ext ? who.co : coOf(i.company); const h = ext ? asUser(who) : {};
+        if (co !== 'pk') throw new HttpError(400, 'Ta akcja działa tylko w Polkrys CRM');
         const dir = await crm(co, 'GET', 'client-directory', undefined, h); const c = dir.find((x) => x.id === Number(i.client_id));
         if (!c) throw new HttpError(400, 'Nie ma klienta o tym client_id. Znajdź go przez find_client; gdy go nie ma w CRM-ie, zaproponuj najpierw add_client i dopiero po dodaniu reklamację.');
         const description = str(i.description, 20000).trim(); if (description.length < 10) throw new HttpError(400, 'description: opisz, czego dotyczy reklamacja');
@@ -1143,8 +1144,10 @@ Tablica: ${where}` };
   const fixSrc = (t) => ({ ...t, description: t.description.replace(/source=panel[^;]*; /, '').replace(/panel \(Pliki panelu[^)]*\) albo /, ''), input_schema: { ...t.input_schema, properties: { ...t.input_schema.properties, source: { type: 'string', enum: ['pk', 'rtm'] } } } });
   const NOTE_OWN = (t) => own(t, 'AKCJA (wymaga zatwierdzenia): notatka u klienta w tym CRM-ie, zapisana w imieniu osoby, z którą rozmawiasz (CRM sprawdza, czy ma dostęp do klienta).');
   // akcje w CRM-ie tej osoby (oba poziomy)
+  // decyzja użytkownika (24.12.2026): Newsy oraz e-mail → reklamacja tylko w Polkrys CRM; RTM CRM zostaje bez nich
+  const isRtm = (who) => who?.kind === 'crm' && who.co === 'rtm';
   const COMPLAINT = (panel) => ({ name: 'add_complaint', description: 'AKCJA (wymaga zatwierdzenia): nowa reklamacja w sekcji Reklamacje z przydzieloną osobą i plikami, wszystko jednym zatwierdzeniem. Używaj, gdy klient zgłasza wadę, uszkodzenie, braki, pomyłkę albo opóźnienie (z e-maila, pliku, zdjęcia, rozmowy). Najpierw ustal klienta (find_client: nazwa, domena adresu, podpis). Osoba dostaje powiadomienie.',
-    input_schema: S({ ...(panel ? { company: { type: 'string', enum: ['pk', 'rtm'] } } : {}), client_id: { type: 'integer' }, description: { type: 'string', description: 'po polsku, rzeczowo: produkt, ilość, numer zamówienia/faktury/dostawy, na czym polega wada, czego oczekuje klient, kto zgłosił i jak się z nim skontaktować. Tylko to, co jest w źródle.' },
+    input_schema: S({ ...(panel ? { company: { type: 'string', enum: ['pk'], description: 'tylko Polkrys' } } : {}), client_id: { type: 'integer' }, description: { type: 'string', description: 'po polsku, rzeczowo: produkt, ilość, numer zamówienia/faktury/dostawy, na czym polega wada, czego oczekuje klient, kto zgłosił i jak się z nim skontaktować. Tylko to, co jest w źródle.' },
       assignee: { type: 'string', description: 'imię i nazwisko pracownika, gdy użytkownik go wskazał; bez tego CRM wybiera opiekuna BOK klienta, a potem opiekuna handlowego' }, occurred_on: { type: 'string', description: 'data zdarzenia lub zgłoszenia RRRR-MM-DD' }, due_on: { type: 'string', description: 'termin RRRR-MM-DD, tylko gdy podany' },
       file_ids: { type: 'array', items: { type: 'integer' }, description: 'file_id e-maila oraz zdjęć i dokumentów, które dotyczą reklamacji' } }, [...(panel ? ['company'] : []), 'client_id', 'description']) });
   TOOLS.push(COMPLAINT(true));
@@ -1221,7 +1224,8 @@ Tablica: ${where}` };
     // narzędzia Apollo przed plikami i internetem (kolejność stała = działa pamięć podręczna promptu)
     return { ...r, tools: [...ap, ...r.tools], system: r.system + APOLLO.SYSTEM };
   }
-  function setBase(who, readOnly) {
+  function setBase(who, readOnly) { const r = setBase0(who, readOnly); return isRtm(who) ? { ...r, tools: r.tools.filter((t) => t.name !== 'add_complaint') } : r; }
+  function setBase0(who, readOnly) {
     const pk = who.kind !== 'crm' || who.co === 'pk';
     const offer = pk ? (readOnly ? [CALC_TOOL, LITA_TOOL, OFFER_FILE_TOOL] : [CALC_TOOL, LITA_TOOL, OFFER_TOOL, OFFER_FILE_TOOL]) : [];
     if (who.kind !== 'crm') return { tools: readOnly ? [...READ_ONLY_TOOLS, ...offer, ...FILE_TOOLS, ...WEB()] : [...TOOLS, ...offer, ...FILE_TOOLS, ...WEB()], system: SYSTEM };
@@ -1331,7 +1335,7 @@ ${LEADS.SYSTEM.replace('Wybrane firmy proponujesz dodać do Moich klientów akcj
 - Markdown: krótkie akapity, listy, tabele przy zestawieniach. Daty po polsku.
 
 Zmiany:
-- Możesz zaproponować: ${co === 'pk' ? 'ofertę w sekcji Oferty z PDF-em (create_offer), ' : ''}nowego klienta (add_client), notatkę u klienta (add_client_note), reklamację (add_complaint), przypomnienie (add_reminder), spotkanie w kalendarzu (add_meeting), wiadomość na czacie do współpracownika (send_chat), szkic e-maila do klienta (email_draft; wysyła osoba, nie Ty) i e-mail do współpracownika (send_email) – zawsze w imieniu tej osoby. Każda to narzędzie-AKCJA: tworzy propozycję, którą osoba zatwierdza przyciskiem „Wykonaj” albo słowem „tak”. Nie twierdź, że coś zostało zapisane, dopóki nie dostaniesz potwierdzenia.
+- Możesz zaproponować: ${co === 'pk' ? 'ofertę w sekcji Oferty z PDF-em (create_offer), ' : ''}nowego klienta (add_client), notatkę u klienta (add_client_note), ${co === 'pk' ? 'reklamację (add_complaint), ' : ''}przypomnienie (add_reminder), spotkanie w kalendarzu (add_meeting), wiadomość na czacie do współpracownika (send_chat), szkic e-maila do klienta (email_draft; wysyła osoba, nie Ty) i e-mail do współpracownika (send_email) – zawsze w imieniu tej osoby. Każda to narzędzie-AKCJA: tworzy propozycję, którą osoba zatwierdza przyciskiem „Wykonaj” albo słowem „tak”. Nie twierdź, że coś zostało zapisane, dopóki nie dostaniesz potwierdzenia.
 - Nigdy niczego nie usuwasz, nie zmieniasz haseł ani ustawień, nie wysyłasz danych klientów do zewnętrznych usług (poza e-mailem zatwierdzonym przez tę osobę).`;
 
   /** poziom rozszerzony dla osoby bez uprawnień administratora CRM-u: każdy temat, ale dane tylko jej własne (jak w CRM-ie) */
@@ -1407,7 +1411,7 @@ Zmiany:
     checkLimit(who);
     const set = setFor(who, opts.readOnly);
     const tools = [...set.tools, HAND_OVER];
-    const systemText = (nameOf(who) === AGENT_NAME ? set.system : set.system.split(`Masz na imię ${AGENT_NAME}.`).join(`Masz na imię ${nameOf(who)} (to imię nadał Ci użytkownik – przedstawiaj się nim).`)) + STYLE_RULES;
+    const systemText = (nameOf(who) === AGENT_NAME ? set.system : set.system.split(`Masz na imię ${AGENT_NAME}.`).join(`Masz na imię ${nameOf(who)} (to imię nadał Ci użytkownik – przedstawiaj się nim).`)) + (isRtm(who) ? STYLE_RULES.replace(`${MAIL_RULE}\n`, () => '') : STYLE_RULES);
     // osobny punkt cache po narzędziach i prompcie: nowe rozmowy i rozmowy po streszczeniu nie płacą za nie od nowa
     const system = [{ type: 'text', text: systemText, cache_control: { type: 'ephemeral' } }];
     let retries = 0; let final = ''; let container;
@@ -1950,7 +1954,7 @@ Zmiany:
     const fileIds = [...new Set((Array.isArray(req.body?.files) ? req.body.files : []).map(Number).filter((x) => x > 0))].slice(0, 10);
     const att = fileIds.map((id) => FILES.own(id, who));
     if (att.some((f) => f.kind !== 'up')) throw new HttpError(400, 'Nieprawidłowy załącznik');
-    const text = str(req.body?.text, 20000).trim() || (att.length ? 'Przeczytaj załączone pliki i powiedz krótko, o co chodzi. Jeśli to sprawa do CRM-u (reklamacja, nowy klient, termin, zapytanie), od razu przygotuj propozycje.' : '');
+    const text = str(req.body?.text, 20000).trim() || (att.length ? isRtm(who) ? 'Przeczytaj załączony plik i powiedz krótko, co w nim jest.' : 'Przeczytaj załączone pliki i powiedz krótko, o co chodzi. Jeśli to sprawa do CRM-u (reklamacja, nowy klient, termin, zapytanie), od razu przygotuj propozycje.' : '');
     if (!text) throw new HttpError(400, 'Napisz pytanie');
     const alts = (Array.isArray(req.body?.voice?.alts) ? req.body.voice.alts : []).map((x) => str(x, 500).trim()).filter((x) => x && x !== text).slice(0, 5);
     const extra = req.body?.voice ? [`[Kontekst systemowy] Ta wiadomość została PODYKTOWANA GŁOSEM (rozpoznawanie mowy w telefonie/przeglądarce) – nazwy własne (klienci, firmy, nazwiska, miejscowości) mogą być źle rozpoznane. Jeśli klienta o takiej nazwie nie ma, użyj find_client i zapytaj, czy chodzi o najbardziej podobnego. Słowa z kalkulatora też bywają przekręcone: BOBST (bob, bost, bopst, popst, „oby” przed kwotą), kody kartonów (EBSK słyszane jako ESSK, „e be es ka”), „lita/lity” = tektura lita (tacki), „falista” = tektura falista. Do carton_price przekaż oryginalne słowa i w odpowiedzi powiedz, który kod policzyłeś. ${MAILDRAFT.words.block()}${alts.length ? ` Inne warianty rozpoznania tej wypowiedzi: ${alts.map((x) => `„${x}”`).join('; ')}.` : ''} Odpowiadaj tak, żeby dobrze brzmiało czytane na głos: krótko, bez długich tabel, chyba że użytkownik o nie prosi.`] : [];
@@ -2062,7 +2066,7 @@ Zmiany:
       ...(who.kind !== 'crm' || who.co === 'pk' ? ['Polkrys: ceny kartonów (pizza, tektura falista) liczy carton_price, tacki z tektury litej – lita_price (na 1000 szt.); nie licz sam. Domyślnie bez nadruku. Oferta Polkrys tylko przez create_offer (numer nadaje CRM, PDF w szablonie). Oferta idzie do klienta: w tytule i uwagach nigdy kosztów, surowca, transportu, kalkulatora, BOBST, użytków, marży ani kursu.'] : ['RTM nie ma modułu ofert – ofertę dajesz jako plik create_file.']),
       'Zlecenie z wyszukiwarki w CRM („Wykonaj zlecenie nr …”): search_order → własne szukanie w internecie i search_sources → save_search_results. Nie używaj wtedy find_buyers.',
       'Szukanie nowych firm: najpierw found_contacts (archiwum). Potem szukaj sam w internecie w języku danego kraju (trade_portals podaje portale), pokaż listę i na prośbę zapisz ją save_contacts – dane kontaktowe uzupełnią się ze stron firm. find_buyers zużywa płatny limit asystenta w CRM-ie: tylko gdy użytkownik o nie poprosi.',
-      'Newsy do CRM-u (świat i branża, konkurencja): news_guide → szukanie w internecie → add_news z adresem artykułu i dniem publikacji. add_news zapisuje od razu, bez confirm_action.',
+      ...(isRtm(who) ? [] : ['Newsy do Polkrys CRM (świat i branża, konkurencja): news_guide → szukanie w internecie → add_news z adresem artykułu i dniem publikacji. add_news zapisuje od razu, bez confirm_action.']),
       'Pliki (create_file, offer_pdf, PDF oferty) zwracają link do pobrania ważny 7 dni – podaj go użytkownikowi.',
       ...(who.kind === 'panel' ? ['Każda firma ma własne id klientów i osób – zawsze podawaj company (pk = Polkrys, rtm = RTM).'] : [])].join('\n');
   }
@@ -2110,7 +2114,7 @@ Zmiany:
       }
       if (name === 'offer_pdf') { const f = await offerPdf(input, who, null, null); return [{ type: 'text', text: `Plik oferty (szablon CRM-u) – ${fileTxt(f)}${f.warn}` }]; }
       if ((scoped(who) || name === 'crm_get') && READ_BASIC[name]) return mcpContent(await READ_BASIC[name](input, who));
-      if (NEWS.MCP[name] && !mcpView(who)) return mcpContent(await NEWS.MCP[name](input, who));
+      if (NEWS.MCP[name] && !mcpView(who) && !isRtm(who)) return mcpContent(await NEWS.MCP[name](input, who));
       if (FINDER.MCP[name] && !mcpView(who)) return mcpContent(await FINDER.MCP[name](input, who));
       if (READ[name]) return mcpContent(await READ[name](input, who));
       const A = ACT[name];

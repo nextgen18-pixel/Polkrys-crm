@@ -1,23 +1,16 @@
 'use strict';
 /* Czytanie pliku e-maila w przeglądarce: .eml (wszystkie programy pocztowe), .msg (Outlook), .txt i .html.
-   mfRead(plik) → { name, email, subject, date, text, files, parts }. W przeglądarce plik nigdzie nie jest wysyłany; files = nazwy załączników.
-   parts = załączniki do odczytania na żądanie ({ name, type, inline, data() }) – używa ich Kris w panelu (agent-files.js).
-   Ten sam plik w obu CRM-ach („Pisanie e-maili”, smart-mail.js) i w panelu (panel-centralny/mail-file.js, Node). */
+   mfRead(plik) → { name, email, subject, date, text, files }. Plik nigdzie nie jest wysyłany; załączników nie czytamy, podajemy tylko ich nazwy.
+   Ten sam plik w obu CRM-ach, używa go zakładka „Pisanie e-maili” (smart-mail.js). */
 const MF_MAX = 40 * 1024 * 1024;
 const mfDec = (bytes, cs) => { const c = String(cs || 'utf-8').trim().toLowerCase().replace(/^cp-?(125\d)$/, 'windows-$1'); try { return new TextDecoder(c).decode(bytes); } catch { return new TextDecoder('windows-1250').decode(bytes); } };
 /** bez podanego kodowania: UTF-8, a gdy to nie UTF-8 – polskie Windows */
 const mfGuess = (bytes) => { try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return mfDec(bytes, 'windows-1250'); } };
 const mfBin = (s) => { const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) & 255; return a; };
 const mfTidy = (t) => String(t || '').replace(/\r\n?/g, '\n').replace(/[\u200b\u200c\u200d\u2060\ufeff\u00ad\0]/g, '').replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-/** HTML → tekst bez DOM (Node) */
-function mfHtmlRaw(html) {
-  const ch = (n) => { try { return String.fromCodePoint(n); } catch { return ''; } }; const EN = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', oacute: 'ó', Oacute: 'Ó', ndash: '–', mdash: '—', bdquo: '„', rdquo: '”', ldquo: '“', rsquo: '’', hellip: '…', euro: '€', auml: 'ä', ouml: 'ö', uuml: 'ü', szlig: 'ß', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü' };
-  return mfTidy(String(html).replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|head|title|template)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/[ \t\r\n]+/g, ' ').replace(/<br\s*\/?>/gi, '\n').replace(/<li\b[^>]*>/gi, '\n- ').replace(/<\/t[dh]>/gi, ' ')
-    .replace(/<\/?(p|div|tr|table|ul|ol|li|h[1-6]|blockquote|hr|section|article|pre)\b[^>]*>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&#x([0-9a-f]+);/gi, (_, x) => ch(parseInt(x, 16))).replace(/&#(\d+);/g, (_, x) => ch(Number(x))).replace(/&(\w+);/g, (m, x) => EN[x] ?? m).replace(/\n[ \t]+/g, '\n'));
-}
 /** HTML → tekst; DOMParser nie uruchamia skryptów i nie pobiera obrazków */
 function mfHtml(html) {
-  if (typeof DOMParser === 'undefined') return mfHtmlRaw(html); const d = new DOMParser().parseFromString(html, 'text/html'); d.querySelectorAll('script,style,head,title,template').forEach((x) => x.remove()); let out = '';
+  const d = new DOMParser().parseFromString(html, 'text/html'); d.querySelectorAll('script,style,head,title,template').forEach((x) => x.remove()); let out = '';
   const nl = () => { if (out && !out.endsWith('\n')) out += '\n'; };
   const walk = (n) => {
     if (n.nodeType === 3) { const t = n.nodeValue.replace(/[ \t\r\n]+/g, ' '); out += /(^|\s)$/.test(out) ? t.replace(/^ /, '') : t; return; } if (n.nodeType !== 1) return;
@@ -51,17 +44,16 @@ function mfMime(raw, out, depth = 0) {
   const ct = h['content-type'] || 'text/plain'; const type = ct.split(';')[0].trim().toLowerCase(); const disp = h['content-disposition'] || ''; const name = mfPar(disp, 'filename') || mfPar(ct, 'name');
   if (type.startsWith('multipart/')) { const b = mfPar(ct, 'boundary'); if (!b || depth > 12) return; body.split(new RegExp(`(?:^|\\r?\\n)--${b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:--)?[ \\t]*(?=\\r?\\n|$)`)).slice(1).forEach((p) => { const x = p.replace(/^\r?\n/, ''); if (x.trim()) mfMime(x, out, depth + 1); }); return; }
   if (type === 'message/rfc822' && depth) { out.files.push(name || 'dołączona wiadomość'); return; }
-  if (!/^text\/(plain|html)$/.test(type) || /^\s*attachment/i.test(disp)) { const inline = type.startsWith('image/') && !!h['content-id'] && !/^\s*attachment/i.test(disp);
-    if (name || inline) out.parts.push({ name: name || `zdjecie.${type.split('/')[1]}`, type, inline, data: () => { const e = (h['content-transfer-encoding'] || '').toLowerCase(); return mfBin(e.includes('base64') ? mfB64(body) : e.includes('quoted') ? mfQp(body) : body); } }); if (name && !(type.startsWith('image/') && h['content-id'] && !/^\s*attachment/i.test(disp))) out.files.push(name); return; }
+  if (!/^text\/(plain|html)$/.test(type) || /^\s*attachment/i.test(disp)) { if (name && !(type.startsWith('image/') && h['content-id'] && !/^\s*attachment/i.test(disp))) out.files.push(name); return; }
   const enc = (h['content-transfer-encoding'] || '').toLowerCase(); const bytes = mfBin(enc.includes('base64') ? mfB64(body) : enc.includes('quoted') ? mfQp(body) : body); const cs = mfPar(ct, 'charset');
   let t = cs && !/^us-ascii$/i.test(cs) ? mfDec(bytes, cs) : mfGuess(bytes);
   if (type === 'text/plain') { if (/format\s*=\s*"?flowed/i.test(ct)) t = t.replace(/\r\n/g, '\n').replace(/^((?!-- $).* )\n(?![> ])/gm, '$1'); out.plain.push(t); } else out.html.push(t);
 }
 function mfEml(bytes) {
   let raw = ''; for (let i = 0; i < bytes.length; i += 32768) raw += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
-  const o = { plain: [], html: [], files: [], parts: [], head: {} }; mfMime(raw.replace(/^(?:\r?\n)+/, ''), o); const h = o.head; if (!h.from && !h.subject && !h.date) throw new Error('To nie wygląda na plik e-maila');
+  const o = { plain: [], html: [], files: [], head: {} }; mfMime(raw.replace(/^(?:\r?\n)+/, ''), o); const h = o.head; if (!h.from && !h.subject && !h.date) throw new Error('To nie wygląda na plik e-maila');
   const f = mfWords(h.from); const m = f.match(/^(.*?)<([^<>]+)>\s*$/); const plain = mfTidy(o.plain.join('\n\n')); const html = plain.length > 20 ? '' : mfTidy(o.html.map(mfHtml).join('\n\n'));
-  return { name: (m ? m[1] : '').replace(/^["'\s]+|["'\s]+$/g, ''), email: (m ? m[2] : f).trim(), subject: mfWords(h.subject), date: h.date ? new Date(h.date) : null, text: html.length > plain.length ? html : plain, files: o.files, parts: o.parts };
+  return { name: (m ? m[1] : '').replace(/^["'\s]+|["'\s]+$/g, ''), email: (m ? m[2] : f).trim(), subject: mfWords(h.subject), date: h.date ? new Date(h.date) : null, text: html.length > plain.length ? html : plain, files: o.files };
 }
 
 /* ---------- .msg (Outlook, plik złożony CFB) ---------- */
@@ -88,14 +80,13 @@ function mfMsg(bytes) {
     const cp = (n) => (n === 65001 ? 'utf-8' : n >= 1250 && n <= 1258 ? `windows-${n}` : n >= 28591 && n <= 28606 ? `iso-8859-${n - 28590}` : '');
     const raw = (id) => { for (const t of ['001f', '001e', '0102']) { const e = by.get(`__substg1.0_${id}${t}`); if (e) return [t, f.data(e)]; } return null; };
     const text = (id) => { const x = raw(id); if (!x) return ''; if (x[0] === '001f') return mfDec(x[1], 'utf-16le').replace(/\0+$/, ''); const c = cp(id === '1013' ? num[0x3fde] : num[0x3ffd] || num[0x3fde]); return (c ? mfDec(x[1], c) : mfGuess(x[1])).replace(/\0+$/, ''); };
-    return { l, num, text, raw };
+    return { l, num, text };
   };
   const m = props(f.root, 32); const smtp = [m.text('5d01'), m.text('0c1f'), m.text('0065')].find((x) => /^[^\s@]+@[^\s@]+$/.test(x.trim())) || (m.text('007d').match(/^From:.*?<([^<>\s]+@[^<>\s]+)>/im) || [])[1] || '';
   const html = m.text('1013'); const plain = mfTidy(m.text('1000')); const text = plain.length > 20 || !html ? plain : mfHtml(html);
-  const att = m.l.filter((x) => /^__attach_version1\.0_/i.test(x.name)).map((x) => props(x, 8)).map((a) => ({ name: a.text('3707') || a.text('3704') || a.text('3001'), type: a.text('370e').toLowerCase(), inline: !!(a.text('3712') && html.includes(`cid:${a.text('3712')}`)) || !!(a.num[0x7ffe] & 1), data: () => { const x = a.raw('3701'); return x && x[0] === '0102' ? x[1] : new Uint8Array(0); } })).filter((a) => a.name);
-  const files = att.filter((a) => !a.inline).map((a) => a.name);
+  const files = m.l.filter((x) => /^__attach_version1\.0_/i.test(x.name)).map((x) => props(x, 8)).filter((a) => !(a.text('3712') && html.includes(`cid:${a.text('3712')}`)) && !(a.num[0x7ffe] & 1)).map((a) => a.text('3707') || a.text('3704') || a.text('3001')).filter(Boolean);
   if (!text && !m.text('0037')) throw new Error('W tym pliku nie ma treści wiadomości');
-  return { name: m.text('0c1a') || m.text('0042'), email: smtp.trim(), subject: m.text('0037').trim(), date: m.num[0x0e06] || m.num[0x0039] || null, text, files, parts: att };
+  return { name: m.text('0c1a') || m.text('0042'), email: smtp.trim(), subject: m.text('0037').trim(), date: m.num[0x0e06] || m.num[0x0039] || null, text, files };
 }
 
 async function mfRead(file) {
@@ -106,6 +97,5 @@ async function mfRead(file) {
   else if (/\.txt$/.test(n)) r = { text: mfTidy(mfGuess(b)) }; else if (/\.html?$/.test(n)) r = { text: mfHtml(mfGuess(b)) };
   else if (/\.(eml|mht|mhtml)$/.test(n) || file.type === 'message/rfc822' || !/\.\w{2,5}$/.test(n)) r = mfEml(b); else throw new Error('To nie jest e-mail. Wybierz plik .msg albo .eml.');
   if (!r.text && !r.subject) throw new Error('W tym pliku nie ma treści wiadomości');
-  return { name: '', email: '', subject: '', files: [], parts: [], ...r, date: r.date && !Number.isNaN(r.date.getTime()) ? r.date : null };
+  return { name: '', email: '', subject: '', files: [], ...r, date: r.date && !Number.isNaN(r.date.getTime()) ? r.date : null };
 }
-if (typeof module !== 'undefined') module.exports = { mfRead };
