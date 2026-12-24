@@ -9,12 +9,23 @@
  *  POST   /api/news               { items: [{ kind, topic, firm, title, summary, impact, url, source, day }] }  (do 30) – powtórki pomija
  *  DELETE /api/news/:id           autor albo administrator; wpis zostaje ukryty, żeby agent nie dodał go drugi raz
  *  GET    /api/news/:id/img       miniatura ze strony artykułu, pobrana przez serwer (news-img.js)
+ *  POST   /api/news/scope         { text }  kogo ma szukać agent poza listą (administrator)
  *  POST   /api/news/firms         { name, www }      DELETE /api/news/firms/:id      (administrator)
  */
 const KINDS = {
   world: { name: 'Świat i branża', topics: { branza: 'Opakowania', surowce: 'Surowce i ceny', prawo: 'Przepisy', gastro: 'Gastronomia i handel', rynek: 'Gospodarka', targi: 'Targi i wydarzenia', swiat: 'Ze świata' } },
   comp: { name: 'Konkurencja', topics: { produkty: 'Nowe produkty', ceny: 'Ceny i promocje', inwestycje: 'Inwestycje i zmiany', klienci: 'Klienci i przetargi', inne: 'Inne' } },
 };
+// Kogo ma śledzić agent od konkurencji. Zakres (zdanie) zmienia administrator w Newsach; lista na start: firmy, które na swoich stronach
+// podają się za producentów kartonów na pizzę albo tacek (sprawdzone 24.12.2026) – wpisana raz, potem rządzi nią administrator.
+const SCOPE = 'Wszyscy producenci kartonów na pizzę i tacek papierowych z Polski';
+const START = [['ABC-PAK', 'www.abcpak.pl'], ['AMK Group', 'amk-group.pl'], ['Chmura', 'chmurasp.pl'], ['Gielek', 'gielek.pl'], ['Grandbox', 'grandbox.com.pl'], ['Grembox', 'grembox.pl'], ['Karbox', 'karbox.com.pl'], ['Kartform', 'kartform.pl'],
+  ['KartonExpert', 'kartonexpert.pl'], ['Kartony na Pizzę', 'kartonynapizze.pl'], ['KMP BOX', 'kmpbox.pl'], ['Mikfol', 'opakowania-mikfol.pl'], ['Omega Packaging', 'omegaopakowania.pl'], ['Opakowania Optima', 'opakowania-optima.pl'], ['POL-MAK', 'pol-mak.com.pl'], ['Pudmax', 'pudmax.pl'], ['Steba', 'http://www.steba.pl/']];
+const HOW = ['Konkurencja to każda firma, która pasuje do „scope”, a nie tylko firmy z listy „firms”. Lista to punkt wyjścia.',
+  '1) Sprawdź każdą firmę z „firms”: jej stronę (aktualności, nowe produkty, promocje), wiadomości i publiczne media społecznościowe.',
+  '2) Osobno szukaj w internecie całej branży według „scope”, różnymi słowami (np. producent kartonów na pizzę, pudełka na pizzę z nadrukiem, producent tacek papierowych, tacki do frytek i zapiekanek): nowi producenci, inwestycje, przejęcia, dotacje, przetargi, ceny, nowe produkty.',
+  '3) Firmę spoza listy też dodawaj: w „firm” wpisz jej nazwę, a w treści miejscowość i co produkuje. Nowo odkrytego producenta opisz raz, z tematem „inne”.',
+  'Pomiń samą Grupę Polkrys (Polkrys, RTM) oraz hurtownie, które niczego nie produkują. Gdy strona nie podaje daty, wpisz dzisiejszą i zaznacz to w treści. Gdy nic nowego nie ma, nie dodawaj nic na siłę.'].join('\n');
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const PER_DAY = 150; // ochrona przed zapętlonym agentem
 
@@ -26,6 +37,7 @@ module.exports = function news({ app, db, auth, wrap, HttpError, now, isAdmin, D
     CREATE INDEX IF NOT EXISTS news_url ON news(url_key);
     CREATE TABLE IF NOT EXISTS news_seen (user_id INTEGER PRIMARY KEY, last_id INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS news_firms (id INTEGER PRIMARY KEY, name TEXT NOT NULL, norm TEXT NOT NULL UNIQUE, www TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS news_conf (k TEXT PRIMARY KEY, v TEXT NOT NULL);
   `);
   const IMG = require('./news-img')({ app, db, auth, wrap, HttpError, now, DATA_DIR });
   const txt = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').trim().slice(0, max);
@@ -47,6 +59,12 @@ module.exports = function news({ app, db, auth, wrap, HttpError, now, isAdmin, D
     return !p && !u.search ? '' : `${u.hostname.replace(/^www\./, '')}${p}${u.search}`.toLowerCase(); // sama strona główna nie odróżnia informacji
   };
   const firms = () => db.prepare('SELECT id, name, www FROM news_firms ORDER BY norm').all();
+  const conf = (k) => db.prepare('SELECT v FROM news_conf WHERE k=?').get(k)?.v; const setConf = (k, v) => db.prepare('INSERT INTO news_conf (k,v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').run(k, v);
+  const scope = () => conf('scope') || SCOPE;
+  db.transaction(() => {
+    if (conf('start')) return; setConf('start', '1');
+    for (const [n, w] of START) db.prepare('INSERT OR IGNORE INTO news_firms (name,norm,www,created_at) VALUES (?,?,?,?)').run(n, key(n), link(w), now());
+  })();
   // kto wchodzi pierwszy raz, dostaje jako „nowe” tylko ostatnie 7 dni
   const seenOf = (u) => db.prepare('SELECT last_id FROM news_seen WHERE user_id=?').get(u.id)?.last_id ?? db.prepare('SELECT COALESCE(MAX(id),0) n FROM news WHERE created_at<?').get(now() - 7 * 86400e3).n;
   const FRESH = 'id>? AND NOT (agent=0 AND COALESCE(user_id,0)=?)';
@@ -61,7 +79,7 @@ module.exports = function news({ app, db, auth, wrap, HttpError, now, isAdmin, D
     res.json({ ok: true });
   }));
   app.get('/api/news/guide', auth, wrap((req, res) => {
-    res.json({ today: today(), kinds: KINDS, firms: firms().map((f) => ({ name: f.name, www: f.www })),
+    res.json({ today: today(), kinds: KINDS, scope: scope(), jak_szukac_konkurencji: HOW, firms: firms().map((f) => ({ name: f.name, www: f.www })),
       recent: db.prepare('SELECT day, kind, firm, title, url FROM news WHERE created_at>? OR day>=? ORDER BY id DESC LIMIT 150').all(now() - 30 * 86400e3, today(-30)) });
   }));
 
@@ -83,7 +101,7 @@ module.exports = function news({ app, db, auth, wrap, HttpError, now, isAdmin, D
     const lim = Math.min(Math.max(Number(q.limit) || 40, 1), 100);
     const rows = db.prepare(`SELECT * FROM news WHERE ${w.join(' AND ')} ORDER BY day DESC, id DESC LIMIT ?`).all(...a, lim + 1);
     res.json({ today: today(), yesterday: today(-1), kinds: KINDS, total, more: rows.length > lim, since: seen, top: db.prepare('SELECT COALESCE(MAX(id),0) n FROM news').get().n,
-      fresh: db.prepare(`SELECT COUNT(*) n FROM news WHERE hidden=0 AND ${FRESH}`).get(seen, req.user.id).n, topics, byFirm, firms: firms(), canFirms: isAdmin(req.user),
+      fresh: db.prepare(`SELECT COUNT(*) n FROM news WHERE hidden=0 AND ${FRESH}`).get(seen, req.user.id).n, topics, byFirm, firms: firms(), scope: scope(), canFirms: isAdmin(req.user),
       items: rows.slice(0, lim).map((r) => ({ id: r.id, kind: r.kind, topic: r.topic, firm: r.firm, title: r.title, summary: r.summary, impact: r.impact, url: r.url, source: r.source, day: r.day, author: r.author, img: IMG.state(r), agent: !!r.agent, at: r.created_at, fresh: r.id > seen && !(!r.agent && r.user_id === req.user.id), canDel: canDel(r, req.user) })) });
   }));
 
@@ -118,6 +136,7 @@ module.exports = function news({ app, db, auth, wrap, HttpError, now, isAdmin, D
 
   /* obserwowane firmy: lista dla agenta od konkurencji */
   const adm = (req) => { if (!isAdmin(req.user)) throw new HttpError(403, 'Listę firm zmienia administrator'); };
+  app.post('/api/news/scope', auth, wrap((req, res) => { adm(req); setConf('scope', line(req.body?.text, 500)); res.json({ scope: scope() }); })); // puste = tekst na start
   app.post('/api/news/firms', auth, wrap((req, res) => {
     adm(req); const name = line(req.body?.name, 120); if (key(name).length < 2) throw new HttpError(400, 'Podaj nazwę firmy'); const www = link(req.body?.www);
     if (db.prepare('SELECT 1 FROM news_firms WHERE norm=?').get(key(name))) throw new HttpError(409, 'Ta firma jest już na liście');

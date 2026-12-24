@@ -42,8 +42,9 @@ function nwPaint() {
   h.querySelector('[data-nw-chips]').innerHTML = (d.fresh || NW.fresh ? `<button type="button" class="fd-c nw-fr ${NW.fresh ? 'on' : ''}" aria-pressed="${NW.fresh}" data-nw="fresh">Tylko nowe <span>${d.fresh}</span></button>` : '')
     + (NW.tab === 'world' ? Object.entries(d.kinds.world.topics).map(([k, l]) => chip(k, l, cnt(k))).join('') : NW.tab === 'comp' ? (d.byFirm.some((f) => f.firm === NW.chip) || !NW.chip ? d.byFirm : [{ firm: NW.chip, n: 0 }, ...d.byFirm]).slice(0, 40).map((f) => chip(f.firm, f.firm, f.n)).join('') : '');
   const fb = h.querySelector('[data-nw-firms]'); const open = fb.querySelector('details')?.open;
-  fb.innerHTML = NW.tab !== 'comp' ? '' : `<details class="card glass pad fd-more nw-firms" ${open ? 'open' : ''}><summary>Obserwowane firmy (${d.firms.length})</summary>
-    <p class="muted small">Z tej listy korzysta agent, który szuka informacji o konkurencji.</p>
+  fb.innerHTML = NW.tab !== 'comp' ? '' : `<details class="card glass pad fd-more nw-firms" ${open ? 'open' : ''}><summary>Kogo sprawdza agent (firmy z listy: ${d.firms.length})</summary>
+    ${d.canFirms ? `<form class="nw-sf" data-nw-sf><label class="field"><span>Kogo szukać w internecie, także spoza listy</span><textarea name="text" rows="2" maxlength="500">${esc(d.scope)}</textarea></label><button class="btn">Zapisz</button><p class="em-bad small" role="alert" data-nw-ferr hidden></p></form>` : `<p><b>Kogo szuka, także spoza listy:</b> ${esc(d.scope)}</p>`}
+    <p class="muted small">Te firmy agent sprawdza za każdym razem po kolei:</p>
     ${d.firms.length ? `<ul class="nw-fl">${d.firms.map((f) => `<li><span><b>${esc(f.name)}</b>${f.www ? ` <a href="${esc(f.www)}" target="_blank" rel="noopener noreferrer">${esc(new URL(f.www).hostname.replace(/^www\./, ''))}</a>` : ''}</span>${d.canFirms ? `<button type="button" class="btn sm" data-nw-fdel="${f.id}" aria-label="Usuń z listy: ${esc(f.name)}">Usuń</button>` : ''}</li>`).join('')}</ul>` : `<p>${d.canFirms ? 'Lista jest pusta. Dodaj firmy, które agent ma sprawdzać.' : 'Lista jest pusta. Firmy dodaje administrator.'}</p>`}
     ${d.canFirms ? '<form class="nw-ff" data-nw-ff><input name="name" placeholder="Nazwa firmy" aria-label="Nazwa firmy" maxlength="120"><input name="www" placeholder="Strona www (niekoniecznie)" aria-label="Strona www" inputmode="url"><button class="btn">Dodaj firmę</button><p class="em-bad small" role="alert" data-nw-ferr hidden></p></form>' : ''}</details>`;
   const flt = NW.chip || NW.q || NW.period || NW.fresh; let day = '';
@@ -95,6 +96,10 @@ document.addEventListener('change', (e) => {
   else if (e.target.matches?.('[data-nw-d]')) { NW[e.target.dataset.nwD] = e.target.value; nwLoad(); }
 });
 document.addEventListener('submit', async (e) => {
+  if (e.target.matches?.('[data-nw-sf]')) {
+    e.preventDefault(); const er = e.target.querySelector('[data-nw-ferr]');
+    try { NW.d.scope = (await api('/api/news/scope', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) })).scope; nwPaint(); toast('Zapisano. Agent weźmie to pod uwagę przy następnym szukaniu.'); } catch (x) { er.textContent = x.message; er.hidden = false; } return;
+  }
   if (!e.target.matches?.('[data-nw-ff]')) return; e.preventDefault(); const f = e.target; const er = f.querySelector('[data-nw-ferr]');
   try { NW.d.firms = (await api('/api/news/firms', { method: 'POST', body: Object.fromEntries(new FormData(f)) })).firms; nwPaint(); nwHost().querySelector('[data-nw-ff] [name=name]').focus(); } catch (x) { er.textContent = x.message; er.hidden = false; }
 });

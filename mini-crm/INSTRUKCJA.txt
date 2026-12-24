@@ -186,10 +186,13 @@ i kliknij „Napisz z AI” (albo Ctrl+Enter). Dostaniesz gotowy e-mail, a przy 
 
 NEWSY (od v7.68): sekcja „Newsy” w menu, dwa działy: „Świat i branża” (opakowania, surowce i ceny, przepisy, gastronomia, gospodarka, targi) i „Konkurencja” (filtry po firmach).
 Informacje układają się według daty, najnowsze na górze; jest wybór okresu, szukanie i „Tylko nowe”. Czytają wszyscy, usuwa autor albo administrator.
-Agenci (Claude z konektorem) wrzucają wpisy sami narzędziem add_news; powtórki CRM pomija. Firmy do obserwowania: Newsy → Konkurencja → „Obserwowane firmy” (administrator).
+Agenci (Claude z konektorem) wrzucają wpisy sami narzędziem add_news; powtórki CRM pomija. Firmy do obserwowania: Newsy → Konkurencja → „Kogo sprawdza agent” (administrator).
 
 E-MAIL Z REKLAMACJĄ DO ASYSTENTA (od v7.68): przeciągnij wiadomość z Outlooka albo plik .msg/.eml na okno asystenta (także na zamknięty przycisk) i kliknij „Wyślij”.
 Asystent przeczyta treść i zdjęcia, znajdzie klienta i przygotuje reklamację z opisem, osobą i plikami. Zapisuje ją dopiero „Wykonaj”. Bez wskazania osoby wybiera opiekuna BOK klienta, a gdy go nie ma, opiekuna handlowego.
 
 MINIATURY W NEWSACH (od v7.70): CRM sam pobiera zdjęcie ze strony artykułu, kilka sekund po dodaniu informacji. Starsze informacje dostają miniatury po wgraniu wersji.
 Niektóre portale nie udostępniają zdjęcia albo blokują automaty – wtedy karta jest bez miniatury. Informacja musi mieć adres strony.
+
+CAŁA KONKURENCJA W NEWSACH (od v7.71): Newsy → Konkurencja → „Kogo sprawdza agent”. Pole u góry mówi, kogo agent ma szukać w całym internecie
+(na start: wszyscy producenci kartonów na pizzę i tacek papierowych z Polski), a lista to firmy sprawdzane za każdym razem po kolei. Oba zmienia administrator.
