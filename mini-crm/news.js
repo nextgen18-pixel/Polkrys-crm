@@ -8,6 +8,7 @@
  *  GET    /api/news/guide         działy, obserwowane firmy, ostatnie tytuły (dla agentów)
  *  POST   /api/news               { items: [{ kind, topic, firm, title, summary, impact, url, source, day }] }  (do 30) – powtórki pomija
  *  DELETE /api/news/:id           autor albo administrator; wpis zostaje ukryty, żeby agent nie dodał go drugi raz
+ *  GET    /api/news/:id/img       miniatura ze strony artykułu, pobrana przez serwer (news-img.js)
  *  POST   /api/news/firms         { name, www }      DELETE /api/news/firms/:id      (administrator)
  */
 const KINDS = {
@@ -17,7 +18,7 @@ const KINDS = {
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const PER_DAY = 150; // ochrona przed zapętlonym agentem
 
-module.exports = function news({ app, db, auth, wrap, HttpError, now, isAdmin }) {
+module.exports = function news({ app, db, auth, wrap, HttpError, now, isAdmin, DATA_DIR }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS news (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, topic TEXT NOT NULL, firm TEXT NOT NULL DEFAULT '', title TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', impact TEXT NOT NULL DEFAULT '',
       url TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', day TEXT NOT NULL, url_key TEXT NOT NULL DEFAULT '', title_key TEXT NOT NULL, norm TEXT NOT NULL, user_id INTEGER, author TEXT NOT NULL DEFAULT '', agent INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
@@ -26,6 +27,7 @@ module.exports = function news({ app, db, auth, wrap, HttpError, now, isAdmin })
     CREATE TABLE IF NOT EXISTS news_seen (user_id INTEGER PRIMARY KEY, last_id INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS news_firms (id INTEGER PRIMARY KEY, name TEXT NOT NULL, norm TEXT NOT NULL UNIQUE, www TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
   `);
+  const IMG = require('./news-img')({ app, db, auth, wrap, HttpError, now, DATA_DIR });
   const txt = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').trim().slice(0, max);
   const line = (v, max) => txt(v, max * 2).replace(/\s+/g, ' ').slice(0, max);
   const norm = (s) => String(s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -82,7 +84,7 @@ module.exports = function news({ app, db, auth, wrap, HttpError, now, isAdmin })
     const rows = db.prepare(`SELECT * FROM news WHERE ${w.join(' AND ')} ORDER BY day DESC, id DESC LIMIT ?`).all(...a, lim + 1);
     res.json({ today: today(), yesterday: today(-1), kinds: KINDS, total, more: rows.length > lim, since: seen, top: db.prepare('SELECT COALESCE(MAX(id),0) n FROM news').get().n,
       fresh: db.prepare(`SELECT COUNT(*) n FROM news WHERE hidden=0 AND ${FRESH}`).get(seen, req.user.id).n, topics, byFirm, firms: firms(), canFirms: isAdmin(req.user),
-      items: rows.slice(0, lim).map((r) => ({ id: r.id, kind: r.kind, topic: r.topic, firm: r.firm, title: r.title, summary: r.summary, impact: r.impact, url: r.url, source: r.source, day: r.day, author: r.author, agent: !!r.agent, at: r.created_at, fresh: r.id > seen && !(!r.agent && r.user_id === req.user.id), canDel: canDel(r, req.user) })) });
+      items: rows.slice(0, lim).map((r) => ({ id: r.id, kind: r.kind, topic: r.topic, firm: r.firm, title: r.title, summary: r.summary, impact: r.impact, url: r.url, source: r.source, day: r.day, author: r.author, img: IMG.state(r), agent: !!r.agent, at: r.created_at, fresh: r.id > seen && !(!r.agent && r.user_id === req.user.id), canDel: canDel(r, req.user) })) });
   }));
 
   const add = db.transaction((list, u, agent) => {
@@ -110,7 +112,7 @@ module.exports = function news({ app, db, auth, wrap, HttpError, now, isAdmin })
   });
   app.post('/api/news', auth, wrap((req, res) => {
     const list = Array.isArray(req.body?.items) ? req.body.items : []; if (!list.length) throw new HttpError(400, 'Brak informacji do dodania'); if (list.length > 30) throw new HttpError(400, 'Najwyżej 30 informacji naraz');
-    const results = add(list, req.user, !!req.hub); const c = (s) => results.filter((r) => r.status === s).length;
+    const results = add(list, req.user, !!req.hub); IMG.pump(); const c = (s) => results.filter((r) => r.status === s).length;
     res.json({ added: c('dodano'), duplicates: c('powtórka'), errors: c('błąd'), results });
   }));
 
@@ -125,6 +127,6 @@ module.exports = function news({ app, db, auth, wrap, HttpError, now, isAdmin })
   app.delete('/api/news/firms/:id', auth, wrap((req, res) => { adm(req); db.prepare('DELETE FROM news_firms WHERE id=?').run(Number(req.params.id)); res.json({ firms: firms() }); }));
   app.delete('/api/news/:id', auth, wrap((req, res) => {
     const r = db.prepare('SELECT * FROM news WHERE id=? AND hidden=0').get(Number(req.params.id)); if (!r) throw new HttpError(404, 'Nie ma takiej informacji');
-    if (!canDel(r, req.user)) throw new HttpError(403, 'Usunąć może autor albo administrator'); db.prepare('UPDATE news SET hidden=1 WHERE id=?').run(r.id); res.json({ ok: true });
+    if (!canDel(r, req.user)) throw new HttpError(403, 'Usunąć może autor albo administrator'); db.prepare('UPDATE news SET hidden=1 WHERE id=?').run(r.id); IMG.drop(r); res.json({ ok: true });
   }));
 };

@@ -31,7 +31,7 @@ async function nwLoad(more) {
   try {
     const d = await api(nwQuery(last ? `${last.day}:${last.id}` : '')); if (seq !== NW.seq || !nwHost()) return;
     NW.d = d; if (NW.since === null) { NW.since = d.since; if (d.fresh) api('/api/news/seen', { method: 'POST', body: { id: d.top } }).catch(() => {}); } NW.unread = 0; nwBadge();
-    NW.items = last ? [...NW.items, ...d.items] : d.items; nwPaint();
+    NW.items = last ? [...NW.items, ...d.items] : d.items; nwPaint(); nwPics(seq);
   } catch (e) { if (seq === NW.seq && nwHost()) nwHost().querySelector('[data-nw-list]').innerHTML = `<p class="em-bad" role="alert">${esc(e.message)}</p><button type="button" class="btn" data-nw="retry">Spróbuj ponownie</button>`; }
 }
 function nwPaint() {
@@ -51,11 +51,24 @@ function nwPaint() {
     : `${NW.items.map((x) => { const hd = x.day !== day ? `<h2 class="nw-day">${esc(nwDay(x.day))}</h2>` : ''; day = x.day; return hd + nwCard(x); }).join('')}
       <div class="nw-end">${d.more ? '<button type="button" class="btn" data-nw="more">Pokaż starsze</button>' : ''}<span class="muted small">${NW.items.length < d.total ? `${NW.items.length} z ${nwPl(d.total, 'informacji', 'informacji', 'informacji')}` : nwPl(d.total, 'informacja', 'informacje', 'informacji')}</span></div>`;
 }
+const nwPic = (x) => (/^\/api\//.test(x.img || '') ? `<a class="nw-pic" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="${esc(x.img)}" alt="" loading="lazy" decoding="async"></a>` : '');
+// świeżo dodane informacje: miniatura dochodzi po kilku sekundach, bez przeładowania listy
+async function nwPics(seq) {
+  for (let i = 0; i < 8; i++) {
+    const w = NW.items.filter((x) => x.img === 'czeka').slice(0, 100); if (!w.length) return;
+    await new Promise((r) => { setTimeout(r, 3000); }); if (seq !== NW.seq || !nwHost()) return;
+    let g; try { g = await api(`/api/news/img?ids=${w.map((x) => x.id).join(',')}`); } catch { return; } if (seq !== NW.seq || !nwHost()) return;
+    for (const x of w) { x.img = g[x.id] || ''; const h = nwPic(x); const el = h && nwHost().querySelector(`[data-nw-id="${x.id}"]`); if (el && !el.querySelector('.nw-pic')) { el.querySelector('.nw-h').insertAdjacentHTML('afterend', h); el.classList.add('pic'); } }
+  }
+}
+const nwNoPic = (img) => { const a = img.closest('.nw-pic'); if (a) { a.closest('.nw-i').classList.remove('pic'); a.remove(); } };
+document.addEventListener('error', (e) => { if (e.target.matches?.('.nw-pic img')) nwNoPic(e.target); }, true);
+document.addEventListener('load', (e) => { if (e.target.matches?.('.nw-pic img') && (e.target.naturalWidth < 100 || e.target.naturalHeight < 60)) nwNoPic(e.target); }, true); // ikonka zamiast zdjęcia
 function nwCard(x) {
-  const k = NW.d.kinds[x.kind]; const ttl = esc(x.title);
-  return `<article class="card glass pad nw-i ${x.fresh ? 'fresh' : ''}" data-nw-id="${x.id}"><p class="nw-m">${x.fresh ? '<span class="nw-new">Nowe</span>' : ''}${x.firm ? `<b>${esc(x.firm)}</b>` : ''}<span>${esc(NW.tab ? k.topics[x.topic] || '' : `${k.name}: ${k.topics[x.topic] || ''}`)}</span></p>
-    <h3>${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${ttl}</a>` : ttl}</h3>${x.summary ? `<p class="nw-s">${esc(x.summary)}</p>` : ''}${x.impact ? `<p class="nw-w"><b>Co to znaczy dla nas:</b> ${esc(x.impact)}</p>` : ''}
-    <div class="nw-b"><span class="muted small">${x.source ? `Źródło: ${esc(x.source)}. ` : ''}${x.agent ? 'Dodał agent' : `Dodano ręcznie: ${esc(x.author)}`}</span>${x.canDel ? `<button type="button" class="btn sm" data-nw-del="${x.id}" aria-label="Usuń: ${ttl}">Usuń</button>` : ''}</div></article>`;
+  const k = NW.d.kinds[x.kind]; const ttl = esc(x.title); const pic = nwPic(x);
+  return `<article class="card glass pad nw-i ${x.fresh ? 'fresh' : ''} ${pic ? 'pic' : ''}" data-nw-id="${x.id}"><div class="nw-h"><p class="nw-m">${x.fresh ? '<span class="nw-new">Nowe</span>' : ''}${x.firm ? `<b>${esc(x.firm)}</b>` : ''}<span>${esc(NW.tab ? k.topics[x.topic] || '' : `${k.name}: ${k.topics[x.topic] || ''}`)}</span></p>
+    <h3>${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${ttl}</a>` : ttl}</h3></div>${pic}<div class="nw-x">${x.summary ? `<p class="nw-s">${esc(x.summary)}</p>` : ''}${x.impact ? `<p class="nw-w"><b>Co to znaczy dla nas:</b> ${esc(x.impact)}</p>` : ''}
+    <div class="nw-b"><span class="muted small">${x.source ? `Źródło: ${esc(x.source)}. ` : ''}${x.agent ? 'Dodał agent' : `Dodano ręcznie: ${esc(x.author)}`}</span>${x.canDel ? `<button type="button" class="btn sm" data-nw-del="${x.id}" aria-label="Usuń: ${ttl}">Usuń</button>` : ''}</div></div></article>`;
 }
 function nwAdd() {
   const kinds = NW.d?.kinds; if (!kinds) return; const k0 = NW.tab || 'world'; const opts = (k) => Object.entries(kinds[k].topics).map(([a, l]) => `<option value="${a}">${esc(l)}</option>`).join('');

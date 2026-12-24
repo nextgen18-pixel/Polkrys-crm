@@ -931,7 +931,7 @@ setInterval(tick, 20e3);
 /* ----- Czat i status online ----- */
 // e-mail do klienta z karty klienta (SMTP)
 require('./email')({ app, db, auth, wrap, HttpError, now, upload, UPLOAD_DIR, DATA_DIR, getCore: () => core, offers: offersApi });
-require('./news')({ app, db, auth, wrap, HttpError, now, isAdmin: (u) => core.isAdmin(u) });
+require('./news')({ app, db, auth, wrap, HttpError, now, DATA_DIR, isAdmin: (u) => core.isAdmin(u) });
 require('./mail')({ app, db, auth, wrap, HttpError, now, notifyUser, upload, UPLOAD_DIR });
 // Asystent AI „Kris” w oknie czatu (mózg w Panelu centralnym, poziomy dostępu ustawia administrator) – kris.js
 const KRIS = require('./kris')({ app, db, auth, wrap, HttpError, isAdmin: (u) => core.isAdmin(u) });
