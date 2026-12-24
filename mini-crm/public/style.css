@@ -1512,3 +1512,7 @@ body:has(.modal-bg) #bulk-bar{display:none}
 .ml-ear{margin:8px 0 0}.ml-ear .lnk{padding:0;font-size:inherit;text-align:left;min-height:0}.ml-wf{grid-template-columns:repeat(4,minmax(0,1fr))}#ml details{margin-top:10px}
 @media (max-width:900px){.ml-wf{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:640px){#ml .fd-tabs.seg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Pisanie e-maili: przeciąganie wiadomości i omówienie */
+.ml-drop{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;margin-bottom:12px;border:1.5px dashed var(--line2);border-radius:8px}.ml-drop small{display:block;color:var(--muted)}#ml.drop .ml-drop{border-color:var(--accent,var(--navy));background:var(--surface-2)}
+.ml-read{margin-top:12px;padding:12px 14px;border-radius:8px;background:var(--surface-2);overflow-wrap:anywhere}.ml-read p{margin:0 0 6px}.ml-read .ml-rh{font-weight:600;margin-top:10px}.ml-read .ml-rh:first-child{margin-top:0}.ml-read ul{margin:0;padding-left:18px}.ml-read li{margin:2px 0}[data-ml-read]{margin-bottom:14px}
+@media (hover:none),(max-width:640px){.ml-drop{border:0;padding:0}.ml-dn{display:none}}

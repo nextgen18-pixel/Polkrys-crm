@@ -1,12 +1,13 @@
 'use strict';
 /* Zakładka „Pisanie e-maili”.
-   Nowy e-mail: osoba mówi albo pisze w skrócie, o co chodzi → gotowa treść. Odpowiedź: wklejony e-mail klienta → gotowa odpowiedź, wskazówki niekonieczne.
+   Nowy e-mail: osoba mówi albo pisze w skrócie, o co chodzi → gotowa treść. Odpowiedź: przeciągnięty lub wklejony e-mail klienta → o co mu chodzi i gotowa odpowiedź, wskazówki niekonieczne.
    Z klientem z listy (AI zna jego kartę, tekst można przenieść do okna wysyłki) albo bez klienta (sama treść do skopiowania).
    Mój styl: AI uczy się, jak ta osoba pisze. Słownik: słowa branżowe firmy, które Scribe i Kris mają rozumieć w mowie.
    Ten sam plik w obu CRM-ach; silnik jest w panelu (mail-draft.js, mail-style.js, words.js). Niczego nie wysyła. */
-const mlNew = () => ({ ask: '', said: '', orig: '', out: null, old: null, busy: '', err: '', ver: 0 });
-const ML = { tab: 'new', cid: 0, cname: '', lang: '', stt: null, new: mlNew(), reply: mlNew(), style: null, own: null, paste: '', sbusy: '', serr: '', words: null, wq: '', we: null, werr: '' };
+const mlNew = () => ({ ask: '', said: '', orig: '', read: null, rbusy: '', rver: 0, files: [], out: null, old: null, busy: '', err: '', ver: 0 });
+const ML = { tab: 'new', cid: 0, cname: '', auto: false, lang: '', stt: null, new: mlNew(), reply: mlNew(), style: null, own: null, paste: '', sbusy: '', serr: '', words: null, wq: '', we: null, werr: '' };
 const mlS = () => (ML.tab === 'reply' ? ML.reply : ML.new);
+const ML_ORIG = 20000; // tyle znaków e-maila przyjmuje serwer
 const mlHost = () => document.getElementById('ml');
 const mlGaps = (t) => [...String(t).matchAll(/\[uzupełnij:?\s*([^\]]*)\]/giu)].map((m) => m[1].trim() || 'brakująca informacja');
 const mlGapsHtml = (t) => { const g = mlGaps(t); return g.length ? `<b>Uzupełnij przed wysłaniem:</b> ${g.map(esc).join('; ')}` : ''; };
@@ -24,12 +25,41 @@ function mlOut(s) {
   const o = s.out; const dis = s.busy ? 'disabled' : ''; const re = ML.tab === 'reply';
   if (!o) return `<p class="m">${s.busy || (re ? 'Tu pojawi się gotowa odpowiedź.' : 'Tu pojawi się gotowy e-mail. Możesz go poprawić, skopiować albo wysłać do klienta.')}</p>`;
   const other = o.cid && o.cid !== ML.cid ? `<p class="small em-bad">Ten e-mail powstał dla: ${esc(o.cname)}. Sprawdź zwroty i ustalenia albo napisz go od nowa.</p>` : '';
-  return `${s.busy ? `<p class="m">${s.busy}</p>` : ''}${o.gist ? `<p class="tl-gist"><b>Klient pisze:</b> ${esc(o.gist)}</p>` : ''}${other}<label class="field"><span>Temat</span><input type="text" data-ml-in="subject" maxlength="300" value="${esc(o.subject)}"></label>
+  return `${s.busy ? `<p class="m">${s.busy}</p>` : ''}${o.gist && !s.read ? `<p class="tl-gist"><b>Klient pisze:</b> ${esc(o.gist)}</p>` : ''}${other}<label class="field"><span>Temat</span><input type="text" data-ml-in="subject" maxlength="300" value="${esc(o.subject)}"></label>
     <label class="field"><span>Treść</span><textarea class="tl-edit" data-ml-in="body" rows="${Math.min(20, Math.max(10, o.body.split('\n').length + 3))}" maxlength="20000">${esc(o.body)}</textarea></label>
     <p class="small em-bad" data-ml-gaps>${mlGapsHtml(o.body)}</p>${o.warn ? `<p class="small em-bad">Sprawdź: ${esc(o.warn)}</p>` : ''}${o.pl ? `<details class="em-pl small" open><summary>Co to znaczy po polsku</summary><div class="em-t">${esc(o.pl)}</div></details>` : ''}
     <div class="btn-row"><button type="button" class="btn pri" data-ml="copy" ${dis}>Kopiuj treść</button><button type="button" class="btn" data-ml="subj" ${dis}>Kopiuj temat</button><button type="button" class="btn" data-ml="send" ${dis}>Otwórz do wysłania</button></div>
     <div class="btn-row">${EM_TWEAK.map(([k, t]) => `<button type="button" class="btn sm" data-ml-tw="${k}" ${dis}>${t}</button>`).join('')}<span data-ml-vs="fix"><button type="button" class="btn sm" data-ml-rec="fix" ${dis}>🎤 Powiedz, co zmienić</button></span>${s.old ? `<button type="button" class="lnk" data-ml="undo" ${dis}>Cofnij</button>` : ''}</div><div class="em-vr" data-ml-vr="fix" hidden></div>
     <p class="small muted">Skopiowana treść nie ma podpisu. W oknie wysyłania CRM doda go sam.</p>`;
+}
+/** omówienie e-maila klienta; odświeżane osobno, żeby nie zabierać kursora osobie, która już pisze wskazówki */
+function mlRead() {
+  const s = ML.reply; const r = s.read; const files = s.files.length ? `<p class="small muted">Załączników nie czytam: ${esc(s.files.join(', '))}</p>` : '';
+  if (s.rbusy) return `<p class="m">${s.rbusy}</p>${files}`; if (!r) return files; if (r.err) return `<p class="error" role="alert">${esc(r.err)}</p>${files}`;
+  const l = (h, a) => (a.length ? `<p class="ml-rh">${h}</p><ul>${a.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
+  return `<div class="ml-read"><p class="ml-rh">O co chodzi klientowi</p><p>${esc(r.gist)}</p>${r.alert ? `<p class="em-bad"><b>Uwaga:</b> ${esc(r.alert)}</p>` : ''}${l('Czego oczekuje', r.wants)}${l('Konkrety z e-maila', r.facts)}${l('Ustal przed odpowiedzią', r.todo)}</div>${files}`;
+}
+const mlReadDraw = () => { const h = mlHost()?.querySelector('[data-ml-read]'); if (h) h.innerHTML = mlRead(); };
+async function mlAnalyse() {
+  const s = ML.reply; const orig = s.orig.trim(); if (!orig) { s.read = { err: 'Najpierw przeciągnij albo wklej e-mail od klienta' }; return mlReadDraw(); }
+  const n = ++s.rver; s.read = null; s.rbusy = 'Sprawdzam, o co chodzi klientowi…'; mlReadDraw(); let r;
+  try { r = await tlCall('mail-read', { orig }); } catch (e) { r = { err: e.message }; } if (n !== s.rver) return; s.read = r; s.rbusy = ''; mlReadDraw();
+}
+/** klient z CRM-u po adresie nadawcy; po samej domenie tylko firmowej i tylko gdy pasuje dokładnie jeden */
+function mlWho(email) {
+  const e = String(email || '').trim().toLowerCase(); const d = e.split('@')[1]; if (!d) return null; const of = (c) => String(c.email || '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
+  const a = S.clients.filter((c) => of(c).includes(e)); if (a.length) return a.length === 1 ? a[0] : null; if (/^(gmail|googlemail|wp|o2|onet|op|interia|poczta|tlen|vp|gazeta|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|aol|gmx|web|t-online|freenet|mail|email|seznam|proton|protonmail|orange|free|libero|virgilio|laposte|buziaczek)\./.test(d)) return null;
+  const b = S.clients.filter((c) => of(c).some((x) => x.split('@')[1] === d)); return b.length === 1 ? b[0] : null;
+}
+/** wiadomość z pliku albo z przeciągniętego tekstu: nowa sprawa, więc poprzednia odpowiedź znika */
+async function mlTake(get) {
+  let m; try { m = await get(); } catch (e) { if (ML.tab === 'style' || ML.tab === 'words') return toast(e.message, true); ML.tab = 'reply'; ML.reply.err = e.message; return mlDraw(); }
+  if (!mlHost()) return; if (ML.tab === 'style') { ML.paste = m.text.slice(0, 6000); mlDraw(); return toast('Sprawdź treść i kliknij „Dodaj jako wzór”'); }
+  const old = ML.reply; const head = [m.name || m.email ? `Od: ${[m.name === m.email ? '' : m.name, m.email && `<${m.email}>`].filter(Boolean).join(' ')}` : '', m.date ? `Data: ${m.date.toLocaleString('pl-PL', { dateStyle: 'long', timeStyle: 'short' })}` : '', m.subject ? `Temat: ${m.subject}` : '', m.files?.length ? `Załączniki: ${m.files.slice(0, 20).join(', ')}`.slice(0, 600) : ''].filter(Boolean).join('\n').slice(0, 2500);
+  let text = [head, m.text].filter(Boolean).join('\n\n'); const cut = text.length > ML_ORIG; if (cut) text = text.slice(0, ML_ORIG); old.ver++; old.rver++;
+  ML.reply = { ...mlNew(), ver: old.ver, rver: old.rver, orig: text, files: m.files || [] }; ML.tab = 'reply'; const c = mlWho(m.email); if (c) { ML.cid = c.id; ML.cname = c.name; ML.auto = true; } else if (ML.auto) { ML.cid = 0; ML.cname = ''; ML.auto = false; }
+  if (!m.text) { ML.reply.read = { err: 'Ta wiadomość nie ma tekstu. Treść może być na zdjęciu albo w załączniku, a tych nie czytam.' }; return mlDraw(); }
+  mlDraw(); if (cut) toast('Długa korespondencja: biorę najnowszą część'); mlAnalyse();
 }
 function mlWrite() {
   const s = mlS(); const re = ML.tab === 'reply'; const dis = s.busy ? 'disabled' : '';
@@ -38,9 +68,10 @@ function mlWrite() {
   const ask = (label, ph, rows) => `<label class="field tl-ask"><span>${label}</span><textarea data-ml-in="ask" rows="${rows}" maxlength="8000" placeholder="${ph}">${esc(s.ask)}</textarea></label>`;
   const rec = (t, cls) => `<div data-ml-vs="ask"><button type="button" class="btn ${cls}" data-ml-rec="ask" ${dis}>🎤 ${t}</button></div><div class="em-vr" data-ml-vr="ask" hidden></div>${mlEar()}`;
   return `<div class="tl-g"><section class="card glass pad">
-      ${re ? `<label class="field"><span>E-mail od klienta</span><textarea data-ml-in="orig" rows="9" maxlength="20000" placeholder="Wklej tu wiadomość klienta, w dowolnym języku">${esc(s.orig)}</textarea></label>` : ''}
+      ${re ? `<div class="ml-drop"><span class="ml-dn"><b>Przeciągnij tu e-mail od klienta</b><small>z Outlooka albo plik .msg lub .eml z folderu</small></span><button type="button" class="btn sm" data-ml="file">Wybierz plik e-maila</button><input type="file" data-ml-file accept=".eml,.msg,.txt,.html,message/rfc822,application/vnd.ms-outlook" hidden></div>
+      <label class="field"><span>Albo wklej jego treść</span><textarea data-ml-in="orig" rows="9" maxlength="20000" placeholder="Wiadomość klienta, w dowolnym języku">${esc(s.orig)}</textarea></label><button type="button" class="btn sm" data-ml="read">Sprawdź, o co chodzi klientowi</button><div data-ml-read aria-live="polite">${mlRead()}</div>` : ''}
       <p class="tl-h">${re ? 'Kto napisał' : 'Do kogo'}</p>
-      <div class="ml-cl">${ML.cid ? `<b>${esc(ML.cname)}</b><button type="button" class="btn sm" data-ml="pick" ${dis}>Zmień</button><button type="button" class="btn sm ghost" data-ml="nocl" ${dis}>Bez klienta</button>` : `<button type="button" class="btn" data-ml="pick" ${dis}>Wybierz klienta z listy</button><small class="muted">Niekonieczne. Bez klienta dostaniesz samą treść do skopiowania.</small>`}</div>
+      <div class="ml-cl">${ML.cid ? `<b>${esc(ML.cname)}</b>${ML.auto ? '<small class="muted">rozpoznany po adresie nadawcy</small>' : ''}<button type="button" class="btn sm" data-ml="pick" ${dis}>Zmień</button><button type="button" class="btn sm ghost" data-ml="nocl" ${dis}>Bez klienta</button>` : `<button type="button" class="btn" data-ml="pick" ${dis}>Wybierz klienta z listy</button><small class="muted">Niekonieczne. Bez klienta dostaniesz samą treść do skopiowania.</small>`}</div>
       ${re ? `${ask('Wskazówki (niekonieczne)', 'np. zgadzamy się na termin, cena 0,92 zł, rabatu nie dajemy', 3)}${rec('Powiedz, co odpowiedzieć', '')}<div class="ml-go">${go}</div>` : `${rec('Powiedz, co ma być w e-mailu', 'pri ml-rec')}${ask('Albo napisz w skrócie', 'np. podziękuj za spotkanie, próbki wyślemy w środę, zapytaj o ilości na styczeń', 5)}${go}`}
       <p class="error" role="alert">${esc(s.err)}</p></section>
     <section class="card glass pad" aria-live="polite" data-ml-res><p class="tl-h">${re ? 'Gotowa odpowiedź' : 'Gotowy e-mail'}</p>${mlOut(s)}</section></div>`;
@@ -114,10 +145,20 @@ function mlVoice(key) {
 async function mlSend(cid) { const o = { ...mlS().out }; await emCompose(cid); if (EM.open?.cid === cid && EM.open.form.isConnected) EM.open.offer({ subject: o.subject, body: o.body, ai: o.ai }); }
 document.addEventListener('input', (e) => {
   const k = e.target.closest?.('#ml [data-ml-in]')?.dataset.mlIn; if (!k) return; const s = mlS(); const v = e.target.value;
-  if (k === 'lang' || k === 'paste' || k === 'own') { ML[k] = v; return; } if (k === 'wq') { ML.wq = v; mlHost().querySelector('[data-ml-wlist]').innerHTML = mlWList(); return; } if (k === 'ask' || k === 'orig') { s[k] = v; return; }
+  if (k === 'lang' || k === 'paste' || k === 'own') { ML[k] = v; return; } if (k === 'wq') { ML.wq = v; mlHost().querySelector('[data-ml-wlist]').innerHTML = mlWList(); return; } if (k === 'ask' || k === 'orig') { s[k] = v; if (k === 'orig' && (s.read || s.rbusy || s.files.length)) { s.rver++; s.read = null; s.rbusy = ''; s.files = []; mlReadDraw(); } return; } // omówienie dotyczyło poprzedniej treści
   if (!s.out) return; s.out[k] = v; if (k === 'body') { s.out.pl = ''; mlHost().querySelector('details')?.remove(); mlHost().querySelector('[data-ml-gaps]').innerHTML = mlGapsHtml(v); } // po ręcznej zmianie polska wersja byłaby nieaktualna
 });
-document.addEventListener('change', (e) => { if (e.target.matches?.('#ml [data-ml-learn]')) mlStyle({ action: 'save', learn: e.target.checked }); });
+/* przeciąganie: e-mail można upuścić gdziekolwiek na stronie tej zakładki; bez tego przeglądarka otworzyłaby plik zamiast CRM-u */
+const mlDrag = (e) => !!mlHost() && !e.target.closest?.('.modal, #ag') && [...(e.dataTransfer?.types || [])];
+const mlDropOn = (on) => mlHost()?.classList.toggle('drop', on);
+document.addEventListener('dragover', (e) => { const t = mlDrag(e); if (!t || !(t.includes('Files') || (t.includes('text/plain') && !e.target.closest?.('textarea, input')))) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; mlDropOn(true); });
+document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) mlDropOn(false); });
+document.addEventListener('drop', (e) => {
+  const t = mlDrag(e); mlDropOn(false); if (!t) return; const d = e.dataTransfer; const f = d.files[0];
+  if (f) { e.preventDefault(); return mlTake(() => mfRead(f)); } if (e.target.closest?.('textarea, input')) return; const text = d.getData('text/plain').trim(); e.preventDefault();
+  mlTake(async () => { if (text.length < 40 || /^\S+$/.test(text)) throw new Error('Ten program pocztowy nie oddał treści e-maila. Zapisz wiadomość na dysku i przeciągnij plik albo skopiuj i wklej jej treść.'); return { text }; });
+});
+document.addEventListener('change', (e) => { if (e.target.matches?.('#ml [data-ml-file]')) { const f = e.target.files[0]; if (f) mlTake(() => mfRead(f)); return; } if (e.target.matches?.('#ml [data-ml-learn]')) mlStyle({ action: 'save', learn: e.target.checked }); });
 document.addEventListener('submit', (e) => { const f = e.target.closest?.('[data-ml-wform]'); if (!f) return; e.preventDefault(); const x = f.elements; mlWords({ action: 'save', id: ML.we?.id, word: x.word.value, heard: x.heard.value, term: x.term.value, lang: x.lang.value }); });
 document.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !mlHost()) return; if (MV.cur && !e.shiftKey && !e.target.closest?.('.modal, #ag, [data-mv-no]')) { e.preventDefault(); return mvStop(true); } if ((e.ctrlKey || e.metaKey) && e.target.matches('[data-ml-in=ask], [data-ml-in=orig]')) { e.preventDefault(); mlGo(); } });
 document.addEventListener('click', async (e) => {
@@ -130,12 +171,13 @@ document.addEventListener('click', async (e) => {
   if (a === 'wcancel') { ML.we = null; ML.werr = ''; return mlDraw(); } if (a === 'trans') { TL.tab = 'terms'; return go('__trans'); }
   if (a === 'scribe') { try { await tlCall('prefs', { stt_on: true }); ML.stt = (await api('/api/kris/status')).stt; toast('Scribe włączony ✓'); } catch (x) { toast(x.message, true); } return mlDraw(); }
   if (D.mlTw) return mlGo({ ask: EM_TWEAK.find((x) => x[0] === D.mlTw)[2], voice: false, edit: true });
+  if (a === 'file') return mlHost().querySelector('[data-ml-file]').click(); if (a === 'read') return mlAnalyse();
   if (a === 'go') return mlGo(); if (a === 'subj') return tlCopy(s.out.subject);
   if (a === 'copy') { const g = mlGaps(s.out.body).length; await tlCopy(s.out.body); if (g) toast(`Skopiowano. Do uzupełnienia: ${g}`); else mlLearn(s.out.body, s.out.ai); return; }
-  if (a === 'pick') return emPick((c) => { ML.cid = c.id; ML.cname = c.name; mlDraw(); }); if (a === 'nocl') { ML.cid = 0; ML.cname = ''; return mlDraw(); }
+  if (a === 'pick') return emPick((c) => { ML.cid = c.id; ML.cname = c.name; ML.auto = false; mlDraw(); }); if (a === 'nocl') { ML.cid = 0; ML.cname = ''; ML.auto = false; return mlDraw(); }
   if (a === 'undo') { s.out = s.old; s.old = null; s.err = ''; return mlDraw(); }
   if (a === 'send') { const go1 = (id) => mlSend(id).catch((x) => toast(x.message, true)); if (ML.cid) return go1(ML.cid); return emPick((c) => { ML.cid = c.id; ML.cname = c.name; mlDraw(); go1(c.id); }); }
-  if (a === 'clear') { ML[ML.tab] = { ...mlNew(), ver: s.ver + 1 }; s.ver++; return mlDraw(); }
+  if (a === 'clear') { s.ver++; s.rver++; ML[ML.tab] = { ...mlNew(), ver: s.ver, rver: s.rver }; if (ML.auto) { ML.cid = 0; ML.cname = ''; ML.auto = false; } return mlDraw(); }
   if (a === 'learn') return mlStyle({ action: 'learn' }, 'Czytam wzory i opisuję Twój styl…');
   if (a === 'addpaste') { if (await mlStyle({ action: 'add', src: 'paste', body: ML.paste }, 'Dodaję wzór…')) { ML.paste = ''; mlDraw(); toast('Dodano wzór ✓'); } return; }
   if (a === 'saveown') { if (await mlStyle({ action: 'save', own: ML.own ?? ML.style.own })) { ML.own = null; mlDraw(); toast('Zapisano zasady ✓'); } return; }

@@ -176,3 +176,7 @@ Każdy ma swój styl, osobny w Polkrys i w RTM, i widzi tylko swój. „Moje zas
 SŁOWNIK BRANŻOWY (od v7.65): „Pisanie e-maili” → „Słownik”. Dodaj słowo, które asystent źle rozumie (np. BOBST), i jak je słyszy (np. bob, bost, popst).
 Od następnego nagrania korzystają z niego Scribe, Kris i e-maile z głosu. Słownik jest wspólny dla Polkrys i RTM. Słowo zmienia i usuwa jego autor albo administrator.
 Podczas nagrywania widać, co słucha: Scribe czy przeglądarka. Gdy Scribe jest u Ciebie wyłączony, włączysz go przyciskiem „Włącz Scribe” obok mikrofonu.
+
+PRZECIĄGANIE E-MAILA KLIENTA (od v7.66): „Pisanie e-maili” → przeciągnij wiadomość z Outlooka albo plik .msg lub .eml z folderu. Asystent od razu napisze, o co chodzi klientowi,
+czego oczekuje, jakie podał ilości i terminy oraz co ustalić przed odpowiedzią. Klienta z CRM-u rozpozna po adresie nadawcy.
+Gdy program pocztowy nie odda wiadomości przy przeciąganiu: zapisz ją jako plik albo wklej treść. Załączników asystent nie czyta, podaje tylko ich nazwy.
