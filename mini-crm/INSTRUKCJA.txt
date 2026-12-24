@@ -180,3 +180,6 @@ Podczas nagrywania widać, co słucha: Scribe czy przeglądarka. Gdy Scribe jest
 PRZECIĄGANIE E-MAILA KLIENTA (od v7.66): „Pisanie e-maili” → przeciągnij wiadomość z Outlooka albo plik .msg lub .eml z folderu. Asystent od razu napisze, o co chodzi klientowi,
 czego oczekuje, jakie podał ilości i terminy oraz co ustalić przed odpowiedzią. Klienta z CRM-u rozpozna po adresie nadawcy.
 Gdy program pocztowy nie odda wiadomości przy przeciąganiu: zapisz ją jako plik albo wklej treść. Załączników asystent nie czyta, podaje tylko ich nazwy.
+
+PISANIE Z AI PROSTO W POLU E-MAILA (od v7.67): w „Pisaniu e-maili” pole „Treść” jest dostępne od razu. Napisz w nim choćby skrótem i po polsku, np. „cena 0,92, wysyłka w środę, rabatu nie”,
+i kliknij „Napisz z AI” (albo Ctrl+Enter). Dostaniesz gotowy e-mail, a przy odpowiedzi także w języku klienta. „Cofnij” przywraca Twój tekst.
