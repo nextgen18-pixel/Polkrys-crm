@@ -19,8 +19,10 @@ const KINDS = {
 // Kogo ma śledzić agent od konkurencji. Zakres (zdanie) zmienia administrator w Newsach; lista na start: firmy, które na swoich stronach
 // podają się za producentów kartonów na pizzę albo tacek (sprawdzone 24.12.2026) – wpisana raz, potem rządzi nią administrator.
 const SCOPE = 'Wszyscy producenci kartonów na pizzę i tacek papierowych z Polski';
-const START = [['ABC-PAK', 'www.abcpak.pl'], ['AMK Group', 'amk-group.pl'], ['Chmura', 'chmurasp.pl'], ['Gielek', 'gielek.pl'], ['Grandbox', 'grandbox.com.pl'], ['Grembox', 'grembox.pl'], ['Karbox', 'karbox.com.pl'], ['Kartform', 'kartform.pl'],
-  ['KartonExpert', 'kartonexpert.pl'], ['Kartony na Pizzę', 'kartonynapizze.pl'], ['KMP BOX', 'kmpbox.pl'], ['Mikfol', 'opakowania-mikfol.pl'], ['Omega Packaging', 'omegaopakowania.pl'], ['Opakowania Optima', 'opakowania-optima.pl'], ['POL-MAK', 'pol-mak.com.pl'], ['Pudmax', 'pudmax.pl'], ['Steba', 'http://www.steba.pl/']];
+// Każda partia wchodzi raz: nowe firmy dopisuj jako kolejną partię, usunięte przez administratora nie wrócą.
+const START = [[['ABC-PAK', 'www.abcpak.pl'], ['AMK Group', 'amk-group.pl'], ['Chmura', 'chmurasp.pl'], ['Gielek', 'gielek.pl'], ['Grandbox', 'grandbox.com.pl'], ['Grembox', 'grembox.pl'], ['Karbox', 'karbox.com.pl'], ['Kartform', 'kartform.pl'],
+  ['KartonExpert', 'kartonexpert.pl'], ['Kartony na Pizzę', 'kartonynapizze.pl'], ['KMP BOX', 'kmpbox.pl'], ['Mikfol', 'opakowania-mikfol.pl'], ['Omega Packaging', 'omegaopakowania.pl'], ['Opakowania Optima', 'opakowania-optima.pl'], ['POL-MAK', 'pol-mak.com.pl'], ['Pudmax', 'pudmax.pl'], ['Steba', 'http://www.steba.pl/']],
+  [['BART', 'bart-packaging.pl'], ['UltraBox', 'ultrabox.com.pl'], ['VPK', 'https://vpkgroup.com/pl']]];
 const HOW = ['Konkurencja to każda firma, która pasuje do „scope”, a nie tylko firmy z listy „firms”. Lista to punkt wyjścia.',
   '1) Sprawdź każdą firmę z „firms”: jej stronę (aktualności, nowe produkty, promocje), wiadomości i publiczne media społecznościowe.',
   '2) Osobno szukaj w internecie całej branży według „scope”, różnymi słowami (np. producent kartonów na pizzę, pudełka na pizzę z nadrukiem, producent tacek papierowych, tacki do frytek i zapiekanek): nowi producenci, inwestycje, przejęcia, dotacje, przetargi, ceny, nowe produkty.',
@@ -62,8 +64,8 @@ module.exports = function news({ app, db, auth, wrap, HttpError, now, isAdmin, D
   const conf = (k) => db.prepare('SELECT v FROM news_conf WHERE k=?').get(k)?.v; const setConf = (k, v) => db.prepare('INSERT INTO news_conf (k,v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').run(k, v);
   const scope = () => conf('scope') || SCOPE;
   db.transaction(() => {
-    if (conf('start')) return; setConf('start', '1');
-    for (const [n, w] of START) db.prepare('INSERT OR IGNORE INTO news_firms (name,norm,www,created_at) VALUES (?,?,?,?)').run(n, key(n), link(w), now());
+    const done = Number(conf('start')) || 0; if (done >= START.length) return; setConf('start', String(START.length));
+    for (const [n, w] of START.slice(done).flat()) db.prepare('INSERT OR IGNORE INTO news_firms (name,norm,www,created_at) VALUES (?,?,?,?)').run(n, key(n), link(w), now());
   })();
   // kto wchodzi pierwszy raz, dostaje jako „nowe” tylko ostatnie 7 dni
   const seenOf = (u) => db.prepare('SELECT last_id FROM news_seen WHERE user_id=?').get(u.id)?.last_id ?? db.prepare('SELECT COALESCE(MAX(id),0) n FROM news WHERE created_at<?').get(now() - 7 * 86400e3).n;
