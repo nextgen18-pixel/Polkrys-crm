@@ -30,7 +30,7 @@
   const ic = (n, cls = '') => `<svg class="ag-i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.file}</svg>`;
   /** emotki z tekstów serwera i modelu → usuwane (styl biznesowy) */
   const noEmo = (t) => String(t ?? '').replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\uFE0F\u200D\u20E3]+[ \t]?/gu, '').replace(/^\s+/, '');
-  const ACT_IC = { email_draft: 'mail', add_task: 'task', post_announcement: 'megaphone', request_slot: 'clock', add_meeting: 'cal', send_chat: 'chat', add_note: 'note', send_email: 'mail', add_client: 'person', add_reminder: 'clock', add_event: 'cal', create_offer: 'file', add_leads: 'person' };
+  const ACT_IC = { email_draft: 'mail', add_task: 'task', post_announcement: 'megaphone', request_slot: 'clock', add_meeting: 'cal', send_chat: 'chat', add_note: 'note', send_email: 'mail', add_client: 'person', add_complaint: 'megaphone', add_reminder: 'clock', add_event: 'cal', create_offer: 'file', add_leads: 'person' };
   const kb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   const ftype = (f) => (/pdf/.test(f.mime) ? 'PDF' : /sheet|excel/.test(f.mime) ? 'XLS' : /csv/.test(f.mime) ? 'CSV' : /image/.test(f.mime) ? 'IMG' : /word/.test(f.mime) ? 'DOC' : 'TXT');
   const ficon = (f) => `<span class="ag-ft-t t-${ftype(f)}">${ftype(f)}</span>`;
@@ -114,16 +114,17 @@
     <button class="ag-ib" data-ag="close" title="Zamknij">${ic('x')}</button>
   </div>
   <div class="ag-body" id="agBody"></div>
+  <div class="ag-drop" aria-hidden="true"><b>Upuść tutaj</b><span>e-mail, plik, zdjęcie albo tekst</span></div>
   <div class="ag-sbar" id="agSbar" hidden>${ic('vol')}<b>Czytam na głos…</b><button type="button" class="ag-btn" data-ag="shush">${ic('stop')}<span>Zatrzymaj</span></button></div>
   <div class="ag-vbar" id="agVbar" hidden><i class="ag-vdot"></i><b id="agVtxt">Słucham…</b><button type="button" class="ag-btn" data-ag="vsend">Wyślij teraz</button><button type="button" class="ag-btn sec" data-ag="vcancel">Anuluj</button></div>
   <div class="ag-scr" id="agScr"></div>
   <div class="ag-pend" id="agPend"></div>
   <form class="ag-ft" id="agForm">
-    <button type="button" class="ag-ib ag-att-b" data-ag="attach" title="Dołącz plik (PDF, zdjęcie, Excel, Word) – maks. 20 MB">${ic('clip')}<small>Plik</small></button>
+    <button type="button" class="ag-ib ag-att-b" data-ag="attach" title="Dołącz plik (e-mail, PDF, zdjęcie, Excel, Word), maks. 20 MB">${ic('clip')}<small>Plik</small></button>
     <button type="button" class="ag-ib ag-cam-b" data-ag="cam" title="Zdjęcie wizytówki, szyldu albo dokumentu – odczytam i zaproponuję dodanie firmy">${ic('cam')}<small>Zdjęcie</small></button>
     <input type="file" id="agCam" hidden accept="image/*" capture="environment">
     <button type="button" class="ag-ib ag-mic" data-ag="mic" title="Mów – wyślę sam po 5 s przerwy, odpowiedź przeczytam na głos">${ic('mic')}<small>Mów</small></button>
-    <input type="file" id="agFile" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.xlsx,.xlsm,.docx,.txt,.csv,.md,.json,application/pdf,image/*">
+    <input type="file" id="agFile" multiple hidden accept=".msg,.eml,.pdf,.png,.jpg,.jpeg,.gif,.webp,.xlsx,.xlsm,.docx,.txt,.csv,.md,.json,application/pdf,image/*">
     <textarea id="agIn" rows="1" placeholder="Zapytaj o cokolwiek…"></textarea>
     <button class="ag-btn" id="agSend" title="Wyślij">${ic('send')}<small>Wyślij</small></button>
   </form>
@@ -165,8 +166,7 @@
     const q = new URLSearchParams(location.search).get('kris');
     if (/^\d+$/.test(q || '')) { toggle(true); openConv(Number(q)); const u = new URL(location.href); u.searchParams.delete('kris'); history.replaceState(null, '', u); }
     $('#ag').addEventListener('paste', (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); fs.forEach(upload); } });
-    $('#ag').addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
-    $('#ag').addEventListener('drop', (e) => { const fs = [...(e.dataTransfer?.files || [])]; if (fs.length) { e.preventDefault(); fs.forEach(upload); } });
+    dropZone();
     if ('speechSynthesis' in window) { speechSynthesis.getVoices(); speechSynthesis.addEventListener?.('voiceschanged', () => speechSynthesis.getVoices()); }
     $('#ag').classList.toggle('wide', st.wide);
     if (!('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) $('[data-ag=mic]').style.display = 'none';
@@ -626,7 +626,7 @@
       if (last) { ta.value = ''; grow(); unlockSpeech(); say(last, preset(), null, 'read'); const b = [...body().querySelectorAll('.ag-say')].pop(); b?.classList.add('on'); return; }
     }
     const readIt = READ_RE.test(text);
-    st.att = []; pend();
+    st.att = []; pend(); ta.placeholder = 'Zapytaj o cokolwiek…';
     if (st.view !== 'chat') { st.view = 'chat'; if (!st.conv) body().innerHTML = ''; }
     $('.ag-list')?.remove();
     if (!st.conv) body().innerHTML = '';
@@ -891,8 +891,24 @@
 
   /* ---------- załączniki ---------- */
   function pend() {
-    const el = $('#agPend'); if (!el) return;
-    el.innerHTML = st.att.map((a, k) => `<span class="ag-chipf ${a.id ? '' : 'up'}">${ficon(a)} ${esc(a.name)}${a.id ? '' : ' (wysyłam…)'}<i data-unatt="${k}" title="Usuń">${ic('x')}</i></span>`).join('');
+    const el = $('#agPend'); if (!el) return; const fl = [...el.querySelectorAll('.ag-flash')]; // komunikat o błędzie ma zostać widoczny
+    el.innerHTML = st.att.map((a, k) => `<span class="ag-chipf ${a.id ? '' : 'up'}">${ficon(a)} ${esc(a.name)}${a.id ? '' : ' (wysyłam…)'}<i data-unatt="${k}" title="Usuń">${ic('x')}</i></span>`).join(''); el.append(...fl);
+  }
+  /* przeciąganie do okna (i na zamknięty przycisk): pliki, e-maile z Outlooka, zaznaczony tekst */
+  function dropZone() {
+    const ag = $('#ag'); const fab = $('#agFab'); let t = 0;
+    const kind = (e) => { const x = [...(e.dataTransfer?.types || [])]; return x.includes('Files') ? 'f' : x.includes('text/plain') ? 't' : ''; };
+    const off = () => { clearTimeout(t); ag.classList.remove('ag-dropping'); };
+    const over = (e) => { const k = kind(e); if (!k || (k === 't' && e.target.id === 'agIn')) return; e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; ag.classList.add('ag-dropping'); clearTimeout(t); t = setTimeout(off, 400); };
+    const drop = (e) => {
+      const k = kind(e); off(); if (!k || (k === 't' && e.target.id === 'agIn')) return; e.preventDefault(); e.stopPropagation();
+      const fs = [...(e.dataTransfer.files || [])]; if (fs.length) { fs.forEach(upload); $('#agIn').focus(); return; }
+      if (k === 'f') { flash('Program pocztowy nie oddał pliku. Zapisz wiadomość na dysku i przeciągnij plik albo wklej jej treść.'); return; }
+      const x = e.dataTransfer.getData('text/plain').trim(); if (x) { const i = $('#agIn'); i.value = [i.value.trim(), x].filter(Boolean).join('\n\n').slice(0, 20000); grow(); i.focus(); }
+    };
+    ag.addEventListener('dragover', over); ag.addEventListener('drop', drop);
+    fab.addEventListener('dragover', (e) => { if (!kind(e)) return; e.preventDefault(); if (!document.documentElement.classList.contains('ag-open') && !document.body.classList.contains('ag-open')) fab.click(); });
+    fab.addEventListener('drop', drop);
   }
   async function upload(file) {
     if (st.att.length >= 10) { flash('Maksymalnie 10 plików naraz'); return; }
@@ -903,7 +919,10 @@
       const r = await fetch(`${BASE}/files`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(a.name), 'X-File-Type': file.type || '' }, body: file });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || `Błąd ${r.status}`);
-      Object.assign(a, j);
+      const { extra = [], ...own } = j; Object.assign(a, own);
+      // załączniki z e-maila (zdjęcia, PDF-y) jako osobne pliki – można usunąć niepotrzebne
+      const room = Math.max(0, 10 - st.att.length); st.att.splice(st.att.indexOf(a) + 1, 0, ...extra.slice(0, room)); if (extra.length > room) flash(`Limit 10 plików: nie dodano ${extra.length - room} z e-maila`);
+      if (j.mail) $('#agIn').placeholder = 'Kliknij Wyślij albo dopisz, co zrobić';
     } catch (e) { st.att = st.att.filter((x) => x !== a); flash(`${a.name}: ${e.message}`); }
     pend();
   }

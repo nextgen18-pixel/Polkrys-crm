@@ -26,7 +26,7 @@ const LEADS_INSTR = 'Wyszukiwanie potencjalnych klientów dla Grupy Polkrys (opa
 const LEADS_ONLY = ['find_new_companies', 'find_tenders'];
 const TITLES = { foreign_clients: 'Klienci spoza Polski', find_buyers: 'Znajdź odbiorców', find_buyers_result: 'Wynik wyszukiwania', found_contacts: 'Znalezione kontakty', trade_fairs: 'Targi', foreign_tenders: 'Przetargi w Europie', trade_portals: 'Portale branżowe i przetargowe', save_contacts: 'Zapis kontaktów', find_new_companies: 'Nowe firmy (KRS, CEIDG)', find_tenders: 'Przetargi (BZP, TED)', crm_get: 'Dane z CRM', crm_read: 'Odczyt z CRM', crm_action: 'Zmiana w CRM',
   carton_price: 'Cena kartonów (kalkulator)', lita_price: 'Tacki – tektura lita', create_offer: 'Nowa oferta Polkrys', offer_pdf: 'PDF oferty', create_file: 'Plik do pobrania',
-  find_client: 'Szukaj klienta', read_file: 'Odczyt pliku', add_client: 'Nowy klient', add_client_note: 'Notatka u klienta', add_reminder: 'Przypomnienie', add_meeting: 'Spotkanie',
+  find_client: 'Szukaj klienta', read_file: 'Odczyt pliku', add_client: 'Nowy klient', add_client_note: 'Notatka u klienta', add_complaint: 'Nowa reklamacja', add_reminder: 'Przypomnienie', add_meeting: 'Spotkanie',
   email_draft: 'Szkic e-maila', send_email: 'E-mail', send_chat: 'Wiadomość na czacie CRM' };
 
 module.exports = function mcp({ app, db, LEADS, oauth, bridge }) {

@@ -423,7 +423,7 @@ async function boot() {
   const [fromHash, , cardFromHash] = location.hash.replace(/^#\/?/, '').split('/');
   const first = S.cfg.sections[0]?.id;
   if (sec === '__admin' && S.me.isAdmin) S.adminTab = 'users'; // powiadomienie o prośbie o konto → od razu lista do zatwierdzenia
-  go(sec === '__admin' && S.me.isAdmin ? '__admin' : S.cfg.sections.some((s) => s.id === sec) ? sec : S.cfg.sections.some((s) => s.id === fromHash) || ['__find', '__trans', '__email'].includes(fromHash) ? fromHash : (localStorage.getItem('crm_view') || first), true);
+  go(sec === '__admin' && S.me.isAdmin ? '__admin' : S.cfg.sections.some((s) => s.id === sec) ? sec : S.cfg.sections.some((s) => s.id === fromHash) || ['__find', '__trans', '__email', '__news'].includes(fromHash) ? fromHash : (localStorage.getItem('crm_view') || first), true);
   const cl = Number(params.get('client'));
   if (cl) openClient(cl);
   else if (Number(cardFromHash) && S.view === fromHash) openClientCard(Number(cardFromHash), true);
@@ -490,7 +490,8 @@ document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="
  <symbol id="ti-team" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.4 3.3-5.5 6.5-5.5s5.9 2.1 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c2 .7 3.2 2.5 3.5 5.2"/></symbol>
  <symbol id="ti-clients" viewBox="0 0 24 24"><rect x="4" y="3" width="11" height="18"/><path d="M15 9h5v12h-5M8 7h3M8 11h3M8 15h3M3 21h18"/></symbol>
  <symbol id="ti-leads" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></symbol>
- <symbol id="ti-mailpen" viewBox="0 0 24 24"><path d="M21 9V6a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h6M3 7l9 6 5-3.3M14 20l.6-2.8 5.2-5.2 2.2 2.2-5.2 5.2z"/></symbol>
+ <symbol id="ti-news" viewBox="0 0 24 24"><path d="M4 5h12v14H6a2 2 0 0 1-2-2zM16 9h4v8a2 2 0 0 1-4 0M7 9h6M7 12.5h6M7 16h4"/></symbol>
+<symbol id="ti-mailpen" viewBox="0 0 24 24"><path d="M21 9V6a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h6M3 7l9 6 5-3.3M14 20l.6-2.8 5.2-5.2 2.2 2.2-5.2 5.2z"/></symbol>
  <symbol id="ti-lang" viewBox="0 0 24 24"><path d="M3 6h10M8 3v3M11 6c-1 4-4 7-7 8M6 9c1 2.4 3 4.3 5.5 5.3M12 21l4.5-10L21 21M13.7 17.5h5.6"/></symbol>
  <symbol id="ti-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/></symbol>
  <symbol id="ti-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
@@ -592,7 +593,7 @@ function navSvg(s) {
 }
 
 /* ---------------- Szkielet: menu boczne + górny pasek ---------------- */
-function sectionById(id) { return S.cfg.sections.find((s) => s.id === id) || (id === '__chat' ? { id: '__chat', type: 'chat', name: 'Czat', level: 'full' } : id === '__mail' ? { id: '__mail', type: 'mail', name: 'Wiadomości', level: 'full' } : id === '__find' ? { id: '__find', type: 'finder', name: 'Wyszukiwarka kontaktów', level: 'full' } : id === '__email' ? { id: '__email', type: 'smartmail', name: 'Pisanie e-maili', level: 'full' } : id === '__trans' ? { id: '__trans', type: 'translator', name: 'Tłumacz', level: 'full' } : undefined); }
+function sectionById(id) { return S.cfg.sections.find((s) => s.id === id) || (id === '__chat' ? { id: '__chat', type: 'chat', name: 'Czat', level: 'full' } : id === '__mail' ? { id: '__mail', type: 'mail', name: 'Wiadomości', level: 'full' } : id === '__news' ? { id: '__news', type: 'news', name: 'Newsy', level: 'full' } : id === '__find' ? { id: '__find', type: 'finder', name: 'Wyszukiwarka kontaktów', level: 'full' } : id === '__email' ? { id: '__email', type: 'smartmail', name: 'Pisanie e-maili', level: 'full' } : id === '__trans' ? { id: '__trans', type: 'translator', name: 'Tłumacz', level: 'full' } : undefined); }
 function renderShell() {
   const sideTop = document.querySelector('.side')?.scrollTop || 0; // przewinięcie menu zostaje po odświeżeniu
   $app.innerHTML = `
@@ -657,7 +658,7 @@ function renderNav() {
     const cnt = navCount(s);
     return `<a data-sec="${esc(s.id)}" href="#/${esc(s.id)}" draggable="true" class="${S.view === s.id ? 'act' : ''}">
       <span class="grip">⋮⋮</span><span class="ic">${esc(s.icon || '•')}</span>${navSvg(s)}<span class="nm">${esc(s.name)}</span>${cnt}<button class="nav-edit" data-nav-edit="${esc(s.id)}" title="Zmień nazwę / usuń" aria-label="Edytuj pozycję menu">✎</button></a>`;
-  }).join('') + `<a data-sec="__find" href="#/__find" class="nav-find ${S.view === '__find' ? 'act' : ''}"><span class="grip"></span><span class="ic">🌍</span><svg class="ics" aria-hidden="true"><use href="#ti-globe"/></svg><span class="nm">Wyszukiwarka kontaktów</span></a>` + `<a data-sec="__email" href="#/__email" class="nav-find ${S.view === '__email' ? 'act' : ''}"><span class="grip"></span><span class="ic">✍️</span><svg class="ics" aria-hidden="true"><use href="#ti-mailpen"/></svg><span class="nm">Pisanie e-maili</span></a>` + `<a data-sec="__trans" href="#/__trans" class="nav-find ${S.view === '__trans' ? 'act' : ''}"><span class="grip"></span><span class="ic">🔤</span><svg class="ics" aria-hidden="true"><use href="#ti-lang"/></svg><span class="nm">Tłumacz</span></a>` + `<a data-sec="__mail" href="#/__mail" class="${S.view === '__mail' ? 'act' : ''}"><span class="grip"></span><span class="ic">✉️</span>${navSvg({ type: 'mail' })}<span class="nm">Wiadomości</span>${typeof M !== 'undefined' && M.unread ? `<span class="cnt red">${M.unread}</span>` : ''}</a>`;
+  }).join('') + `<a data-sec="__news" href="#/__news" class="${S.view === '__news' ? 'act' : ''}"><span class="grip"></span><span class="ic">📰</span><svg class="ics" aria-hidden="true"><use href="#ti-news"/></svg><span class="nm">Newsy</span><span class="cnt red" id="news-bd" title="Nowe informacje" ${typeof NW !== 'undefined' && NW.unread ? '' : 'hidden'}>${typeof NW !== 'undefined' ? (NW.unread > 99 ? '99+' : NW.unread) : ''}</span></a>` + `<a data-sec="__find" href="#/__find" class="nav-find ${S.view === '__find' ? 'act' : ''}"><span class="grip"></span><span class="ic">🌍</span><svg class="ics" aria-hidden="true"><use href="#ti-globe"/></svg><span class="nm">Wyszukiwarka kontaktów</span></a>` + `<a data-sec="__email" href="#/__email" class="nav-find ${S.view === '__email' ? 'act' : ''}"><span class="grip"></span><span class="ic">✍️</span><svg class="ics" aria-hidden="true"><use href="#ti-mailpen"/></svg><span class="nm">Pisanie e-maili</span></a>` + `<a data-sec="__trans" href="#/__trans" class="nav-find ${S.view === '__trans' ? 'act' : ''}"><span class="grip"></span><span class="ic">🔤</span><svg class="ics" aria-hidden="true"><use href="#ti-lang"/></svg><span class="nm">Tłumacz</span></a>` + `<a data-sec="__mail" href="#/__mail" class="${S.view === '__mail' ? 'act' : ''}"><span class="grip"></span><span class="ic">✉️</span>${navSvg({ type: 'mail' })}<span class="nm">Wiadomości</span>${typeof M !== 'undefined' && M.unread ? `<span class="cnt red">${M.unread}</span>` : ''}</a>`;
   renderBottomBar();
   document.querySelectorAll('[data-sec="__admin"]').forEach((a) => a.classList.toggle('act', S.view === '__admin'));
   const ap = document.getElementById('adm-pend'); if (ap) { ap.hidden = !S.me?.pendingUsers; ap.textContent = S.me?.pendingUsers || ''; }
@@ -709,6 +710,7 @@ async function refreshBell() {
   try {
     if (S.cfg.sections.some((s) => s.type === 'files') && typeof refreshNewFiles === 'function') refreshNewFiles();
     if (typeof refreshMailUnread === 'function') refreshMailUnread();
+    if (typeof refreshNews === 'function') refreshNews();
     if (!S.cfg.sections.some((s) => s.type === 'dashboard')) return;
     const d = await api('/api/dashboard?days=1');
     S.overdueCount = d.kpis.overdue;
@@ -755,7 +757,7 @@ async function renderView() {
   if (typeof leaveRoutes === 'function' && S.view !== S.routesView) leaveRoutes();
   const sec = S.view === '__admin' ? { id: '__admin', type: 'admin', name: 'Administracja' } : sectionById(S.view);
   if (!sec) { v.innerHTML = '<div class="empty card glass">Brak dostępnych sekcji. Skontaktuj się z administratorem.</div>'; return; }
-  setTitle(esc(sec.name), !['admin', 'finder', 'translator', 'smartmail'].includes(sec.type));
+  setTitle(esc(sec.name), !['admin', 'finder', 'translator', 'smartmail', 'news'].includes(sec.type));
   document.body.dataset.view = sec.type;
   try {
     if (S.cardId && ['clients', 'leads', 'clientlist'].includes(sec.type)) return await renderClientCard(v, S.cardId);
@@ -774,6 +776,7 @@ async function renderView() {
       case 'chat': return await renderChatPage(v, sec);
       case 'mail': return await renderMail(v, sec);
       case 'finder': return await renderFinder(v);
+      case 'news': return await renderNews(v);
       case 'smartmail': return await renderSmartMail(v);
       case 'translator': return await renderTranslator(v);
       case 'admin': return await renderAdmin(v);
